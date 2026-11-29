@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Read the executing session's Oracle-reported service name as a standalone nullable fact (#237).
+
 - Read exact PGA allocation bytes with Oracle's unit and the executing instance and container scope (#244).
 
 - Read the standard database block size with exact bytes and an opt-in SYSTEM tablespace fallback, preserving source and masked parameter inventories (#241).

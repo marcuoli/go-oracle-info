@@ -217,6 +217,7 @@ legacy presentation/report selection where necessary:
 
 - [LogicalDatabase](logical-database-identity.md) reads the control-file DBID and name on reviewed releases from 9.2, with the CDB flag from 12.1.
 - [SessionServerHost](session-server-host.md) reads Oracle-reported server hostname and instance context for the executing session.
+- [SessionServiceName](session-service-name.md) reads the nullable Oracle service name for an admitted executing session.
 
 See [member startup, password versions, and encrypted columns](assessment-environment-facts.md)
 for the #197 sources, release boundaries, and qualification.

@@ -3139,6 +3139,16 @@ type SessionServerHostRow struct {
 	InstanceNumber session.Value
 	InstanceName   session.Value
 }
+type SessionServiceNameOptions struct{ OracleVersion string }
+type SessionServiceNameRequest struct {
+	Options   SessionServiceNameOptions
+	Reference reference.Reference
+}
+type SessionServiceNameResult struct {
+	Provenance DatasetProvenance
+	Rows       []SessionServiceNameRow
+}
+type SessionServiceNameRow struct{ ServiceName session.Value }
 type SnapshotOptions struct{ OracleMajor int }
 type SnapshotRequest struct {
 	Options   SnapshotOptions
@@ -3252,6 +3262,7 @@ func DecodeRole(result session.Result) (Text, error)
 func DecodeRoleSource(result session.Result, options RoleSourceOptions) (RoleSourceResult, error)
 func DecodeSessionContext(result session.Result, major int) (SessionContextResult, error)
 func DecodeSessionServerHost(result session.Result, options SessionServerHostOptions) (SessionServerHostResult, error)
+func DecodeSessionServiceName(result session.Result, options SessionServiceNameOptions) (SessionServiceNameResult, error)
 func DecodeSnapshot(result session.Result, options SnapshotOptions) (SnapshotResult, error)
 func DecodeVersion(result session.Result) (Text, error)
 func DecodeVersionBootstrap(result session.Result, options VersionBootstrapOptions) (VersionBootstrapResult, error)
@@ -3312,6 +3323,7 @@ func ReadPDBOpenMode(ctx context.Context, reader Reader, request PDBOpenModeRequ
 func ReadRoleSource(ctx context.Context, reader Reader, request RoleSourceRequest) (RoleSourceResult, error)
 func ReadSessionContext(ctx context.Context, reader Reader, request SessionContextRequest) (SessionContextResult, error)
 func ReadSessionServerHost(ctx context.Context, reader Reader, request SessionServerHostRequest) (SessionServerHostResult, error)
+func ReadSessionServiceName(ctx context.Context, reader Reader, request SessionServiceNameRequest) (SessionServiceNameResult, error)
 func ReadSnapshot(ctx context.Context, reader Reader, request SnapshotRequest) (SnapshotResult, error)
 func ReadVersion(ctx context.Context, reader Reader, refs VersionReferences) (VersionObservation, error)
 func ReadVersionBootstrap(ctx context.Context, reader Reader, request VersionBootstrapRequest) (VersionBootstrapResult, error)
@@ -3326,6 +3338,9 @@ func SessionContextStatement(major int) (string, error)
 func SessionServerHostJSON(ctx context.Context, q rowset.Queryer, options SessionServerHostOptions, limits rowset.Limits) (json.RawMessage, error)
 func SessionServerHostRows(ctx context.Context, q rowset.Queryer, options SessionServerHostOptions) (*sql.Rows, error)
 func SessionServerHostStatement(options SessionServerHostOptions) (string, []any, error)
+func SessionServiceNameJSON(ctx context.Context, q rowset.Queryer, options SessionServiceNameOptions, limits rowset.Limits) (json.RawMessage, error)
+func SessionServiceNameRows(ctx context.Context, q rowset.Queryer, options SessionServiceNameOptions) (*sql.Rows, error)
+func SessionServiceNameStatement(options SessionServiceNameOptions) (string, []any, error)
 func SnapshotJSON(ctx context.Context, q rowset.Queryer, options SnapshotOptions, limits rowset.Limits) (json.RawMessage, error)
 func SnapshotRows(ctx context.Context, q rowset.Queryer, options SnapshotOptions) (*sql.Rows, error)
 func SnapshotStatement(options SnapshotOptions) (string, []any, error)
