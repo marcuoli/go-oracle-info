@@ -186,3 +186,37 @@ func (c *Client) TimeZoneFilesJSON(ctx context.Context, limits ...JSONLimits) (j
 	}
 	return database.TimeZoneFilesJSON(ctx, c.native(), database.TimeZoneFilesOptions{OracleVersion: version}, resolved)
 }
+
+// ControlFileAutobackup selects the persisted setting on the admitted scope and
+// transfers its actual native cursor to the caller.
+func (c *Client) ControlFileAutobackup(ctx context.Context, scope backup.AutobackupScope) (*sql.Rows, error) {
+	options, err := c.controlFileAutobackupOptions(ctx, scope)
+	if err != nil {
+		return nil, err
+	}
+	return backup.ControlFileAutobackupRows(ctx, c.native(), options)
+}
+
+// ControlFileAutobackupJSON consumes a separate bounded cursor on the admitted scope.
+func (c *Client) ControlFileAutobackupJSON(ctx context.Context, scope backup.AutobackupScope, limits ...JSONLimits) (json.RawMessage, error) {
+	resolved, err := jsonLimits(limits)
+	if err != nil {
+		return nil, err
+	}
+	options, err := c.controlFileAutobackupOptions(ctx, scope)
+	if err != nil {
+		return nil, err
+	}
+	return backup.ControlFileAutobackupJSON(ctx, c.native(), options, resolved)
+}
+
+func (c *Client) controlFileAutobackupOptions(ctx context.Context, scope backup.AutobackupScope) (backup.ControlFileAutobackupOptions, error) {
+	if scope != backup.AutobackupNonCDB && scope != backup.AutobackupCDBRoot {
+		return backup.ControlFileAutobackupOptions{}, backup.ErrUnsupportedAutobackupScope
+	}
+	version, err := c.observedNumericVersion(ctx)
+	if err != nil {
+		return backup.ControlFileAutobackupOptions{}, err
+	}
+	return backup.ControlFileAutobackupOptions{OracleVersion: version, Scope: scope}, nil
+}
