@@ -56,7 +56,7 @@ func sessionAuthenticationPlan(options SessionAuthenticationOptions) (datasetSel
        SYS_CONTEXT('USERENV','CURRENT_SCHEMA') AS CURRENT_SCHEMA,
        SYS_CONTEXT('USERENV','PROXY_USER') AS PROXY_USER,
        SYS_CONTEXT('USERENV','ISDBA') AS ISDBA
-FROM DUAL`,
+FROM SYS.DUAL`,
 		schema: []rowset.Column{
 			{Name: "SESSION_USER", Kind: rowset.Text},
 			{Name: "AUTHENTICATED_IDENTITY", Kind: rowset.Text},

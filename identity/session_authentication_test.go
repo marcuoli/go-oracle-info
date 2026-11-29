@@ -25,6 +25,9 @@ func TestSessionAuthenticationShapeAndSelectedSource(t *testing.T) {
 		t.Fatalf("unexpected selection: %v", err)
 	}
 	cols := []string{"SESSION_USER", "AUTHENTICATED_IDENTITY", "AUTHENTICATION_METHOD", "CURRENT_SCHEMA", "PROXY_USER", "ISDBA"}
+	if !strings.HasSuffix(sql, "FROM SYS.DUAL") {
+		t.Fatal("authentication context must read from Oracle-owned DUAL")
+	}
 	for _, col := range cols {
 		if !strings.Contains(sql, "SYS_CONTEXT('USERENV','"+col+"') AS "+col) {
 			t.Fatalf("missing exact context alias %s", col)
