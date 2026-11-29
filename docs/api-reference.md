@@ -293,6 +293,8 @@ func (c *Client) Sequences(ctx context.Context, filter DictionaryFilter) (*sql.R
 func (c *Client) SequencesJSON(ctx context.Context, filter DictionaryFilter, limits ...JSONLimits) (json.RawMessage, error)
 func (c *Client) Services(ctx context.Context) (*sql.Rows, error)
 func (c *Client) ServicesJSON(ctx context.Context, limits ...JSONLimits) (json.RawMessage, error)
+func (c *Client) SessionAuthentication(ctx context.Context) (*sql.Rows, error)
+func (c *Client) SessionAuthenticationJSON(ctx context.Context, limits ...JSONLimits) (json.RawMessage, error)
 func (c *Client) SessionClock(ctx context.Context) (*sql.Rows, error)
 func (c *Client) SessionClockJSON(ctx context.Context, limits ...JSONLimits) (json.RawMessage, error)
 func (c *Client) SessionContext(ctx context.Context) (*sql.Rows, error)
@@ -3174,6 +3176,23 @@ type RoleSourceResult struct {
 	Rows       []RoleSourceRow
 }
 type RoleSourceRow struct{ Value session.Value }
+type SessionAuthenticationOptions struct{ OracleMajor int }
+type SessionAuthenticationRequest struct {
+	Options   SessionAuthenticationOptions
+	Reference reference.Reference
+}
+type SessionAuthenticationResult struct {
+	Provenance DatasetProvenance
+	Rows       []SessionAuthenticationRow
+}
+type SessionAuthenticationRow struct {
+	SessionUser           session.Value
+	AuthenticatedIdentity session.Value
+	AuthenticationMethod  session.Value
+	CurrentSchema         session.Value
+	ProxyUser             session.Value
+	IsDBA                 session.Value
+}
 type SessionContext struct {
 	ClientHost  session.Value
 	OSUser      session.Value
@@ -3322,6 +3341,7 @@ func DecodeOracleHomeSource(result session.Result, major int, source OracleHomeS
 func DecodePDBOpenMode(result session.Result, options PDBOpenModeOptions) (PDBOpenModeResult, error)
 func DecodeRole(result session.Result) (Text, error)
 func DecodeRoleSource(result session.Result, options RoleSourceOptions) (RoleSourceResult, error)
+func DecodeSessionAuthentication(result session.Result, options SessionAuthenticationOptions) (SessionAuthenticationResult, error)
 func DecodeSessionContext(result session.Result, major int) (SessionContextResult, error)
 func DecodeSessionServerHost(result session.Result, options SessionServerHostOptions) (SessionServerHostResult, error)
 func DecodeSessionServiceName(result session.Result, options SessionServiceNameOptions) (SessionServiceNameResult, error)
@@ -3383,6 +3403,7 @@ func ReadNameSource(ctx context.Context, reader Reader, request NameSourceReques
 func ReadOracleHome(ctx context.Context, reader Reader, request OracleHomeRequest) (OracleHomeObservation, error)
 func ReadPDBOpenMode(ctx context.Context, reader Reader, request PDBOpenModeRequest) (PDBOpenModeResult, error)
 func ReadRoleSource(ctx context.Context, reader Reader, request RoleSourceRequest) (RoleSourceResult, error)
+func ReadSessionAuthentication(ctx context.Context, reader Reader, request SessionAuthenticationRequest) (SessionAuthenticationResult, error)
 func ReadSessionContext(ctx context.Context, reader Reader, request SessionContextRequest) (SessionContextResult, error)
 func ReadSessionServerHost(ctx context.Context, reader Reader, request SessionServerHostRequest) (SessionServerHostResult, error)
 func ReadSessionServiceName(ctx context.Context, reader Reader, request SessionServiceNameRequest) (SessionServiceNameResult, error)
@@ -3394,6 +3415,9 @@ func RoleSourceJSON(ctx context.Context, q rowset.Queryer, options RoleSourceOpt
 func RoleSourceRows(ctx context.Context, q rowset.Queryer, options RoleSourceOptions) (*sql.Rows, error)
 func RoleSourceStatement(options RoleSourceOptions) (string, []any, error)
 func RoleStatement() string
+func SessionAuthenticationJSON(ctx context.Context, q rowset.Queryer, options SessionAuthenticationOptions, limits rowset.Limits) (json.RawMessage, error)
+func SessionAuthenticationRows(ctx context.Context, q rowset.Queryer, options SessionAuthenticationOptions) (*sql.Rows, error)
+func SessionAuthenticationStatement(options SessionAuthenticationOptions) (string, []any, error)
 func SessionContextJSON(ctx context.Context, q rowset.Queryer, major int, limits rowset.Limits) (json.RawMessage, error)
 func SessionContextRows(ctx context.Context, q rowset.Queryer, major int) (*sql.Rows, error)
 func SessionContextStatement(major int) (string, error)
