@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/marcuoli/go-oracle-info/internal/datetime"
 	"github.com/marcuoli/go-oracle-info/internal/numeric"
 	"github.com/marcuoli/go-oracle-info/internal/projection"
 	"github.com/marcuoli/go-oracle-session/rowset"
@@ -18,7 +19,7 @@ import (
 // ClientErrorsProfile identifies the caller's independently admitted service and access scope.
 type ClientErrorsProfile string
 
-// ClientErrorsServerlessOLTPAdmin requires an OPEN READ WRITE Autonomous
+// ClientErrorsServerlessOLTPAdmin requires a caller-verified OPEN READ WRITE Autonomous
 // Serverless OLTP PDB through TCPS as ADMIN without SYSDBA.
 const ClientErrorsServerlessOLTPAdmin ClientErrorsProfile = "serverless_oltp_admin"
 
@@ -62,8 +63,8 @@ type ClientErrorsResult struct {
 	Rows       []ClientError
 }
 
-const clientErrorsSQL = `SELECT TO_CHAR(sample.ERROR_NUM,'TM9','NLS_NUMERIC_CHARACTERS=''.,''') AS ERROR_NUM,
-TO_CHAR(sample.ERROR_TIME,'YYYY-MM-DD"T"HH24:MI:SS.FF9"Z"','NLS_DATE_LANGUAGE=American') AS ERROR_TIME_UTC,
+var clientErrorsSQL = `SELECT TO_CHAR(sample.ERROR_NUM,'TM9','NLS_NUMERIC_CHARACTERS=''.,''') AS ERROR_NUM,
+` + datetime.GregorianUTCTimestamp9("sample.ERROR_TIME") + ` AS ERROR_TIME_UTC,
 TO_CHAR(sample.CON_ID,'TM9','NLS_NUMERIC_CHARACTERS=''.,''') AS CON_ID
 FROM (SELECT ERROR_NUM, ERROR_TIME, CON_ID FROM V$CLIENT_ERRORS
 WHERE CON_ID = :1 AND CON_ID = TO_NUMBER(SYS_CONTEXT('USERENV','CON_ID')) AND (ERROR_TIME >= SYS_EXTRACT_UTC(SYSTIMESTAMP)-NUMTODSINTERVAL(:2,'SECOND') OR ERROR_TIME IS NULL)
@@ -139,7 +140,8 @@ func decodeClientErrors(result session.Result, p selection, options ClientErrors
 		if stamp.Null {
 			sawNullTime = true
 		} else {
-			if _, err := time.Parse(clientErrorUTCTimestamp, stamp.Text); err != nil ||
+			parsed, err := time.Parse(clientErrorUTCTimestamp, stamp.Text)
+			if err != nil || parsed.Format(clientErrorUTCTimestamp) != stamp.Text ||
 				sawNullTime || (previousTime != "" && stamp.Text > previousTime) {
 				return ClientErrorsResult{}, ErrInvalidEvidence
 			}

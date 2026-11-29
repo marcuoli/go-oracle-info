@@ -29,7 +29,12 @@ func TestClientErrorsAdmitsOnlyReviewedVersionAndProfile(t *testing.T) {
 	query, args, err := ClientErrorsStatement(options)
 	if err != nil || !reflect.DeepEqual(args, []any{int64(62), int64(604800), 20}) ||
 		!strings.Contains(query, "CON_ID = :1 AND CON_ID = TO_NUMBER(SYS_CONTEXT('USERENV','CON_ID'))") ||
-		!strings.Contains(query, "WHERE ROWNUM <= :3 ORDER BY sample.ERROR_TIME DESC NULLS LAST") {
+		!strings.Contains(query, "WHERE ROWNUM <= :3 ORDER BY sample.ERROR_TIME DESC NULLS LAST") ||
+		!strings.Contains(query, "CASE WHEN sample.ERROR_TIME IS NULL THEN NULL ELSE") ||
+		!strings.Contains(query, "EXTRACT(YEAR FROM CAST(sample.ERROR_TIME AS TIMESTAMP(9)))") ||
+		!strings.Contains(query, "FM00D000000000") ||
+		!strings.Contains(query, " || 'Z' END AS ERROR_TIME_UTC") ||
+		strings.Contains(query, "SYS_EXTRACT_UTC(sample.ERROR_TIME)") {
 		t.Fatal(query, args, err)
 	}
 	for _, privateField := range []string{"ERROR_MESSAGE", "USERNAME", "SQLID", "SERIAL#", "SID", "ACTION", "MODULE"} {
@@ -94,6 +99,8 @@ func TestClientErrorsPreserveUTCNullAndSourceOrder(t *testing.T) {
 		{{null, older, id}, {null, newest, id}},
 		{{null, null, id}, {null, newest, id}},
 		{{null, {Text: "2026-11-29T03:00:01.1Z"}, id}},
+		{{null, {Text: "2026-11-29T3:00:01.000000009Z"}, id}},
+		{{null, {Text: "2026-11-29T03:00:01,000000009Z"}, id}},
 		{{null, newest, {Text: "63"}}},
 		{{null, newest, null}},
 		{{{Text: "9.42"}, newest, id}},
