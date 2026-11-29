@@ -117,6 +117,8 @@ func (c *Client) ClusterInterconnects(ctx context.Context) (*sql.Rows, error)
 func (c *Client) ClusterInterconnectsJSON(ctx context.Context, limits ...JSONLimits) (json.RawMessage, error)
 func (c *Client) Components(ctx context.Context) (*sql.Rows, error)
 func (c *Client) ComponentsJSON(ctx context.Context, limits ...JSONLimits) (json.RawMessage, error)
+func (c *Client) ControlFileAutobackup(ctx context.Context, scope backup.AutobackupScope) (*sql.Rows, error)
+func (c *Client) ControlFileAutobackupJSON(ctx context.Context, scope backup.AutobackupScope, limits ...JSONLimits) (json.RawMessage, error)
 func (c *Client) DataGuardArchiveDestinationStatus(ctx context.Context, filter DataGuardFilter) (*sql.Rows, error)
 func (c *Client) DataGuardArchiveDestinationStatusJSON(ctx context.Context, filter DataGuardFilter, limits ...JSONLimits) (json.RawMessage, error)
 func (c *Client) DataGuardArchiveDestinations(ctx context.Context, filter DataGuardFilter) (*sql.Rows, error)
@@ -602,6 +604,21 @@ func (e *Error) Unwrap() error
 ### Types
 
 ~~~go
+type AutobackupScope string
+type ControlFileAutobackup struct{ Name, Value, ContainerID, SourceContainerID session.Value }
+type ControlFileAutobackupOptions struct {
+	OracleVersion string
+	Scope         AutobackupScope
+}
+type ControlFileAutobackupRequest struct {
+	Options   ControlFileAutobackupOptions
+	Reference reference.Reference
+	Limits    rowset.Limits
+}
+type ControlFileAutobackupResult struct {
+	Provenance Provenance
+	Rows       []ControlFileAutobackup
+}
 type Error struct {
 	Source string
 
@@ -656,12 +673,17 @@ type RestorePointsResult struct {
 ### Functions
 
 ~~~go
+func ControlFileAutobackupJSON(ctx context.Context, q rowset.Queryer, options ControlFileAutobackupOptions, limits rowset.Limits) (json.RawMessage, error)
+func ControlFileAutobackupRows(ctx context.Context, q rowset.Queryer, options ControlFileAutobackupOptions) (*sql.Rows, error)
+func ControlFileAutobackupStatement(options ControlFileAutobackupOptions) (string, []any, error)
+func DecodeControlFileAutobackup(result session.Result, options ControlFileAutobackupOptions) (ControlFileAutobackupResult, error)
 func DecodeJobs(result session.Result, options JobsOptions) (JobsResult, error)
 func DecodeRestorePoints(result session.Result, options RestorePointsOptions) (RestorePointsResult, error)
 func JobsJSON(ctx context.Context, q rowset.Queryer, options JobsOptions, limits rowset.Limits) (json.RawMessage, error)
 func JobsRows(ctx context.Context, q rowset.Queryer, options JobsOptions) (*sql.Rows, error)
 func JobsSQL(maxRows int) (string, error)
 func JobsStatement(options JobsOptions) (string, []any, error)
+func ReadControlFileAutobackup(ctx context.Context, reader Reader, request ControlFileAutobackupRequest) (ControlFileAutobackupResult, error)
 func ReadJobs(ctx context.Context, reader Reader, request JobsRequest) (JobsResult, error)
 func ReadRestorePoints(ctx context.Context, reader Reader, request RestorePointsRequest) (RestorePointsResult, error)
 func RestorePointsJSON(ctx context.Context, q rowset.Queryer, options RestorePointsOptions, limits rowset.Limits) (json.RawMessage, error)
@@ -676,10 +698,16 @@ func (err *Error) Error() string
 func (err *Error) Unwrap() error
 ~~~
 
+### Constants
+
+- `AutobackupCDBRoot`
+- `AutobackupNonCDB`
+
 ### Variables
 
 - `ErrInvalidEvidence`
 - `ErrInvalidRequest`
+- `ErrUnsupportedAutobackupScope`
 - `ErrUnsupportedVersion`
 
 ## containers
