@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Read the persistent RMAN control-file autobackup setting on admitted non-CDB and CDB root sessions (#249).
+
 - Read bounded Autonomous Database client-error codes and UTC timestamps for the qualified PDB profile (#242).
 
 - Read the executing session's Oracle-reported service name as a standalone nullable fact (#237).

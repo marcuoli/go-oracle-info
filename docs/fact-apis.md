@@ -1,5 +1,7 @@
 # Complete source fact APIs
 
+For the persisted control-file setting and its admitted scope, see [RMAN control-file autobackup](rman-control-file-autobackup.md).
+
 The [public Go API reference](api-reference.md) lists exact exported signatures,
 public fields, and constants across all importable packages. This inventory
 identifies the recommended fact and Client entry points. The
