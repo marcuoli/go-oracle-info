@@ -20,6 +20,12 @@ func GregorianTimestamp9(expression string) string {
 	return gregorianCivil(expression, "TIMESTAMP(9)", "FM00D000000000", "")
 }
 
+// GregorianUTCTimestamp9 formats a fixed reviewed TIMESTAMP(9) source that
+// already represents UTC. It adds the Z designator only for a value.
+func GregorianUTCTimestamp9(expression string) string {
+	return gregorianCivil(expression, "TIMESTAMP(9)", "FM00D000000000", " || 'Z'")
+}
+
 // GregorianUTC9 converts a fixed reviewed TIMESTAMP WITH TIME ZONE expression to
 // UTC, preserving fractional seconds and adding the Z designator only for a value.
 func GregorianUTC9(expression string) string {

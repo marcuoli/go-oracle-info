@@ -340,6 +340,33 @@ func (c *Client) Version(ctx context.Context) (identity.VersionObservation, erro
 ### Types
 
 ~~~go
+type ClientError struct {
+	ErrorNumber  session.Value
+	ErrorTimeUTC session.Value
+	ContainerID  session.Value
+}
+type ClientErrorsOptions struct {
+	OracleVersion string
+	Profile       ClientErrorsProfile
+	ContainerID   int64
+	WindowSeconds int64
+	Limit         int
+}
+type ClientErrorsProfile string
+type ClientErrorsProvenance struct {
+	Provenance
+	OracleVersion string              `json:"oracle_version"`
+	Profile       ClientErrorsProfile `json:"profile"`
+	ContainerID   int64               `json:"container_id"`
+}
+type ClientErrorsRequest struct {
+	Options   ClientErrorsOptions
+	Reference reference.Reference
+}
+type ClientErrorsResult struct {
+	Provenance ClientErrorsProvenance
+	Rows       []ClientError
+}
 type Count struct {
 	MessageLevel session.Value
 	MessageType  session.Value
@@ -399,15 +426,20 @@ type Reader interface {
 ### Functions
 
 ~~~go
+func ClientErrorsJSON(ctx context.Context, q rowset.Queryer, options ClientErrorsOptions, limits rowset.Limits) (json.RawMessage, error)
+func ClientErrorsRows(ctx context.Context, q rowset.Queryer, options ClientErrorsOptions) (*sql.Rows, error)
+func ClientErrorsStatement(options ClientErrorsOptions) (string, []any, error)
 func CountsJSON(ctx context.Context, q rowset.Queryer, options CountsOptions, limits rowset.Limits) (json.RawMessage, error)
 func CountsRows(ctx context.Context, q rowset.Queryer, options CountsOptions) (*sql.Rows, error)
 func CountsStatement(options CountsOptions) (string, []any, error)
+func DecodeClientErrors(result session.Result, options ClientErrorsOptions) (ClientErrorsResult, error)
 func DecodeCounts(result session.Result, options CountsOptions) (CountsResult, error)
 func DecodeEntries(result session.Result, options EntriesOptions) (EntriesResult, error)
 func EntriesJSON(ctx context.Context, q rowset.Queryer, options EntriesOptions, limits rowset.Limits) (json.RawMessage, error)
 func EntriesRows(ctx context.Context, q rowset.Queryer, options EntriesOptions) (*sql.Rows, error)
 func EntriesSQL(maxRows int) (string, error)
 func EntriesStatement(options EntriesOptions) (string, []any, error)
+func ReadClientErrors(ctx context.Context, reader Reader, request ClientErrorsRequest) (ClientErrorsResult, error)
 func ReadCounts(ctx context.Context, reader Reader, request CountsRequest) (CountsResult, error)
 func ReadEntries(ctx context.Context, reader Reader, request EntriesRequest) (EntriesResult, error)
 ~~~
@@ -421,12 +453,14 @@ func (err *Error) Unwrap() error
 
 ### Constants
 
+- `ClientErrorsServerlessOLTPAdmin`
 - `CountsSQL`
 
 ### Variables
 
 - `ErrInvalidEvidence`
 - `ErrInvalidRequest`
+- `ErrUnsupportedClientErrorsProfile`
 - `ErrUnsupportedVersion`
 
 ## asm
