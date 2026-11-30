@@ -11,7 +11,7 @@ import (
 	"github.com/marcuoli/go-sqltemplate/reference"
 )
 
-// SavedStatesOptions admits the observed release and a root connection.
+// SavedStatesOptions admits the observed release and the caller-verified CDB root or current PDB.
 type SavedStatesOptions struct {
 	OracleVersion string
 	Scope         Scope
@@ -41,7 +41,7 @@ type SavedStatesResult struct {
 	Rows       []SavedState
 }
 
-// SavedStatesStatement selects saved startup definitions in the admitted CDB root.
+// SavedStatesStatement selects saved startup definitions visible in the admitted scope.
 func SavedStatesStatement(options SavedStatesOptions) (string, error) {
 	p, err := savedStatesPlan(options)
 	return p.sql, err
@@ -55,7 +55,7 @@ func savedStatesPlan(options SavedStatesOptions) (selection, error) {
 	if p < release1212 {
 		return selection{}, ErrUnsupportedVersion
 	}
-	if options.Scope != Root {
+	if options.Scope == CurrentContainer && p < release122 {
 		return selection{}, ErrUnsupportedScope
 	}
 	fields := []field{
@@ -63,8 +63,13 @@ func savedStatesPlan(options SavedStatesOptions) (selection, error) {
 		exact("CON_UID"), projected("GUID", "RAWTOHEX(v.GUID)", rowset.Text),
 		raw("STATE", rowset.Text), raw("RESTRICTED", rowset.Text),
 	}
+	predicate := "v.CON_ID >= 2 AND " + connectedContainer + " = 1"
+	if options.Scope == CurrentContainer {
+		fields = append(fields, projected("SOURCE_CON_ID", connectedContainer, rowset.Integer))
+		predicate = "v.CON_ID >= 2 AND v.CON_ID = " + connectedContainer
+	}
 	provenance := Provenance{Source: "DBA_PDB_SAVED_STATES", OracleVersion: options.OracleVersion, Scope: options.Scope}
-	return selectFields(provenance.Source, provenance, fields, nil, "v.CON_ID >= 2 AND "+connectedContainer+" = 1", "v.CON_ID, v.INSTANCE_NAME"), nil
+	return selectFields(provenance.Source, provenance, fields, nil, predicate, "v.CON_ID, v.INSTANCE_NAME"), nil
 }
 
 // DecodeSavedStates validates all rows without assigning a live reporting ID.
@@ -82,14 +87,22 @@ func decodeSavedStates(result session.Result, p selection) (SavedStatesResult, e
 		return SavedStatesResult{}, err
 	}
 	rows := make([]SavedState, len(result.Rows))
+	var observedContainer int64
 	for i, row := range result.Rows {
 		v := SavedState{
 			ContainerID: row[index["CON_ID"]], ContainerName: row[index["CON_NAME"]], InstanceName: row[index["INSTANCE_NAME"]],
 			ContainerUID: row[index["CON_UID"]], GUID: row[index["GUID"]], State: row[index["STATE"]], Restricted: row[index["RESTRICTED"]],
 		}
-		if id(v.ContainerID) < 2 || !requiredText(v.ContainerName) || !requiredText(v.InstanceName) ||
+		container := id(v.ContainerID)
+		if container < 2 || !requiredText(v.ContainerName) || !requiredText(v.InstanceName) ||
 			v.ContainerUID.Null || !unsigned(v.ContainerUID) || !guid(v.GUID) {
 			return SavedStatesResult{}, ErrInvalidEvidence
+		}
+		if p.provenance.Scope == CurrentContainer {
+			if id(row[index["SOURCE_CON_ID"]]) != container || (i > 0 && observedContainer != container) {
+				return SavedStatesResult{}, ErrInvalidEvidence
+			}
+			observedContainer = container
 		}
 		rows[i] = v
 	}

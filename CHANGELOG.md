@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Read saved startup definitions from the connected PDB on documented releases, preserving the existing root projection (#254).
+
 - Read the executing session's authentication and schema context as exact typed Oracle observations (#252).
 
 - Read the persistent RMAN control-file autobackup setting on admitted non-CDB and CDB root sessions (#249).

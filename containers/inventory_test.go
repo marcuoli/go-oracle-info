@@ -72,12 +72,28 @@ func TestContainerReleaseSelection(t *testing.T) {
 			} else if !errors.Is(err, ErrUnsupportedVersion) || sql != "" {
 				t.Fatalf("saved-state SQL = %q, err = %v", sql, err)
 			}
+
+			sql, err = SavedStatesStatement(SavedStatesOptions{tc.version, CurrentContainer})
+			switch {
+			case tc.modern:
+				if err != nil || !strings.Contains(sql, "v.CON_ID = "+connectedContainer) {
+					t.Fatalf("current saved-state SQL = %q, err = %v", sql, err)
+				}
+			case tc.total:
+				if !errors.Is(err, ErrUnsupportedScope) || sql != "" {
+					t.Fatalf("current saved-state SQL = %q, err = %v", sql, err)
+				}
+			default:
+				if !errors.Is(err, ErrUnsupportedVersion) || sql != "" {
+					t.Fatalf("current saved-state SQL = %q, err = %v", sql, err)
+				}
+			}
 		})
 	}
 	if _, err := InventoryStatement(InventoryOptions{"19.32", NonCDB}); !errors.Is(err, ErrUnsupportedScope) {
 		t.Fatal(err)
 	}
-	if _, err := SavedStatesStatement(SavedStatesOptions{"23.26.4", CurrentContainer}); !errors.Is(err, ErrUnsupportedScope) {
+	if _, err := SavedStatesStatement(SavedStatesOptions{"23.26.4", NonCDB}); !errors.Is(err, ErrUnsupportedScope) {
 		t.Fatal(err)
 	}
 }
@@ -170,6 +186,93 @@ func TestSavedStatesStatusAndInactiveInstance(t *testing.T) {
 			strings.Contains(err.Error(), tc.message) {
 			t.Fatalf("saved result = %#v, error = %v", got, err)
 		}
+	}
+}
+
+func TestSavedStatesCurrentContainerSelectsOnlyExecutingPDB(t *testing.T) {
+	options := SavedStatesOptions{"19.3.0.0.0", CurrentContainer}
+	query, err := SavedStatesStatement(options)
+	if err != nil || !strings.Contains(query, connectedContainer+" AS SOURCE_CON_ID") ||
+		!strings.Contains(query, "WHERE v.CON_ID >= 2 AND v.CON_ID = "+connectedContainer) ||
+		strings.Contains(query, "JOIN") {
+		t.Fatalf("saved-state current-PDB SQL = %q, err = %v", query, err)
+	}
+	root, err := savedStatesPlan(SavedStatesOptions{options.OracleVersion, Root})
+	if err != nil || len(root.schema) != 7 || strings.Contains(root.sql, "SOURCE_CON_ID") ||
+		!strings.Contains(root.sql, "WHERE v.CON_ID >= 2 AND "+connectedContainer+" = 1") {
+		t.Fatalf("saved-state root SQL = %q, err = %v", root.sql, err)
+	}
+
+	columns := []string{"CON_ID", "CON_NAME", "INSTANCE_NAME", "CON_UID", "GUID", "STATE", "RESTRICTED", "SOURCE_CON_ID"}
+	row := []session.Value{sessionValue("3"), sessionValue("PDB1"), sessionValue("inactive_member"),
+		sessionValue("4294967295"), {Null: true}, sessionValue("OPEN"), {Null: true}, sessionValue("3")}
+	result := session.Result{Columns: columns, Rows: [][]session.Value{row, slices.Clone(row)}}
+	result.Rows[1][2] = sessionValue("another_member")
+	fact, err := DecodeSavedStates(result, options)
+	if err != nil || fact.Provenance.Scope != CurrentContainer || fact.Provenance.Complete ||
+		len(fact.Rows) != 2 || fact.Rows[0].InstanceName.Text != "inactive_member" ||
+		fact.Rows[1].InstanceName.Text != "another_member" || !fact.Rows[0].Restricted.Null {
+		t.Fatalf("saved-state current-PDB evidence = %#v, err = %v", fact, err)
+	}
+	for _, tc := range []struct {
+		name        string
+		row, source session.Value
+	}{
+		{"sibling row", sessionValue("4"), sessionValue("3")},
+		{"mixed executing scope", sessionValue("4"), sessionValue("4")},
+		{"root row", sessionValue("1"), sessionValue("1")},
+		{"source NULL", sessionValue("3"), session.Value{Null: true}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			result.Rows[1][0], result.Rows[1][7] = tc.row, tc.source
+			facts, err := DecodeSavedStates(result, options)
+			if facts.Rows != nil || !errors.Is(err, ErrInvalidEvidence) {
+				t.Fatalf("accepted mismatched scope: %#v, %v", facts, err)
+			}
+		})
+	}
+	if facts, err := DecodeSavedStates(session.Result{Columns: columns[:7], Rows: [][]session.Value{row[:7]}}, options); facts.Rows != nil || !errors.Is(err, ErrInvalidEvidence) {
+		t.Fatalf("accepted missing scope column: %#v, %v", facts, err)
+	}
+
+	ref, err := reference.NewReference("unit", "containers", "saved-current", 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	read := readerFunc(func(_ context.Context, statement session.Statement) (session.Result, error) {
+		if statement.Text != query || statement.Reference != ref {
+			t.Fatal(statement)
+		}
+		return session.Result{Columns: columns}, nil
+	})
+	empty, err := ReadSavedStates(t.Context(), read, SavedStatesRequest{options, ref})
+	if err != nil || !empty.Provenance.Complete || empty.Rows == nil || len(empty.Rows) != 0 {
+		t.Fatalf("empty current-PDB evidence = %#v, err = %v", empty, err)
+	}
+
+	valid := testsql.Step{SQL: query, Columns: columns, Values: [][]driver.Value{
+		{int64(3), "PDB1", "inactive_member", "4294967295", nil, "OPEN", nil, int64(3)},
+	}}
+	db, state := testsql.New(t, valid)
+	spy := &spyQueryer{db: db}
+	cursor, err := SavedStatesRows(t.Context(), spy, options)
+	if err != nil || cursor != spy.cursor || state.Closed() != 0 {
+		t.Fatal(cursor, err)
+	}
+	if err := cursor.Close(); err != nil || state.Closed() != 1 {
+		t.Fatal(err, state.Closed())
+	}
+	db, state = testsql.New(t, valid)
+	payload, err := SavedStatesJSON(t.Context(), db, options, rowset.Limits{})
+	if err != nil || !strings.Contains(string(payload), "\"SOURCE_CON_ID\"") ||
+		!strings.Contains(string(payload), "[3,\"PDB1\",\"inactive_member\",\"4294967295\",null,\"OPEN\",null,3]") ||
+		!strings.Contains(string(payload), "\"complete\":true") || state.Closed() != 1 {
+		t.Fatalf("current JSON = %s, err = %v", payload, err)
+	}
+	valid.Values[0][7] = int64(4)
+	db, state = testsql.New(t, valid)
+	if data, err := SavedStatesJSON(t.Context(), db, options, rowset.Limits{}); data != nil || !errors.Is(err, ErrInvalidEvidence) || state.Closed() != 1 {
+		t.Fatalf("invalid current JSON = %s, err = %v", data, err)
 	}
 }
 
