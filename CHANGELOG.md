@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Read current-PDB Autonomous Database cloud identity, deployment, selected service metadata and bounded Serverless application table scans (#261).
+
 - Corroborate observed Oracle 12.1.0.2 PDB stored clauses through a separately admitted root source, preserving direct-PDB row scope and leaving unresolved evidence unknown (#259).
 
 - Select application and unresolved object and column grant candidates on explicitly admitted Autonomous Database PDBs, preserving raw flags and existing grant APIs (#257).

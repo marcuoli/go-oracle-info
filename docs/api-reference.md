@@ -113,6 +113,8 @@ func (c *Client) CDBRegistryComponents(ctx context.Context, scope containers.Sco
 func (c *Client) CDBRegistryComponentsJSON(ctx context.Context, scope containers.Scope, limits ...JSONLimits) (json.RawMessage, error)
 func (c *Client) CDBSQLPatchHistory(ctx context.Context, scope containers.Scope) (*sql.Rows, error)
 func (c *Client) CDBSQLPatchHistoryJSON(ctx context.Context, scope containers.Scope, limits ...JSONLimits) (json.RawMessage, error)
+func (c *Client) CloudIdentity(ctx context.Context) (*sql.Rows, error)
+func (c *Client) CloudIdentityJSON(ctx context.Context, limits ...JSONLimits) (json.RawMessage, error)
 func (c *Client) ClusterInterconnects(ctx context.Context) (*sql.Rows, error)
 func (c *Client) ClusterInterconnectsJSON(ctx context.Context, limits ...JSONLimits) (json.RawMessage, error)
 func (c *Client) Components(ctx context.Context) (*sql.Rows, error)
@@ -307,6 +309,8 @@ func (c *Client) StandbyPromotionSCN(ctx context.Context) (*sql.Rows, error)
 func (c *Client) StandbyPromotionSCNJSON(ctx context.Context, limits ...JSONLimits) (json.RawMessage, error)
 func (c *Client) SystemParameters(ctx context.Context, filter ParameterFilter) (*sql.Rows, error)
 func (c *Client) SystemParametersJSON(ctx context.Context, filter ParameterFilter, limits ...JSONLimits) (json.RawMessage, error)
+func (c *Client) TableAccessStats(ctx context.Context) (*sql.Rows, error)
+func (c *Client) TableAccessStatsJSON(ctx context.Context, limits ...JSONLimits) (json.RawMessage, error)
 func (c *Client) TableMetadata(ctx context.Context, filter DictionaryFilter) (*sql.Rows, error)
 func (c *Client) TableMetadataJSON(ctx context.Context, filter DictionaryFilter, limits ...JSONLimits) (json.RawMessage, error)
 func (c *Client) Tablespaces(ctx context.Context) (*sql.Rows, error)
@@ -2924,6 +2928,41 @@ type BannersSourceRow struct {
 	Full   session.Value
 }
 type BorrowedSampleIdentity struct{ Version, User, IsDBA, Container, DatabaseRole, OpenMode, Protocol string }
+type CloudIdentityOptions struct{ OracleVersion string }
+type CloudIdentityRequest struct {
+	Options   CloudIdentityOptions
+	Reference reference.Reference
+}
+type CloudIdentityResult struct {
+	Provenance DatasetProvenance
+	Rows       []CloudIdentityRow
+}
+type CloudIdentityRow struct {
+	ContainerID             session.Value
+	OpenMode                session.Value
+	SessionUser             session.Value
+	IsDBA                   session.Value
+	NetworkProtocol         session.Value
+	CloudService            session.Value
+	DatabaseName            session.Value
+	DatabaseOCID            session.Value
+	TenantOCID              session.Value
+	CompartmentOCID         session.Value
+	Region                  session.Value
+	Infrastructure          session.Value
+	Service                 session.Value
+	AvailabilityDomain      session.Value
+	ComputeModel            session.Value
+	ComputeCount            session.Value
+	ComputeAutoscaling      session.Value
+	StorageAutoscaling      session.Value
+	BaseSize                session.Value
+	PublicDomain            session.Value
+	TenantAccountName       session.Value
+	OutboundAddressesJSON   session.Value
+	ApplicationsJSON        session.Value
+	AutonomousDataGuardJSON session.Value
+}
 type CloudServiceOptions struct{ OracleMajor int }
 type CloudServiceRequest struct {
 	Options   CloudServiceOptions
@@ -3351,6 +3390,9 @@ func BannersSourceJSON(ctx context.Context, q rowset.Queryer, options BannersSou
 func BannersSourceRows(ctx context.Context, q rowset.Queryer, options BannersSourceOptions) (*sql.Rows, error)
 func BannersSourceStatement(options BannersSourceOptions) (string, []any, error)
 func BannersStatement(major int) (string, error)
+func CloudIdentityJSON(ctx context.Context, q rowset.Queryer, options CloudIdentityOptions, limits rowset.Limits) (json.RawMessage, error)
+func CloudIdentityRows(ctx context.Context, q rowset.Queryer, options CloudIdentityOptions) (*sql.Rows, error)
+func CloudIdentityStatement(options CloudIdentityOptions) (string, []any, error)
 func CloudServiceJSON(ctx context.Context, q rowset.Queryer, options CloudServiceOptions, limits rowset.Limits) (json.RawMessage, error)
 func CloudServiceRows(ctx context.Context, q rowset.Queryer, options CloudServiceOptions) (*sql.Rows, error)
 func CloudServiceStatement(options CloudServiceOptions) (string, []any, error)
@@ -3369,6 +3411,7 @@ func DatabaseInfoStatement(options DatabaseInfoOptions) (string, error)
 func DatabaseStatement(major int) (string, error)
 func DecodeBanners(result session.Result, major int) ([]VersionBanner, error)
 func DecodeBannersSource(result session.Result, options BannersSourceOptions) (BannersSourceResult, error)
+func DecodeCloudIdentity(result session.Result, options CloudIdentityOptions) (CloudIdentityResult, error)
 func DecodeCloudService(result session.Result, options CloudServiceOptions) (CloudServiceResult, error)
 func DecodeConnectedArchitecture(result session.Result, options ConnectedArchitectureOptions) (ConnectedArchitectureResult, error)
 func DecodeContainerSource(result session.Result, options ContainerSourceOptions) (ContainerSourceResult, error)
@@ -3438,6 +3481,7 @@ func PDBOpenModeStatement(options PDBOpenModeOptions) (string, []any, error)
 func ReadArchitecture(ctx context.Context, reader Reader, refs ArchitectureReferences) (ArchitectureObservation, error)
 func ReadBannersSource(ctx context.Context, reader Reader, request BannersSourceRequest) (BannersSourceResult, error)
 func ReadBorrowedSampleIdentity(ctx context.Context, conn *sql.Conn) (BorrowedSampleIdentity, error)
+func ReadCloudIdentity(ctx context.Context, reader Reader, request CloudIdentityRequest) (CloudIdentityResult, error)
 func ReadCloudService(ctx context.Context, reader Reader, request CloudServiceRequest) (CloudServiceResult, error)
 func ReadConnectedArchitecture(ctx context.Context, reader Reader, request ConnectedArchitectureRequest) (ConnectedArchitectureResult, error)
 func ReadContainerSource(ctx context.Context, reader Reader, request ContainerSourceRequest) (ContainerSourceResult, error)
@@ -4454,6 +4498,23 @@ type SubobjectStatisticsRow struct {
 	EstimatedRows session.Value
 	LastAnalyzed  session.Value
 }
+type TableAccessStatsOptions struct{ OracleVersion string }
+type TableAccessStatsRequest struct {
+	Options   TableAccessStatsOptions
+	Reference reference.Reference
+}
+type TableAccessStatsResult struct {
+	Provenance DatasetProvenance
+	Rows       []TableAccessStatsRow
+}
+type TableAccessStatsRow struct {
+	Owner         session.Value
+	TableName     session.Value
+	PartitionName session.Value
+	InstanceID    session.Value
+	ReadCount     session.Value
+	ContainerID   session.Value
+}
 type TableCountOptions struct {
 	OracleMajor    int
 	Owner          string
@@ -4569,6 +4630,7 @@ func DecodeSchema(result session.Result, options SchemaOptions) (SchemaResult, e
 func DecodeStatistics(result session.Result, major, limit int) ([]Statistics, error)
 func DecodeSubobjectStatistics(result session.Result, options SubobjectStatisticsOptions) (SubobjectStatisticsResult, error)
 func DecodeTable(result session.Result, options TableOptions) (TableResult, error)
+func DecodeTableAccessStats(result session.Result, options TableAccessStatsOptions) (TableAccessStatsResult, error)
 func DecodeTableCount(result session.Result, options TableCountOptions) (TableCountResult, error)
 func DecodeTableStatistics(result session.Result, options TableStatisticsOptions) (TableStatisticsResult, error)
 func DecodeTables(result session.Result, options TablesOptions) (TablesResult, error)
@@ -4623,6 +4685,7 @@ func ReadRecycleBinCounts(ctx context.Context, reader Reader, request RecycleBin
 func ReadSchema(ctx context.Context, reader Reader, request SchemaRequest) (SchemaResult, error)
 func ReadSubobjectStatistics(ctx context.Context, reader Reader, request SubobjectStatisticsRequest) (SubobjectStatisticsResult, error)
 func ReadTable(ctx context.Context, reader Reader, request TableRequest) (TableResult, error)
+func ReadTableAccessStats(ctx context.Context, reader Reader, request TableAccessStatsRequest) (TableAccessStatsResult, error)
 func ReadTableCount(ctx context.Context, reader Reader, request TableCountRequest) (TableCountResult, error)
 func ReadTableStatistics(ctx context.Context, reader Reader, request TableStatisticsRequest) (TableStatisticsResult, error)
 func ReadTables(ctx context.Context, reader Reader, request TablesRequest) (TablesResult, error)
@@ -4637,6 +4700,9 @@ func SchemaStatement(options SchemaOptions) (string, []any, error)
 func SubobjectStatisticsJSON(ctx context.Context, q rowset.Queryer, options SubobjectStatisticsOptions, limits rowset.Limits) (json.RawMessage, error)
 func SubobjectStatisticsRows(ctx context.Context, q rowset.Queryer, options SubobjectStatisticsOptions) (*sql.Rows, error)
 func SubobjectStatisticsStatement(options SubobjectStatisticsOptions) (string, []any, error)
+func TableAccessStatsJSON(ctx context.Context, q rowset.Queryer, options TableAccessStatsOptions, limits rowset.Limits) (json.RawMessage, error)
+func TableAccessStatsRows(ctx context.Context, q rowset.Queryer, options TableAccessStatsOptions) (*sql.Rows, error)
+func TableAccessStatsStatement(options TableAccessStatsOptions) (string, []any, error)
 func TableCountJSON(ctx context.Context, q rowset.Queryer, options TableCountOptions, limits rowset.Limits) (json.RawMessage, error)
 func TableCountRows(ctx context.Context, q rowset.Queryer, options TableCountOptions) (*sql.Rows, error)
 func TableCountStatement(options TableCountOptions) (string, []any, error)
