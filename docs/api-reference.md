@@ -4814,6 +4814,31 @@ type JSONEnvelope struct {
 	Provenance Provenance      `json:"provenance"`
 	Data       json.RawMessage `json:"data"`
 }
+type LegacyPDBStoredOptions struct {
+	OracleVersion      string
+	DatabaseID         int64
+	DatabaseUniqueName string
+	ContainerID        int64
+	ContainerUID       int64
+	InstanceID         int64
+	PDBName            string
+}
+type LegacyPDBStoredRequest struct {
+	Options   LegacyPDBStoredOptions
+	Reference reference.Reference
+}
+type LegacyPDBStoredResult struct {
+	Source  string
+	Options LegacyPDBStoredOptions
+	Rows    []LegacyPDBStoredRow
+}
+type LegacyPDBStoredRow struct {
+	DatabaseSelector session.Value
+	ContainerUID     session.Value
+	SID              session.Value
+	Name             session.Value
+	Value            session.Value
+}
 type PDBOverrideFinding struct {
 	Name      string            `json:"name"`
 	State     PDBOverrideState  `json:"state"`
@@ -5039,6 +5064,7 @@ type SystemResult struct {
 func ContainerSystemJSON(ctx context.Context, q rowset.Queryer, options ContainerSystemOptions, limits rowset.Limits) (json.RawMessage, error)
 func ContainerSystemRows(ctx context.Context, q rowset.Queryer, options ContainerSystemOptions) (*sql.Rows, error)
 func ContainerSystemStatement(options ContainerSystemOptions) (string, []any, error)
+func CorroborateLegacyPDBStored(ctx context.Context, o LegacyPDBStoredOptions, direct SPFileResult, root LegacyPDBStoredResult) (map[string][]SPFileParameter, error)
 func DecodeContainerSystem(result session.Result, options ContainerSystemOptions) (ContainerSystemResult, error)
 func DecodeEffective(result session.Result, major int, filter Filter) (EffectiveResult, error)
 func DecodeEffectiveWithOptions(result session.Result, options SourceOptions) (EffectiveResult, error)
@@ -5049,6 +5075,7 @@ func DecodeHiddenCatalogWithSessionDefault(result session.Result, major int, fil
 func DecodeHiddenContext(result session.Result, major int, filter HiddenContextFilter) (HiddenContextResult, error)
 func DecodeHiddenContextWithOptions(result session.Result, options HiddenContextOptions) (HiddenContextResult, error)
 func DecodeHiddenWithOptions(result session.Result, options SourceOptions) (EffectiveResult, error)
+func DecodeLegacyPDBStored(result session.Result, o LegacyPDBStoredOptions) (LegacyPDBStoredResult, error)
 func DecodeSPFile(result session.Result, major int, filter SPFileFilter) (SPFileResult, error)
 func DecodeSPFileWithOptions(result session.Result, options SPFileOptions) (SPFileResult, error)
 func DecodeScalarSystem(result session.Result, options ScalarSystemOptions) (ScalarSystemResult, error)
@@ -5083,6 +5110,9 @@ func HiddenRows(ctx context.Context, q rowset.Queryer, major int, filter Filter)
 func HiddenRowsWithOptions(ctx context.Context, q rowset.Queryer, options SourceOptions) (*sql.Rows, error)
 func HiddenStatement(major int, filter Filter) (string, []any, error)
 func HiddenStatementWithOptions(options SourceOptions) (string, []any, error)
+func LegacyPDBStoredJSON(ctx context.Context, q rowset.Queryer, o LegacyPDBStoredOptions, limits rowset.Limits) (json.RawMessage, error)
+func LegacyPDBStoredRows(ctx context.Context, q rowset.Queryer, o LegacyPDBStoredOptions) (*sql.Rows, error)
+func LegacyPDBStoredStatement(o LegacyPDBStoredOptions) (string, []any, error)
 func ModifiedSystem(source SystemResult) SystemResult
 func PDBOverridesJSON(ctx context.Context, request PDBOverridesRequest, limits rowset.Limits) (json.RawMessage, error)
 func PersistenceJSON(ctx context.Context, request PersistenceRequest, limits rowset.Limits) (json.RawMessage, error)
@@ -5092,6 +5122,7 @@ func ReadHidden(ctx context.Context, reader Reader, request Request) (EffectiveR
 func ReadHiddenCatalog(ctx context.Context, reader Reader, request HiddenCatalogRequest) (HiddenCatalogResult, error)
 func ReadHiddenCatalogWithSessionDefault(ctx context.Context, reader Reader, request HiddenCatalogRequest) (HiddenCatalogWithSessionDefaultResult, error)
 func ReadHiddenContext(ctx context.Context, reader Reader, request HiddenContextRequest) (HiddenContextResult, error)
+func ReadLegacyPDBStored(ctx context.Context, reader Reader, req LegacyPDBStoredRequest) (LegacyPDBStoredResult, error)
 func ReadSPFile(ctx context.Context, reader Reader, request SPFileRequest) (SPFileResult, error)
 func ReadScalarSystem(ctx context.Context, reader Reader, request ScalarSystemRequest) (ScalarSystemResult, error)
 func ReadSystem(ctx context.Context, reader Reader, request Request) (SystemResult, error)
@@ -5179,6 +5210,7 @@ func (e *Error) Unwrap() error
 - `ErrInvalidPersistenceRequest`
 - `ErrInvalidRequest`
 - `ErrInvalidScalarSystemScope`
+- `ErrLegacyPDBStoredScope`
 - `ErrSourceInaccessible`
 - `ErrSourceUnavailable`
 - `ErrUnsupportedVersion`

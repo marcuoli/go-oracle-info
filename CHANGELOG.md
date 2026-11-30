@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Corroborate observed Oracle 12.1.0.2 PDB stored clauses through a separately admitted root source, preserving direct-PDB row scope and leaving unresolved evidence unknown (#259).
+
 - Select application and unresolved object and column grant candidates on explicitly admitted Autonomous Database PDBs, preserving raw flags and existing grant APIs (#257).
 
 - Read saved startup definitions from the connected PDB on documented releases, preserving the existing root projection (#254).
