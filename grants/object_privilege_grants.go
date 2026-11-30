@@ -44,16 +44,23 @@ func objectPrivilegeGrantsPlan(options ClassifiedOptions) (selection, error) {
 	if err != nil {
 		return selection{}, err
 	}
+	return selectClassifiedGrants(options, release, objectGrantSource, "DBA_TAB_PRIVS", "OWNER",
+		objectGrantOrder, objectGrantColumns(options.OracleMajor, release))
+}
+
+const objectGrantSource = "DBA_TAB_PRIVS+" + granteeSources
+const objectGrantOrder = "t.OWNER, t.TABLE_NAME, t.GRANTEE, t.PRIVILEGE, t.GRANTOR"
+
+func objectGrantColumns(major int, release grantRelease) []grantColumn {
 	objectType := "t.TYPE"
-	if options.OracleMajor == 11 {
+	if major == 11 {
 		// The 11g DBA_TAB_PRIVS projection cannot identify the raw object type.
 		objectType = "CAST(NULL AS VARCHAR2(24))"
 	}
 	fields := rawGrantColumns("OWNER", "GRANTOR", "GRANTEE")
 	fields = append(fields, grantColumn{"p.GRANTEE_KIND", "GRANTEE_KIND"}, grantColumn{objectType, "OBJECT_TYPE"})
 	fields = append(fields, rawGrantColumns("TABLE_NAME", "PRIVILEGE", "GRANTABLE", "HIERARCHY")...)
-	return selectClassifiedGrants(options, release, "DBA_TAB_PRIVS+"+granteeSources, "DBA_TAB_PRIVS", "OWNER",
-		"t.OWNER, t.TABLE_NAME, t.GRANTEE, t.PRIVILEGE, t.GRANTOR", release.appendContainerColumns(fields))
+	return release.appendContainerColumns(fields)
 }
 
 // DecodeObjectPrivilegeGrants validates every row and retains NULL values and duplicates.
@@ -73,21 +80,25 @@ func decodeObjectPrivilegeGrants(result session.Result, plan selection) (ObjectP
 	}
 	records := make([]ObjectPrivilegeGrant, len(result.Rows))
 	for i, row := range result.Rows {
-		records[i] = ObjectPrivilegeGrant{
-			Owner:       row[index["OWNER"]],
-			Grantor:     row[index["GRANTOR"]],
-			Grantee:     row[index["GRANTEE"]],
-			GranteeKind: row[index["GRANTEE_KIND"]],
-			ObjectType:  row[index["OBJECT_TYPE"]],
-			TableName:   row[index["TABLE_NAME"]],
-			Privilege:   row[index["PRIVILEGE"]],
-			Grantable:   row[index["GRANTABLE"]],
-			Hierarchy:   row[index["HIERARCHY"]],
-			Common:      optionalGrantValue(row, index, "COMMON"),
-			Inherited:   optionalGrantValue(row, index, "INHERITED"),
-		}
+		records[i] = decodeObjectPrivilegeGrant(row, index)
 	}
 	return ObjectPrivilegeGrantsResult{Provenance: plan.provenance, Records: records}, nil
+}
+
+func decodeObjectPrivilegeGrant(row []session.Value, index map[string]int) ObjectPrivilegeGrant {
+	return ObjectPrivilegeGrant{
+		Owner:       row[index["OWNER"]],
+		Grantor:     row[index["GRANTOR"]],
+		Grantee:     row[index["GRANTEE"]],
+		GranteeKind: row[index["GRANTEE_KIND"]],
+		ObjectType:  row[index["OBJECT_TYPE"]],
+		TableName:   row[index["TABLE_NAME"]],
+		Privilege:   row[index["PRIVILEGE"]],
+		Grantable:   row[index["GRANTABLE"]],
+		Hierarchy:   row[index["HIERARCHY"]],
+		Common:      optionalGrantValue(row, index, "COMMON"),
+		Inherited:   optionalGrantValue(row, index, "INHERITED"),
+	}
 }
 
 // ReadObjectPrivilegeGrants reads once through the caller's admitted reader. It returns no

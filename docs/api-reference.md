@@ -2599,6 +2599,37 @@ func (s HeartbeatSource) Owner() string
 ### Types
 
 ~~~go
+type AutonomousColumnPrivilegeGrant struct {
+	ColumnPrivilegeGrant
+	Principals AutonomousGrantPrincipals
+}
+type AutonomousColumnPrivilegeGrantsResult struct {
+	Provenance Provenance
+	Records    []AutonomousColumnPrivilegeGrant
+}
+type AutonomousGrantOptions struct{ ClassifiedOptions }
+type AutonomousGrantPrincipals struct {
+	OwnerOracleMaintained   session.Value
+	GrantorOracleMaintained session.Value
+	GranteeOracleMaintained session.Value
+	OwnerClass              AutonomousPrincipalClass
+	GrantorClass            AutonomousPrincipalClass
+	GranteeClass            AutonomousPrincipalClass
+}
+type AutonomousGrantRequest struct {
+	Options   AutonomousGrantOptions
+	Reference reference.Reference
+	Limits    rowset.Limits
+}
+type AutonomousObjectPrivilegeGrant struct {
+	ObjectPrivilegeGrant
+	Principals AutonomousGrantPrincipals
+}
+type AutonomousObjectPrivilegeGrantsResult struct {
+	Provenance Provenance
+	Records    []AutonomousObjectPrivilegeGrant
+}
+type AutonomousPrincipalClass string
 type ClassifiedOptions struct {
 	Options
 	OracleRelease                   string
@@ -2768,9 +2799,18 @@ type RoleResult struct {
 ### Functions
 
 ~~~go
+func AutonomousColumnPrivilegeGrantsJSON(ctx context.Context, q rowset.Queryer, options AutonomousGrantOptions, limits rowset.Limits) (json.RawMessage, error)
+func AutonomousColumnPrivilegeGrantsRows(ctx context.Context, q rowset.Queryer, options AutonomousGrantOptions) (*sql.Rows, error)
+func AutonomousColumnPrivilegeGrantsStatement(options AutonomousGrantOptions) (string, []any, error)
+func AutonomousObjectPrivilegeGrantsJSON(ctx context.Context, q rowset.Queryer, options AutonomousGrantOptions, limits rowset.Limits) (json.RawMessage, error)
+func AutonomousObjectPrivilegeGrantsRows(ctx context.Context, q rowset.Queryer, options AutonomousGrantOptions) (*sql.Rows, error)
+func AutonomousObjectPrivilegeGrantsStatement(options AutonomousGrantOptions) (string, []any, error)
+func ClassifyAutonomousPrincipal(kind string, name, oracleMaintained session.Value) AutonomousPrincipalClass
 func ColumnPrivilegeGrantsJSON(ctx context.Context, q rowset.Queryer, options ClassifiedOptions, limits rowset.Limits) (json.RawMessage, error)
 func ColumnPrivilegeGrantsRows(ctx context.Context, q rowset.Queryer, options ClassifiedOptions) (*sql.Rows, error)
 func ColumnPrivilegeGrantsStatement(options ClassifiedOptions) (string, []any, error)
+func DecodeAutonomousColumnPrivilegeGrants(result session.Result, options AutonomousGrantOptions) (AutonomousColumnPrivilegeGrantsResult, error)
+func DecodeAutonomousObjectPrivilegeGrants(result session.Result, options AutonomousGrantOptions) (AutonomousObjectPrivilegeGrantsResult, error)
 func DecodeColumnPrivilegeGrants(result session.Result, options ClassifiedOptions) (ColumnPrivilegeGrantsResult, error)
 func DecodeDirect(result session.Result, options Options) (DirectResult, error)
 func DecodeDirectColumn(result session.Result, options Options) (DirectColumnResult, error)
@@ -2792,6 +2832,8 @@ func LookupLegacyPredefinedRoles(version string) (LegacyPredefinedRoles, bool)
 func ObjectPrivilegeGrantsJSON(ctx context.Context, q rowset.Queryer, options ClassifiedOptions, limits rowset.Limits) (json.RawMessage, error)
 func ObjectPrivilegeGrantsRows(ctx context.Context, q rowset.Queryer, options ClassifiedOptions) (*sql.Rows, error)
 func ObjectPrivilegeGrantsStatement(options ClassifiedOptions) (string, []any, error)
+func ReadAutonomousColumnPrivilegeGrants(ctx context.Context, reader Reader, request AutonomousGrantRequest) (AutonomousColumnPrivilegeGrantsResult, error)
+func ReadAutonomousObjectPrivilegeGrants(ctx context.Context, reader Reader, request AutonomousGrantRequest) (AutonomousObjectPrivilegeGrantsResult, error)
 func ReadColumnPrivilegeGrants(ctx context.Context, reader Reader, request Request) (ColumnPrivilegeGrantsResult, error)
 func ReadColumnPrivilegeGrantsForRelease(ctx context.Context, reader Reader, request Request, oracleRelease string) (ColumnPrivilegeGrantsResult, error)
 func ReadColumnPrivilegeGrantsWithOptions(ctx context.Context, reader Reader, request ClassifiedRequest) (ColumnPrivilegeGrantsResult, error)
@@ -2806,6 +2848,7 @@ func ReadRoleCatalog(ctx context.Context, reader Reader, request RoleCatalogRequ
 func ReadRoleMemberships(ctx context.Context, reader Reader, request Request) (RoleMembershipsResult, error)
 func ReadRoleMembershipsForRelease(ctx context.Context, reader Reader, request Request, oracleRelease string) (RoleMembershipsResult, error)
 func ReadRoleMembershipsWithOptions(ctx context.Context, reader Reader, request ClassifiedRequest) (RoleMembershipsResult, error)
+func RetainAutonomousGrant(owner, grantor, grantee AutonomousPrincipalClass) bool
 func RoleCatalogJSON(ctx context.Context, q rowset.Queryer, oracleRelease string, limits rowset.Limits) (json.RawMessage, error)
 func RoleCatalogRows(ctx context.Context, q rowset.Queryer, oracleRelease string) (*sql.Rows, error)
 func RoleCatalogStatement(oracleRelease string) (string, []any, error)
@@ -2824,9 +2867,17 @@ func (e *Error) Error() string
 func (e *Error) Unwrap() error
 ~~~
 
+### Constants
+
+- `AutonomousPrincipalApplication`
+- `AutonomousPrincipalPlatform`
+- `AutonomousPrincipalPublic`
+- `AutonomousPrincipalUnknown`
+
 ### Variables
 
 - `ErrApplicationPublicUnavailable`
+- `ErrAutonomousGrantScopeUnavailable`
 - `ErrInvalidEvidence`
 - `ErrInvalidRequest`
 - `ErrRoleCatalogUnavailable`

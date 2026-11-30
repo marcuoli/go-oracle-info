@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Select application and unresolved object and column grant candidates on explicitly admitted Autonomous Database PDBs, preserving raw flags and existing grant APIs (#257).
+
 - Read saved startup definitions from the connected PDB on documented releases, preserving the existing root projection (#254).
 
 - Read the executing session's authentication and schema context as exact typed Oracle observations (#252).

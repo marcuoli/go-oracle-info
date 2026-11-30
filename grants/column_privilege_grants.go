@@ -42,9 +42,11 @@ func ColumnPrivilegeGrantsStatement(options ClassifiedOptions) (string, []any, e
 // Same-statement lookup retains grant multiplicity and does not guess between
 // objects of different types sharing an owner/name (e.g. a materialized view and
 // its backing table). Partitions and unrelated object namespaces are excluded.
-const columnGrantObjectType = `(
+const columnGrantObjectTypePrefix = `(
 	SELECT CASE WHEN COUNT(DISTINCT o.OBJECT_TYPE) = 1 THEN MIN(o.OBJECT_TYPE) END
-	FROM DBA_OBJECTS o
+	FROM `
+
+const columnGrantObjectTypeSuffix = ` o
 	WHERE NLSSORT(o.OWNER, 'NLS_SORT=BINARY') = NLSSORT(t.OWNER, 'NLS_SORT=BINARY')
 	  AND NLSSORT(o.OBJECT_NAME, 'NLS_SORT=BINARY') = NLSSORT(t.TABLE_NAME, 'NLS_SORT=BINARY')
 	  AND o.SUBOBJECT_NAME IS NULL
@@ -56,11 +58,19 @@ func columnPrivilegeGrantsPlan(options ClassifiedOptions) (selection, error) {
 	if err != nil {
 		return selection{}, err
 	}
+	return selectClassifiedGrants(options, release, columnGrantSource, "DBA_COL_PRIVS", "OWNER",
+		columnGrantOrder, columnGrantColumns("DBA_OBJECTS", release))
+}
+
+const columnGrantSource = "DBA_COL_PRIVS+" + granteeSources + "+DBA_OBJECTS"
+const columnGrantOrder = "t.OWNER, t.TABLE_NAME, t.COLUMN_NAME, t.GRANTEE, t.PRIVILEGE, t.GRANTOR"
+
+func columnGrantColumns(objectDictionary string, release grantRelease) []grantColumn {
 	fields := rawGrantColumns("OWNER", "GRANTOR", "GRANTEE")
-	fields = append(fields, grantColumn{"p.GRANTEE_KIND", "GRANTEE_KIND"}, grantColumn{columnGrantObjectType, "OBJECT_TYPE"})
+	objectType := columnGrantObjectTypePrefix + objectDictionary + columnGrantObjectTypeSuffix
+	fields = append(fields, grantColumn{"p.GRANTEE_KIND", "GRANTEE_KIND"}, grantColumn{objectType, "OBJECT_TYPE"})
 	fields = append(fields, rawGrantColumns("TABLE_NAME", "COLUMN_NAME", "PRIVILEGE", "GRANTABLE")...)
-	return selectClassifiedGrants(options, release, "DBA_COL_PRIVS+"+granteeSources+"+DBA_OBJECTS", "DBA_COL_PRIVS", "OWNER",
-		"t.OWNER, t.TABLE_NAME, t.COLUMN_NAME, t.GRANTEE, t.PRIVILEGE, t.GRANTOR", release.appendContainerColumns(fields))
+	return release.appendContainerColumns(fields)
 }
 
 // DecodeColumnPrivilegeGrants validates every row and retains NULL values and duplicates.
@@ -80,21 +90,25 @@ func decodeColumnPrivilegeGrants(result session.Result, plan selection) (ColumnP
 	}
 	records := make([]ColumnPrivilegeGrant, len(result.Rows))
 	for i, row := range result.Rows {
-		records[i] = ColumnPrivilegeGrant{
-			Owner:       row[index["OWNER"]],
-			Grantor:     row[index["GRANTOR"]],
-			Grantee:     row[index["GRANTEE"]],
-			GranteeKind: row[index["GRANTEE_KIND"]],
-			ObjectType:  row[index["OBJECT_TYPE"]],
-			TableName:   row[index["TABLE_NAME"]],
-			ColumnName:  row[index["COLUMN_NAME"]],
-			Privilege:   row[index["PRIVILEGE"]],
-			Grantable:   row[index["GRANTABLE"]],
-			Common:      optionalGrantValue(row, index, "COMMON"),
-			Inherited:   optionalGrantValue(row, index, "INHERITED"),
-		}
+		records[i] = decodeColumnPrivilegeGrant(row, index)
 	}
 	return ColumnPrivilegeGrantsResult{Provenance: plan.provenance, Records: records}, nil
+}
+
+func decodeColumnPrivilegeGrant(row []session.Value, index map[string]int) ColumnPrivilegeGrant {
+	return ColumnPrivilegeGrant{
+		Owner:       row[index["OWNER"]],
+		Grantor:     row[index["GRANTOR"]],
+		Grantee:     row[index["GRANTEE"]],
+		GranteeKind: row[index["GRANTEE_KIND"]],
+		ObjectType:  row[index["OBJECT_TYPE"]],
+		TableName:   row[index["TABLE_NAME"]],
+		ColumnName:  row[index["COLUMN_NAME"]],
+		Privilege:   row[index["PRIVILEGE"]],
+		Grantable:   row[index["GRANTABLE"]],
+		Common:      optionalGrantValue(row, index, "COMMON"),
+		Inherited:   optionalGrantValue(row, index, "INHERITED"),
+	}
 }
 
 // ReadColumnPrivilegeGrants reads once through the caller's admitted reader. It returns no

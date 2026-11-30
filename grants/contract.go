@@ -76,6 +76,7 @@ type selection struct {
 	nameColumn        string
 	classifiedGrantee bool
 	publicGrantee     bool
+	autonomousGrants  bool
 
 	sql        string
 	args       []any
@@ -147,9 +148,12 @@ func columns(result session.Result, plan selection) (map[string]int, error) {
 				if !plan.publicGrantee || kind.Text != "PUBLIC" {
 					return nil, ErrInvalidEvidence
 				}
-			} else if kind.Text != "USER" && kind.Text != "ROLE" {
+			} else if kind.Text != "USER" && kind.Text != "ROLE" && !(plan.autonomousGrants && kind.Text == "UNKNOWN") {
 				return nil, ErrInvalidEvidence
 			}
+		}
+		if plan.autonomousGrants && !validAutonomousGrantCandidate(row, index) {
+			return nil, ErrInvalidEvidence
 		}
 		if i, projected := index["GRANTED_ROLE_ORACLE_MAINTAINED"]; projected && plan.provenance.Scope == applicationPublicScope {
 			if flag := row[i]; flag.Null || flag.Text != "N" {
