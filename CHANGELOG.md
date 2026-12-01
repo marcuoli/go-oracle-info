@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Refresh current stable dependencies, including go-oracle-session v0.28.0. Keep Go 1.27.4 as the module and build requirement (#263).
+
 - Read current-PDB Autonomous Database cloud identity, deployment, selected service metadata and bounded Serverless application table scans (#261).
 
 - Corroborate observed Oracle 12.1.0.2 PDB stored clauses through a separately admitted root source, preserving direct-PDB row scope and leaving unresolved evidence unknown (#259).
