@@ -23,7 +23,15 @@ func TestAutonomousPrincipalClassification(t *testing.T) {
 		kind, name, flag string
 		want             AutonomousPrincipalClass
 	}{
+		{"USER", "ADB_APP_STORE", "N", AutonomousPrincipalPlatform},
+		{"USER", "ADBSNMP", "N", AutonomousPrincipalPlatform},
 		{"USER", "ADMIN", "N", AutonomousPrincipalPlatform},
+		{"USER", "DATA_ACCESS_COMMON", "", AutonomousPrincipalPlatform},
+		{"USER", "DCAT_ADMIN", "N", AutonomousPrincipalPlatform},
+		{"USER", "DS$ADMIN", "N", AutonomousPrincipalPlatform},
+		{"USER", "RMAN$CATALOG", "N", AutonomousPrincipalPlatform},
+		{"USER", "ADB_APP_STORE_LOCAL", "N", AutonomousPrincipalApplication},
+		{"USER", "UnverifiedOracleUser", "", AutonomousPrincipalUnknown},
 		{"USER", "GGADMIN", "", AutonomousPrincipalPlatform},
 		{"ROLE", "DS$ASSESSMENT_ROLE", "N", AutonomousPrincipalPlatform},
 		{"USER", "DS$ASSESSMENT_ROLE", "N", AutonomousPrincipalApplication},
@@ -72,6 +80,8 @@ func TestAutonomousGrantStatementScopes(t *testing.T) {
 				strings.Contains(query, "MixedOwner") || strings.Contains(query, "MixedApp") ||
 				!strings.Contains(query, "AS GRANTEE_ORACLE_MAINTAINED") ||
 				!strings.Contains(query, "LEFT JOIN SYS.DBA_USERS g") ||
+				!strings.Contains(query, "NLSSORT('ADBSNMP', 'NLS_SORT=BINARY')") ||
+				!strings.Contains(query, "NLSSORT('DATA_ACCESS_COMMON', 'NLS_SORT=BINARY')") ||
 				!strings.Contains(query, "THEN CASE WHEN NLSSORT(t.OWNER") ||
 				!strings.Contains(query, "NVL(p.GRANTEE_KIND, 'UNKNOWN')") {
 				t.Fatalf("%s unexpected bound selector %q %v %v", version.full, query, args, err)

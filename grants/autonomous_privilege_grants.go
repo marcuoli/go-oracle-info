@@ -28,8 +28,14 @@ var autonomousPlatformPrincipals = [...]struct {
 	kind string
 	name string
 }{
+	{"USER", "ADB_APP_STORE"},
+	{"USER", "ADBSNMP"},
 	{"USER", "ADMIN"},
+	{"USER", "DATA_ACCESS_COMMON"},
+	{"USER", "DCAT_ADMIN"},
+	{"USER", "DS$ADMIN"},
 	{"USER", "GGADMIN"},
+	{"USER", "RMAN$CATALOG"},
 	{"ROLE", "DS$ASSESSMENT_ROLE"},
 }
 

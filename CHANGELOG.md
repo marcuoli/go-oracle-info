@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Classify additional documented Autonomous service accounts in grant selectors and in saved-evidence classification (#265).
+
 - Refresh current stable dependencies, including go-oracle-session v0.28.0. Keep Go 1.27.4 as the module and build requirement (#263).
 
 - Read current-PDB Autonomous Database cloud identity, deployment, selected service metadata and bounded Serverless application table scans (#261).

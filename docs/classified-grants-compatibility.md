@@ -235,3 +235,24 @@ or SQL NULL. Fixture tests exercise `N`, SQL NULL, empty results and rejected
 evidence. Native positive `N` and NULL, native Rows and JSON, other RUs, PDB,
 non-CDB, MOUNT and non-SYSDBA cases remain unqualified for this selector.
 Oracle references checked 2026-11-23.
+
+
+## Documented Autonomous service accounts
+
+Keep exact, case-sensitive user names from Oracle's Autonomous documentation
+in the platform registry shared by the SQL predicate and the Go classifier.
+Oracle documents ADBSNMP, ADB_APP_STORE, DCAT_ADMIN, GGADMIN and RMAN$CATALOG
+as protected Autonomous accounts, and ADMIN as the provided administrator.
+Oracle Data Safe documents DS$ADMIN as a built-in Autonomous account.
+The Autonomous DynamoDB API documents DATA_ACCESS_COMMON as Oracle-managed.
+A NULL dictionary flag stays NULL and is only classifiable when an exact
+documented name and an independently admitted Autonomous scope support it.
+
+- [Autonomous user profiles](https://docs.oracle.com/en-us/iaas/autonomous-database-serverless/doc/manage-user-profiles.html)
+- [Data Safe service account](https://docs.oracle.com/en-us/iaas/data-safe/doc/create-oracle-data-safe-service-account-your-database.html)
+- [Autonomous DynamoDB API](https://docs.oracle.com/en-us/iaas/autonomous-database-serverless/doc/using-oracle-database-api-dynamodb.html)
+
+The admitted Oracle release families, selected views, typed columns and
+unsupported outcomes remain as listed above. Only exact participant terms in
+the existing 19c and 23.x Autonomous predicates change. A name omitted from
+the dictionary and unsupported by this registry stays unclassified.
