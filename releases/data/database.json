@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "product": "database",
-  "as_of": "2026-12-01",
+  "as_of": "2026-12-07",
   "sources": [
     {"id": "KB106822", "title": "Primary Note for Database Quarterly Release Updates", "url": "https://support.oracle.com/support/?anchorId=&documentId=KB106822&page=sptemplate&sptemplate=km-article", "old_doc_id": "888.1", "revision": "2026-11-24", "checked_utc": "2026-11-24T16:17:54.917163+00:00", "sha256": "e5b346d8abf1f12e610b219d40f6c6e0e200f741e549eaa71a8edd9a8ddbb0fc"},
     {"id": "KB106910", "title": "Database 12.1.0.2 Proactive Patch Information", "url": "https://support.oracle.com/support/?anchorId=&documentId=KB106910&page=sptemplate&sptemplate=km-article", "old_doc_id": "2285558.1", "revision": "Nov 20, 2026", "checked_utc": "2026-11-25T08:20:13.80772-03:00", "sha256": "10460c6c1921781f656324449989a1344864fbaa9b36b8dd8923b5537e4ca0ba"},
@@ -27,12 +27,14 @@
     {"id": "KB188772", "title": "Oracle Database 19c and Oracle AI Database 26ai Important Recommended One-off Patches", "url": "https://support.oracle.com/support/?anchorId=&kmContentId=555&page=sptemplate&sptemplate=km-article", "old_doc_id": "555.1", "checked_utc": "2026-11-09T00:56:13.370Z", "revision": "Nov 3, 2026", "sha256": "48cb2088f3edabbe60770c51d327359080bfbd968b7efeff43a216d81e9306ab"},
     {"id": "KB910370", "title": "Database 18 Proactive Patch Information", "url": "https://support.oracle.com/support/?anchorId=&documentId=KB910370&page=sptemplate&sptemplate=km-article", "old_doc_id": "2369376.1", "revision": "Jun 1, 2026", "checked_utc": "2026-11-25T08:20:13.8098194-03:00", "sha256": "e05eb35bb0a648092b0a404ee84515ed9cbcb9b1923e7741d771943289f51694"},
     {"id": "KB910370@6fde509e93d468c2ff76a1f9245d3e27fc4a59502cbb62f065d7dbb69b5f0704", "title": "Database 18 Proactive Patch Information", "url": "https://support.oracle.com/ic/builder/rt/customer_portal/live/webApps/customer-portal/?anchorId=&kmContentId=2369376&page=sptemplate&sptemplate=km-article", "old_doc_id": "2369376.1", "checked_utc": "2026-11-09T00:59:46.399Z", "revision": "Jun 1, 2026", "sha256": "c949c4bd6cc042f65082aa559e594853878b220686b83605e40e651d4d6f1d2c"},
-    {"id": "PNEWS1360", "title": "Release Schedule of Current Database Releases", "url": "https://support.oracle.com/ic/builder/rt/customer_portal/live/webApps/customer-portal/?anchorId=&kmContentId=742060&page=sptemplate&sptemplate=km-article", "old_doc_id": "742060.1", "checked_utc": "2026-11-09T01:00:42.657Z", "revision": "Sep 15, 2026", "sha256": "db5d43998c0599b54a13f2848a086833778b66ec69a901427c7af29ae2dd1816"},
+    {"id": "PNEWS1360", "title": "Release Schedule of Current Database Releases", "url": "https://support.oracle.com/ic/builder/rt/customer_portal/live/webApps/customer-portal/?anchorId=&kmContentId=742060&page=sptemplate&sptemplate=km-article", "old_doc_id": "742060.1", "revision": "Nov 10, 2026", "checked_utc": "2026-12-07T00:14:11.105777+00:00", "sha256": "5c6c1172d1017f1e3f932c6afacb6503117fd10bb6e66f1b653afefed0b5f59c"},
+    {"id": "PNEWS1360@c27bc4e9085c92d06cfbaf1acf9ca7c9fce34a34c739806aebf4038eb172d7d4", "title": "Release Schedule of Current Database Releases", "url": "https://support.oracle.com/ic/builder/rt/customer_portal/live/webApps/customer-portal/?anchorId=&kmContentId=742060&page=sptemplate&sptemplate=km-article", "old_doc_id": "742060.1", "checked_utc": "2026-11-09T01:00:42.657Z", "revision": "Sep 15, 2026", "sha256": "db5d43998c0599b54a13f2848a086833778b66ec69a901427c7af29ae2dd1816"},
     {"id": "local-patch-export", "title": "Local patch metadata export", "revision": "8df730c03b3ddd86757e98371319172acad24def", "sha256": "370785e206c820864f086bae7ad30dd3c3613d2f0736812b9cb3654845dae0f8"},
     {"id": "oracle-database-faq", "title": "Oracle AI Database FAQ", "url": "https://www.oracle.com/database/faq/", "checked_utc": "2026-11-21"},
     {"id": "oracle-lifetime-policy", "title": "Oracle Lifetime Support Policy: Technology Products", "url": "https://www.oracle.com/assets/lsp-tech-chart-069290.pdf", "checked_utc": "2026-11-21", "revision": "2026-10-02"}
   ],
   "releases": [
+    {"line": "26ai", "name": "Oracle AI Database 26ai (on-premises Linux x86-64)", "version": "23.26.4.0.0", "edition": "Standard Edition 2", "general_availability": "2026-10-20", "source": "PNEWS1360"},
     {"line": "8.1.7", "general_availability": "2000-09", "premier_ends": "2004-12", "extended_ends": "2006-12", "sustaining_ends": "indefinite", "source": "oracle-lifetime-policy"},
     {"line": "9.2", "general_availability": "2002-07", "premier_ends": "2007-07", "extended_ends": "2010-07", "sustaining_ends": "indefinite", "source": "oracle-lifetime-policy"},
     {"line": "10.1", "general_availability": "2004-01", "premier_ends": "2009-01", "extended_ends": "2012-01", "sustaining_ends": "indefinite", "source": "oracle-lifetime-policy"},
@@ -49,10 +51,10 @@
     {"line": "21c", "name": "21c", "classification": "innovation", "general_availability": "2021-08", "premier_ends": "2027-07", "extended_ends": "not_available", "sustaining_ends": "indefinite", "source": "oracle-lifetime-policy"},
     {"line": "23ai", "name": "23ai", "superseded_by": "26ai", "source": "oracle-database-faq"},
     {"line": "26ai", "name": "26ai", "edition": "Enterprise Edition", "classification": "lts", "general_availability": "2025-10", "premier_ends": "2031-12", "extended_ends": "tbd", "sustaining_ends": "indefinite", "source": "oracle-lifetime-policy"},
-    {"line": "18c", "classification": "innovation", "source": "PNEWS1360"},
-    {"line": "12.1.0.2", "version": "12.1.0.2", "terminal_release": true, "source": "PNEWS1360"},
-    {"line": "12.1.0.1", "version": "12.1.0.1", "source": "PNEWS1360"},
-    {"line": "11.2.0.4", "version": "11.2.0.4", "terminal_release": true, "source": "PNEWS1360"}
+    {"line": "18c", "classification": "innovation", "source": "PNEWS1360@c27bc4e9085c92d06cfbaf1acf9ca7c9fce34a34c739806aebf4038eb172d7d4"},
+    {"line": "12.1.0.2", "version": "12.1.0.2", "terminal_release": true, "source": "PNEWS1360@c27bc4e9085c92d06cfbaf1acf9ca7c9fce34a34c739806aebf4038eb172d7d4"},
+    {"line": "12.1.0.1", "version": "12.1.0.1", "source": "PNEWS1360@c27bc4e9085c92d06cfbaf1acf9ca7c9fce34a34c739806aebf4038eb172d7d4"},
+    {"line": "11.2.0.4", "version": "11.2.0.4", "terminal_release": true, "source": "PNEWS1360@c27bc4e9085c92d06cfbaf1acf9ca7c9fce34a34c739806aebf4038eb172d7d4"}
   ],
   "patches": [
     {"line": "11.2.0.4", "version": "11.2.0.4.210119", "kind": "bundle", "component": "RDBMS", "source_kind": "OJVM", "product_name": "11gR2", "artifacts": [{"number": 32145687, "release_date": "2021-01-19", "scope": "windows"}], "source": "KB111315"},
@@ -2420,7 +2422,7 @@
     {"line": "23", "source": "local-patch-export", "status": "local_patch_snapshot"},
     {"line": "26", "source": "local-patch-export", "status": "local_patch_snapshot"},
     {"source": "oracle-lifetime-policy", "status": "lifecycle_table"},
-    {"source": "PNEWS1360", "status": "saved_release_roadmap"}
+    {"source": "PNEWS1360@c27bc4e9085c92d06cfbaf1acf9ca7c9fce34a34c739806aebf4038eb172d7d4", "status": "saved_release_roadmap"}
   ],
   "notes": [
     "Local patch export generated 2026-11-09T02:10:48.448154+00:00; the stored metadata is a historical snapshot.",
