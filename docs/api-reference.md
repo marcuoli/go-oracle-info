@@ -6,7 +6,7 @@ Signatures and public type fields come from the module's production Go source. T
 
 ## Index
 
-33 public packages. The support packages and executable examples are listed below.
+34 public packages. The support packages and executable examples are listed below.
 
 - [oracleinfo](#oracleinfo)
 - [alertlog](#alertlog)
@@ -38,6 +38,7 @@ Signatures and public type fields come from the module's production Go source. T
 - [sequences](#sequences)
 - [services](#services)
 - [sqlplan](#sqlplan)
+- [statistics](#statistics)
 - [storage](#storage)
 - [triggers](#triggers)
 - [users](#users)
@@ -307,6 +308,16 @@ func (c *Client) StandardBlockSize(ctx context.Context) (*sql.Rows, error)
 func (c *Client) StandardBlockSizeJSON(ctx context.Context, limits ...JSONLimits) (json.RawMessage, error)
 func (c *Client) StandbyPromotionSCN(ctx context.Context) (*sql.Rows, error)
 func (c *Client) StandbyPromotionSCNJSON(ctx context.Context, limits ...JSONLimits) (json.RawMessage, error)
+func (c *Client) StatisticsAutomaticCollection(ctx context.Context, options statistics.AutomaticCollectionOptions) (*sql.Rows, error)
+func (c *Client) StatisticsAutomaticCollectionJSON(ctx context.Context, options statistics.AutomaticCollectionOptions, limits ...JSONLimits) (json.RawMessage, error)
+func (c *Client) StatisticsAutomaticExecutions(ctx context.Context, options statistics.AutomaticExecutionsOptions) (*sql.Rows, error)
+func (c *Client) StatisticsAutomaticExecutionsJSON(ctx context.Context, options statistics.AutomaticExecutionsOptions, limits ...JSONLimits) (json.RawMessage, error)
+func (c *Client) StatisticsGlobalPreferences(ctx context.Context, options statistics.GlobalPreferencesOptions) (*sql.Rows, error)
+func (c *Client) StatisticsGlobalPreferencesJSON(ctx context.Context, options statistics.GlobalPreferencesOptions, limits ...JSONLimits) (json.RawMessage, error)
+func (c *Client) StatisticsHighFrequencyPreferences(ctx context.Context, options statistics.HighFrequencyPreferencesOptions) (*sql.Rows, error)
+func (c *Client) StatisticsHighFrequencyPreferencesJSON(ctx context.Context, options statistics.HighFrequencyPreferencesOptions, limits ...JSONLimits) (json.RawMessage, error)
+func (c *Client) StatisticsTablePreferences(ctx context.Context, options statistics.TablePreferencesOptions) (*sql.Rows, error)
+func (c *Client) StatisticsTablePreferencesJSON(ctx context.Context, options statistics.TablePreferencesOptions, limits ...JSONLimits) (json.RawMessage, error)
 func (c *Client) SystemParameters(ctx context.Context, filter ParameterFilter) (*sql.Rows, error)
 func (c *Client) SystemParametersJSON(ctx context.Context, filter ParameterFilter, limits ...JSONLimits) (json.RawMessage, error)
 func (c *Client) TableAccessStats(ctx context.Context) (*sql.Rows, error)
@@ -6632,6 +6643,154 @@ func (e *Error) Unwrap() error
 
 - `ErrInvalidEvidence`
 - `ErrInvalidRequest`
+- `ErrUnsupportedVersion`
+
+## statistics
+
+`github.com/marcuoli/go-oracle-info/statistics`
+
+### Types
+
+~~~go
+type AutomaticCollectionOptions struct{ OracleVersion string }
+type AutomaticCollectionStatus struct {
+	Name              session.Value
+	Status            session.Value
+	Enabled           *session.Value
+	SourceContainerID *session.Value
+}
+type AutomaticExecution struct {
+	OperationID       session.Value
+	Origin            session.Value
+	Status            session.Value
+	StartUTC          session.Value
+	EndUTC            session.Value
+	Completed         session.Value
+	Failed            session.Value
+	TimedOut          session.Value
+	InProgress        session.Value
+	SourceContainerID *session.Value
+}
+type AutomaticExecutionOrigin string
+type AutomaticExecutionsOptions struct {
+	OracleVersion string
+	From, Until   time.Time
+	Origin        AutomaticExecutionOrigin
+	Limit         int
+}
+type Error struct {
+	Source string
+
+}// contains filtered or unexported fields
+
+type ExecutionWindow struct {
+	From   time.Time                `json:"from_utc"`
+	Until  time.Time                `json:"until_utc"`
+	Origin AutomaticExecutionOrigin `json:"origin,omitempty"`
+	Limit  int                      `json:"limit"`
+}
+type GlobalPreferencesOptions struct {
+	OracleVersion string
+	Names         []string
+}
+type HighFrequencyDeployment string
+type HighFrequencyPreferencesOptions struct {
+	OracleVersion string
+	Deployment    HighFrequencyDeployment
+	Names         []string
+}
+type Preference struct {
+	Name              session.Value
+	Value             session.Value
+	SourceContainerID *session.Value
+}
+type Provenance struct {
+	Source        string                  `json:"source"`
+	OracleVersion string                  `json:"oracle_version"`
+	Scope         string                  `json:"scope"`
+	Complete      bool                    `json:"complete"`
+	Owner         string                  `json:"owner,omitempty"`
+	Table         string                  `json:"table,omitempty"`
+	Deployment    HighFrequencyDeployment `json:"deployment,omitempty"`
+	Window        *ExecutionWindow        `json:"window,omitempty"`
+}
+type Reader interface {
+	Query(context.Context, session.Statement) (session.Result, error)
+}
+type Request[Options any] struct {
+	Options   Options
+	Reference reference.Reference
+	Limits    rowset.Limits
+}
+type Result[Row any] struct {
+	Provenance Provenance
+	Rows       []Row
+}
+type TablePreference struct {
+	Owner             session.Value
+	Table             session.Value
+	Name              session.Value
+	Value             session.Value
+	SourceContainerID *session.Value
+}
+type TablePreferencesOptions struct {
+	OracleVersion string
+	Owner         string
+	Table         string
+}
+~~~
+
+### Functions
+
+~~~go
+func AutomaticCollectionJSON(ctx context.Context, q rowset.Queryer, options AutomaticCollectionOptions, limits rowset.Limits) (json.RawMessage, error)
+func AutomaticCollectionRows(ctx context.Context, q rowset.Queryer, options AutomaticCollectionOptions) (*sql.Rows, error)
+func AutomaticCollectionStatement(options AutomaticCollectionOptions) (string, []any, error)
+func AutomaticExecutionsJSON(ctx context.Context, q rowset.Queryer, options AutomaticExecutionsOptions, limits rowset.Limits) (json.RawMessage, error)
+func AutomaticExecutionsRows(ctx context.Context, q rowset.Queryer, options AutomaticExecutionsOptions) (*sql.Rows, error)
+func AutomaticExecutionsStatement(options AutomaticExecutionsOptions) (string, []any, error)
+func DecodeAutomaticCollection(result session.Result, options AutomaticCollectionOptions) (Result[AutomaticCollectionStatus], error)
+func DecodeAutomaticExecutions(result session.Result, options AutomaticExecutionsOptions) (Result[AutomaticExecution], error)
+func DecodeGlobalPreferences(result session.Result, options GlobalPreferencesOptions) (Result[Preference], error)
+func DecodeHighFrequencyPreferences(result session.Result, options HighFrequencyPreferencesOptions) (Result[Preference], error)
+func DecodeTablePreferences(result session.Result, options TablePreferencesOptions) (Result[TablePreference], error)
+func GlobalPreferencesJSON(ctx context.Context, q rowset.Queryer, options GlobalPreferencesOptions, limits rowset.Limits) (json.RawMessage, error)
+func GlobalPreferencesRows(ctx context.Context, q rowset.Queryer, options GlobalPreferencesOptions) (*sql.Rows, error)
+func GlobalPreferencesStatement(options GlobalPreferencesOptions) (string, []any, error)
+func HighFrequencyPreferencesJSON(ctx context.Context, q rowset.Queryer, options HighFrequencyPreferencesOptions, limits rowset.Limits) (json.RawMessage, error)
+func HighFrequencyPreferencesRows(ctx context.Context, q rowset.Queryer, options HighFrequencyPreferencesOptions) (*sql.Rows, error)
+func HighFrequencyPreferencesStatement(options HighFrequencyPreferencesOptions) (string, []any, error)
+func ReadAutomaticCollection(ctx context.Context, reader Reader, request Request[AutomaticCollectionOptions]) (Result[AutomaticCollectionStatus], error)
+func ReadAutomaticExecutions(ctx context.Context, reader Reader, request Request[AutomaticExecutionsOptions]) (Result[AutomaticExecution], error)
+func ReadGlobalPreferences(ctx context.Context, reader Reader, request Request[GlobalPreferencesOptions]) (Result[Preference], error)
+func ReadHighFrequencyPreferences(ctx context.Context, reader Reader, request Request[HighFrequencyPreferencesOptions]) (Result[Preference], error)
+func ReadTablePreferences(ctx context.Context, reader Reader, request Request[TablePreferencesOptions]) (Result[TablePreference], error)
+func TablePreferencesJSON(ctx context.Context, q rowset.Queryer, options TablePreferencesOptions, limits rowset.Limits) (json.RawMessage, error)
+func TablePreferencesRows(ctx context.Context, q rowset.Queryer, options TablePreferencesOptions) (*sql.Rows, error)
+func TablePreferencesStatement(options TablePreferencesOptions) (string, []any, error)
+~~~
+
+### Methods
+
+~~~go
+func (e *Error) Error() string
+func (e *Error) Unwrap() error
+~~~
+
+### Constants
+
+- `HighFrequencyAutomaticExecution`
+- `HighFrequencyAutonomous`
+- `HighFrequencyExadata`
+- `StandardAutomaticExecution`
+
+### Variables
+
+- `ErrInvalidEvidence`
+- `ErrInvalidRequest`
+- `ErrSourceInaccessible`
+- `ErrSourceUnavailable`
+- `ErrUnsupportedScope`
 - `ErrUnsupportedVersion`
 
 ## storage

@@ -16,6 +16,7 @@ All implementations follow the [common Oracle fact pattern](implementation-patte
 | `database` | Connected configuration and capabilities, including NLS, options, installed products, topology and encryption metadata. |
 | `identity`, `instances`, `containers` | Connected identity and release, visible instance inventory and versions, and multitenant inventory and observations. |
 | `memory` | Configured targets in `Parameter`, `PDB` and `RAC`. Observed instance allocations in `SGAAllocated` and `PGAAllocated`, and reporting-member allocation rows in `SGAComponents`. |
+| `statistics` | Read-only optimizer preferences, table overrides, automatic collection settings and bounded history. See [optimizer statistics](optimizer-statistics.md). |
 | `storage`, `asm` | Data and temporary file inventories, allocation, names, tablespaces and segments in `storage`. ASM client observations in `asm`. |
 | `parameters`, `performance`, `sqlplan` | Parameter facts and persistence, current resource and blocking observations, and optimizer plan metadata. |
 | `redo`, `dataguard`, `backup`, `goldengate` | Redo and archival, Data Guard, RMAN metadata, and database-visible GoldenGate. |

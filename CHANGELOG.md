@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Read configured optimizer preferences, explicit table overrides, automatic collection and execution history, and admitted high-frequency preferences with scoped provenance (#267).
+
 - Classify additional documented Autonomous service accounts in grant selectors and in saved-evidence classification (#265).
 
 - Refresh current stable dependencies, including go-oracle-session v0.28.0. Keep Go 1.27.4 as the module and build requirement (#263).

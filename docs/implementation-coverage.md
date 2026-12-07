@@ -64,6 +64,7 @@ separate from source review and fixture coverage.
 | `sequences` | Sequence dictionary facts | Full fact pipeline; observed metadata is not a future value guarantee |
 | `services` | Registered service details and legacy name selector | Full pipeline; retain name-selector source/filter distinction |
 | `sqlplan` | SQL profile and baseline metadata | Full fact pipelines; no optimizer changes |
+| `statistics` | [Optimizer statistics](optimizer-statistics.md) | Versioned preferences, automatic control and bounded history with connected-container provenance |
 | `storage` | Scoped files/allocation/segments/tablespaces | Full pipelines plus pure properties; retain exact units and instance/container identity |
 | `triggers` | Trigger dictionary metadata | Full fact pipeline; no trigger firing or alteration |
 | `users` | Account/table metadata and counts | Full fact pipelines; preserve raw flags and absence |
