@@ -56,7 +56,7 @@ separate from source review and fixture coverage.
 | `parameters` | Effective/list/system/SPFILE/hidden facts and persistence evaluation | Full pipelines plus opt-in pure comparison; preserve source distinctions |
 | `passwordfile` | Password-file metadata only | Complete observation/native/JSON contract; no users/verifiers/files |
 | `patches` | Patch history facts and pure release-level evaluation | Full pipeline plus pure evaluation; unknown/parity limits preserved |
-| `performance` | Current blocker and instance resource-limit SQL | Full Blockers/ResourceLimits families; no workload/history inference |
+| `performance` | Current blocker and instance resource-limit SQL | Full Blockers/ResourceLimits/TracedSessions families; no workload/history inference |
 | `redo` | Redo groups/members/archive facts and pure clock helpers | Full fact pipelines; retain exact SCN, DATE and reporter checks |
 | `releases` | Offline Oracle release and patch package catalogs, recommendations and tool metadata | Pure lookup/decode APIs |
 | `registry` | Registered component facts | Full fact pipeline; no licensing inference |

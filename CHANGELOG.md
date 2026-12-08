@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add a read-only connected-instance SQL-traced session inventory (#274).
+
 - Add read-only Resource Manager CPU interval and instance caging history observations (#271).
 
 - Read actual control-file members, block change tracking file metadata and visible flashback logfile inventory from admitted physical database scope (#269).

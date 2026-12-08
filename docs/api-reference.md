@@ -348,6 +348,8 @@ func (c *Client) TimeZoneColumnsJSON(ctx context.Context, limits ...JSONLimits) 
 func (c *Client) TimeZoneFiles(ctx context.Context) (*sql.Rows, error)
 func (c *Client) TimeZoneFilesJSON(ctx context.Context, limits ...JSONLimits) (json.RawMessage, error)
 func (c *Client) TimeZoneJSON(ctx context.Context, limits ...JSONLimits) (json.RawMessage, error)
+func (c *Client) TracedSessions(ctx context.Context) (*sql.Rows, error)
+func (c *Client) TracedSessionsJSON(ctx context.Context, limits ...JSONLimits) (json.RawMessage, error)
 func (c *Client) Triggers(ctx context.Context, filter DictionaryFilter) (*sql.Rows, error)
 func (c *Client) TriggersJSON(ctx context.Context, filter DictionaryFilter, limits ...JSONLimits) (json.RawMessage, error)
 func (c *Client) UserAccountCount(ctx context.Context, filter DictionaryFilter) (*sql.Rows, error)
@@ -5692,6 +5694,26 @@ type ResourceLimitsResult struct {
 	Provenance Provenance
 	Rows       []ResourceLimit
 }
+type TracedSession struct {
+	InstanceID        session.Value
+	SID               session.Value
+	SerialNumber      session.Value
+	Username          session.Value
+	SQLTrace          session.Value
+	SQLTraceWaits     session.Value
+	SQLTraceBinds     session.Value
+	ContainerID       *session.Value
+	SourceContainerID *session.Value
+}
+type TracedSessionsOptions struct{ OracleVersion string }
+type TracedSessionsRequest struct {
+	Options   TracedSessionsOptions
+	Reference reference.Reference
+}
+type TracedSessionsResult struct {
+	Provenance Provenance
+	Rows       []TracedSession
+}
 ~~~
 
 ### Functions
@@ -5703,15 +5725,20 @@ func BlockersStatement(options BlockersOptions) (string, []any, error)
 func DecodeBlockers(result session.Result, options BlockersOptions) (BlockersResult, error)
 func DecodeInDoubtTransactions(result session.Result, options InDoubtTransactionsOptions) (InDoubtTransactionsResult, error)
 func DecodeResourceLimits(result session.Result, options ResourceLimitsOptions) (ResourceLimitsResult, error)
+func DecodeTracedSessions(result session.Result, options TracedSessionsOptions) (TracedSessionsResult, error)
 func InDoubtTransactionsJSON(ctx context.Context, q rowset.Queryer, options InDoubtTransactionsOptions, limits rowset.Limits) (json.RawMessage, error)
 func InDoubtTransactionsRows(ctx context.Context, q rowset.Queryer, options InDoubtTransactionsOptions) (*sql.Rows, error)
 func InDoubtTransactionsStatement(options InDoubtTransactionsOptions) (string, error)
 func ReadBlockers(ctx context.Context, reader Reader, request BlockersRequest) (BlockersResult, error)
 func ReadInDoubtTransactions(ctx context.Context, reader Reader, request InDoubtTransactionsRequest) (InDoubtTransactionsResult, error)
 func ReadResourceLimits(ctx context.Context, reader Reader, request ResourceLimitsRequest) (ResourceLimitsResult, error)
+func ReadTracedSessions(ctx context.Context, reader Reader, request TracedSessionsRequest) (TracedSessionsResult, error)
 func ResourceLimitsJSON(ctx context.Context, q rowset.Queryer, options ResourceLimitsOptions, limits rowset.Limits) (json.RawMessage, error)
 func ResourceLimitsRows(ctx context.Context, q rowset.Queryer, options ResourceLimitsOptions) (*sql.Rows, error)
 func ResourceLimitsStatement(options ResourceLimitsOptions) (string, []any, error)
+func TracedSessionsJSON(ctx context.Context, q rowset.Queryer, options TracedSessionsOptions, limits rowset.Limits) (json.RawMessage, error)
+func TracedSessionsRows(ctx context.Context, q rowset.Queryer, options TracedSessionsOptions) (*sql.Rows, error)
+func TracedSessionsStatement(options TracedSessionsOptions) (string, error)
 ~~~
 
 ### Methods
