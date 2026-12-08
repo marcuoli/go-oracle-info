@@ -104,6 +104,8 @@ func (c *Client) ActiveServicesJSON(ctx context.Context, limits ...JSONLimits) (
 func (c *Client) Architecture(ctx context.Context) (identity.ArchitectureObservation, error)
 func (c *Client) ArchivedLogs(ctx context.Context, filter RedoHistoryFilter) (*sql.Rows, error)
 func (c *Client) ArchivedLogsJSON(ctx context.Context, filter RedoHistoryFilter, limits ...JSONLimits) (json.RawMessage, error)
+func (c *Client) BlockChangeTracking(ctx context.Context, scope storage.PhysicalFileScope) (*sql.Rows, error)
+func (c *Client) BlockChangeTrackingJSON(ctx context.Context, scope storage.PhysicalFileScope, limits ...JSONLimits) (json.RawMessage, error)
 func (c *Client) BlockCorruptions(ctx context.Context) (*sql.Rows, error)
 func (c *Client) BlockCorruptionsJSON(ctx context.Context, limits ...JSONLimits) (json.RawMessage, error)
 func (c *Client) CDBInvalidObjectCounts(ctx context.Context, scope containers.Scope) (*sql.Rows, error)
@@ -122,6 +124,8 @@ func (c *Client) Components(ctx context.Context) (*sql.Rows, error)
 func (c *Client) ComponentsJSON(ctx context.Context, limits ...JSONLimits) (json.RawMessage, error)
 func (c *Client) ControlFileAutobackup(ctx context.Context, scope backup.AutobackupScope) (*sql.Rows, error)
 func (c *Client) ControlFileAutobackupJSON(ctx context.Context, scope backup.AutobackupScope, limits ...JSONLimits) (json.RawMessage, error)
+func (c *Client) ControlFileMembers(ctx context.Context, scope storage.PhysicalFileScope) (*sql.Rows, error)
+func (c *Client) ControlFileMembersJSON(ctx context.Context, scope storage.PhysicalFileScope, limits ...JSONLimits) (json.RawMessage, error)
 func (c *Client) DataGuardArchiveDestinationStatus(ctx context.Context, filter DataGuardFilter) (*sql.Rows, error)
 func (c *Client) DataGuardArchiveDestinationStatusJSON(ctx context.Context, filter DataGuardFilter, limits ...JSONLimits) (json.RawMessage, error)
 func (c *Client) DataGuardArchiveDestinations(ctx context.Context, filter DataGuardFilter) (*sql.Rows, error)
@@ -177,6 +181,8 @@ func (c *Client) FileRecovery(ctx context.Context) (*sql.Rows, error)
 func (c *Client) FileRecoveryJSON(ctx context.Context, limits ...JSONLimits) (json.RawMessage, error)
 func (c *Client) FileStatuses(ctx context.Context) (*sql.Rows, error)
 func (c *Client) FileStatusesJSON(ctx context.Context, limits ...JSONLimits) (json.RawMessage, error)
+func (c *Client) FlashbackLogFiles(ctx context.Context, scope storage.PhysicalFileScope) (*sql.Rows, error)
+func (c *Client) FlashbackLogFilesJSON(ctx context.Context, scope storage.PhysicalFileScope, limits ...JSONLimits) (json.RawMessage, error)
 func (c *Client) FreeExtents(ctx context.Context) (*sql.Rows, error)
 func (c *Client) FreeExtentsJSON(ctx context.Context, limits ...JSONLimits) (json.RawMessage, error)
 func (c *Client) GlobalName(ctx context.Context) (*sql.Rows, error)
@@ -6800,6 +6806,14 @@ func (e *Error) Unwrap() error
 ### Types
 
 ~~~go
+type BlockChangeTrackingFile struct {
+	PhysicalFileIdentity
+	Status, FileName, Bytes session.Value
+}
+type BlockChangeTrackingResult struct {
+	Provenance Provenance
+	Rows       []BlockChangeTrackingFile
+}
 type BlockCorruption struct {
 	FileID, BlockID, Blocks, CorruptionChange, CorruptionType session.Value
 	ContainerID                                               *session.Value
@@ -6811,6 +6825,16 @@ type BlockCorruptionsRequest struct {
 type BlockCorruptionsResult struct {
 	Provenance Provenance
 	Rows       []BlockCorruption
+}
+type ControlFileMember struct {
+	PhysicalFileIdentity
+	Name, Status              session.Value
+	IsRecoveryDestFile        *session.Value
+	BlockSize, FileSizeBlocks *session.Value
+}
+type ControlFileMembersResult struct {
+	Provenance Provenance
+	Rows       []ControlFileMember
 }
 type DatabaseFile struct {
 	Type, FileID, Name, Bytes session.Value
@@ -6918,6 +6942,16 @@ type FileStatusesResult struct {
 	Provenance Provenance
 	Rows       []FileStatus
 }
+type FlashbackLogFile struct {
+	PhysicalFileIdentity
+	Name, LogNumber, ThreadNumber, SequenceNumber session.Value
+	Bytes, FirstChangeSCN, FirstTime              session.Value
+	Type                                          *session.Value
+}
+type FlashbackLogFilesResult struct {
+	Provenance Provenance
+	Rows       []FlashbackLogFile
+}
 type FreeExtent struct {
 	ReportingInstanceID session.Value
 	TablespaceName      session.Value
@@ -6946,6 +6980,21 @@ type LongColumnsResult struct {
 	Provenance Provenance
 	Rows       []LongColumn
 }
+type PhysicalFileIdentity struct {
+	ReportingInstanceID session.Value
+	ContainerID         *session.Value
+	SourceContainerID   *session.Value
+}
+type PhysicalFileOptions struct {
+	OracleVersion string
+	Scope         PhysicalFileScope
+}
+type PhysicalFileRequest struct {
+	Options   PhysicalFileOptions
+	Reference reference.Reference
+	Limits    rowset.Limits
+}
+type PhysicalFileScope string
 type Provenance struct {
 	Source          string   `json:"source"`
 	OracleMajor     int      `json:"oracle_major"`
@@ -7116,9 +7165,15 @@ type TemporaryProperty struct {
 ### Functions
 
 ~~~go
+func BlockChangeTrackingJSON(ctx context.Context, q rowset.Queryer, options PhysicalFileOptions, limits rowset.Limits) (json.RawMessage, error)
+func BlockChangeTrackingRows(ctx context.Context, q rowset.Queryer, options PhysicalFileOptions) (*sql.Rows, error)
+func BlockChangeTrackingStatement(options PhysicalFileOptions) (string, error)
 func BlockCorruptionsJSON(ctx context.Context, q rowset.Queryer, oracleVersion string, limits rowset.Limits) (json.RawMessage, error)
 func BlockCorruptionsRows(ctx context.Context, q rowset.Queryer, oracleVersion string) (*sql.Rows, error)
 func BlockCorruptionsStatement(oracleVersion string) (string, error)
+func ControlFileMembersJSON(ctx context.Context, q rowset.Queryer, options PhysicalFileOptions, limits rowset.Limits) (json.RawMessage, error)
+func ControlFileMembersRows(ctx context.Context, q rowset.Queryer, options PhysicalFileOptions) (*sql.Rows, error)
+func ControlFileMembersStatement(options PhysicalFileOptions) (string, error)
 func DatabaseFilesJSON(ctx context.Context, q rowset.Queryer, major int, limits rowset.Limits) (json.RawMessage, error)
 func DatabaseFilesRows(ctx context.Context, q rowset.Queryer, major int) (*sql.Rows, error)
 func DatabaseFilesStatement(major int) (string, error)
@@ -7128,7 +7183,9 @@ func DatafileSizeStatement(options DatafileSizeOptions) (string, []any, error)
 func DatafilesJSON(ctx context.Context, q rowset.Queryer, major int, limits rowset.Limits) (json.RawMessage, error)
 func DatafilesRows(ctx context.Context, q rowset.Queryer, major int) (*sql.Rows, error)
 func DatafilesStatement(major int) (string, error)
+func DecodeBlockChangeTracking(result session.Result, options PhysicalFileOptions) (BlockChangeTrackingResult, error)
 func DecodeBlockCorruptions(result session.Result, oracleVersion string) (BlockCorruptionsResult, error)
+func DecodeControlFileMembers(result session.Result, options PhysicalFileOptions) (ControlFileMembersResult, error)
 func DecodeDatabaseFiles(result session.Result, major int) (DatabaseFilesResult, error)
 func DecodeDatafileSize(result session.Result, options DatafileSizeOptions) (DatafileSizeResult, error)
 func DecodeDatafiles(result session.Result, major int) (DatafilesResult, error)
@@ -7138,6 +7195,7 @@ func DecodeFileHeaders(result session.Result, options FileHealthOptions) (FileHe
 func DecodeFileNames(result session.Result, options FileNamesOptions) (FileNamesResult, error)
 func DecodeFileRecovery(result session.Result, options FileHealthOptions) (FileRecoveryResult, error)
 func DecodeFileStatuses(result session.Result, options FileHealthOptions) (FileStatusesResult, error)
+func DecodeFlashbackLogFiles(result session.Result, options PhysicalFileOptions) (FlashbackLogFilesResult, error)
 func DecodeFreeExtents(result session.Result, major int) (FreeExtentsResult, error)
 func DecodeLongColumns(result session.Result, major int) (LongColumnsResult, error)
 func DecodeRecoveryArea(result session.Result, options RecoveryAreaOptions) (RecoveryAreaResult, error)
@@ -7167,13 +7225,18 @@ func FileRecoveryStatement(options FileHealthOptions) (string, error)
 func FileStatusesJSON(ctx context.Context, q rowset.Queryer, options FileHealthOptions, limits rowset.Limits) (json.RawMessage, error)
 func FileStatusesRows(ctx context.Context, q rowset.Queryer, options FileHealthOptions) (*sql.Rows, error)
 func FileStatusesStatement(options FileHealthOptions) (string, error)
+func FlashbackLogFilesJSON(ctx context.Context, q rowset.Queryer, options PhysicalFileOptions, limits rowset.Limits) (json.RawMessage, error)
+func FlashbackLogFilesRows(ctx context.Context, q rowset.Queryer, options PhysicalFileOptions) (*sql.Rows, error)
+func FlashbackLogFilesStatement(options PhysicalFileOptions) (string, error)
 func FreeExtentsJSON(ctx context.Context, q rowset.Queryer, major int, limits rowset.Limits) (json.RawMessage, error)
 func FreeExtentsRows(ctx context.Context, q rowset.Queryer, major int) (*sql.Rows, error)
 func FreeExtentsStatement(major int) (string, error)
 func LongColumnsJSON(ctx context.Context, q rowset.Queryer, major int, limits rowset.Limits) (json.RawMessage, error)
 func LongColumnsRows(ctx context.Context, q rowset.Queryer, major int) (*sql.Rows, error)
 func LongColumnsStatement(major int) (string, error)
+func ReadBlockChangeTracking(ctx context.Context, reader Reader, request PhysicalFileRequest) (BlockChangeTrackingResult, error)
 func ReadBlockCorruptions(ctx context.Context, reader Reader, request BlockCorruptionsRequest) (BlockCorruptionsResult, error)
+func ReadControlFileMembers(ctx context.Context, reader Reader, request PhysicalFileRequest) (ControlFileMembersResult, error)
 func ReadDatabaseFiles(ctx context.Context, reader Reader, request Request) (DatabaseFilesResult, error)
 func ReadDatafileSize(ctx context.Context, reader Reader, request DatafileSizeRequest) (DatafileSizeResult, error)
 func ReadDatafiles(ctx context.Context, reader Reader, request Request) (DatafilesResult, error)
@@ -7183,6 +7246,7 @@ func ReadFileHeaders(ctx context.Context, reader Reader, request FileHealthReque
 func ReadFileNames(ctx context.Context, reader Reader, request FileNamesRequest) (FileNamesResult, error)
 func ReadFileRecovery(ctx context.Context, reader Reader, request FileHealthRequest) (FileRecoveryResult, error)
 func ReadFileStatuses(ctx context.Context, reader Reader, request FileHealthRequest) (FileStatusesResult, error)
+func ReadFlashbackLogFiles(ctx context.Context, reader Reader, request PhysicalFileRequest) (FlashbackLogFilesResult, error)
 func ReadFreeExtents(ctx context.Context, reader Reader, request Request) (FreeExtentsResult, error)
 func ReadLongColumns(ctx context.Context, reader Reader, request Request) (LongColumnsResult, error)
 func ReadRecoveryArea(ctx context.Context, reader Reader, request RecoveryAreaRequest) (RecoveryAreaResult, error)
@@ -7234,12 +7298,15 @@ func (r DatabaseFilesResult) StorageType() session.Value
 ### Constants
 
 - `DatafileSizeSQL`
+- `PhysicalFileNonCDB`
+- `PhysicalFileRoot`
 - `StorageTypeSQL`
 
 ### Variables
 
 - `ErrInvalidEvidence`
 - `ErrInvalidRequest`
+- `ErrUnsupportedScope`
 - `ErrUnsupportedVersion`
 
 ## triggers

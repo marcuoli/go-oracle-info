@@ -86,7 +86,7 @@ lists both forms and preserves the exact filter, version, and reference types.
 | [services](api-reference.md#services) | `ActiveServices`, `Definitions`, [`ListenerNetworks`](scan-discovery.md), `Names` |
 | [sqlplan](api-reference.md#sqlplan) | `Baseline`, `Profile` |
 | [statistics](api-reference.md#statistics) | [`GlobalPreferences`, `TablePreferences`, `AutomaticCollection`, `AutomaticExecutions`, `HighFrequencyPreferences`](optimizer-statistics.md) |
-| [storage](api-reference.md#storage) | `BlockCorruptions`, `DatabaseFiles`, `DatafileSize`, `Datafiles`, `DefaultTemporary`, `FileBackupModes`, `FileHeaders`, `FileNames`, `FileRecovery`, `FileStatuses`, `FreeExtents`, `LongColumns`, `RecoveryArea`, `RecoveryAreaUsage`, `Segments`, `Tablespaces`, `TempFreeSpace`, `Tempfiles`, `TemporaryGroups` |
+| [storage](api-reference.md#storage) | [`BlockChangeTracking`, `ControlFileMembers`, `FlashbackLogFiles`](physical-file-inventories.md), `BlockCorruptions`, `DatabaseFiles`, `DatafileSize`, `Datafiles`, `DefaultTemporary`, `FileBackupModes`, `FileHeaders`, `FileNames`, `FileRecovery`, `FileStatuses`, `FreeExtents`, `LongColumns`, `RecoveryArea`, `RecoveryAreaUsage`, `Segments`, `Tablespaces`, `TempFreeSpace`, `Tempfiles`, `TemporaryGroups` |
 | [triggers](api-reference.md#triggers) | `Inventory` |
 | [users](api-reference.md#users) | `AccountCount`, `Inventory`, `PasswordVersionCounts`, `TableMetadata`, `TablespaceQuotas` |
 

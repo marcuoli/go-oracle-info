@@ -423,3 +423,80 @@ var recoveryAreaPercent = regexp.MustCompile(`^(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(
 func validRecoveryAreaPercent(v session.Value) bool {
 	return v.Null || recoveryAreaPercent.MatchString(v.Text)
 }
+
+// PhysicalFileScope is the caller-verified database scope for database-wide
+// file views. Verify the root/non-CDB and mounted or open state before reading.
+type PhysicalFileScope string
+
+const (
+	PhysicalFileNonCDB PhysicalFileScope = "non_cdb"
+	PhysicalFileRoot   PhysicalFileScope = "cdb_root"
+)
+
+// PhysicalFileOptions admits a caller-observed release and physical file scope.
+type PhysicalFileOptions struct {
+	OracleVersion string
+	Scope         PhysicalFileScope
+}
+
+// PhysicalFileRequest supplies source options, a caller reference and budgets.
+type PhysicalFileRequest struct {
+	Options   PhysicalFileOptions
+	Reference reference.Reference
+	Limits    rowset.Limits
+}
+
+// PhysicalFileIdentity retains the local observer separately from the Oracle
+// row's container attribution. Pre-12c projections omit both container fields.
+type PhysicalFileIdentity struct {
+	ReportingInstanceID session.Value
+	ContainerID         *session.Value
+	SourceContainerID   *session.Value
+}
+
+// ErrUnsupportedScope rejects PDB, unknown and incompatible physical file scopes.
+var ErrUnsupportedScope = errors.New("unsupported Oracle physical file scope")
+
+func physicalFileMajor(options PhysicalFileOptions, minimum int) (int, error) {
+	major, ok := oracleversion.LegacyFactMajor(options.OracleVersion)
+	if !ok || major < minimum {
+		return 0, ErrUnsupportedVersion
+	}
+	if options.Scope != PhysicalFileNonCDB && options.Scope != PhysicalFileRoot ||
+		options.Scope == PhysicalFileRoot && major < 12 ||
+		options.Scope == PhysicalFileNonCDB && major >= 21 {
+		return 0, ErrUnsupportedScope
+	}
+	return major, nil
+}
+
+func physicalFileView(major int, scope PhysicalFileScope, source string, fields []storageField) selection {
+	fields = append([]storageField{{name: "INST_ID", expression: fileSourceInstanceSQL, kind: rowset.Integer}}, fields...)
+	return storageView(major, source, string(scope), fields)
+}
+
+func physicalFileIndex(result session.Result, p selection) (map[string]int, error) {
+	index, err := columns(result, p)
+	if err != nil {
+		return nil, err
+	}
+	if pos, ok := index["SOURCE_CON_ID"]; ok {
+		expected := "0"
+		if p.provenance.Scope == string(PhysicalFileRoot) {
+			expected = "1"
+		}
+		for _, row := range result.Rows {
+			if row[pos].Null || row[pos].Text != expected {
+				return nil, &Error{p.provenance.Source, ErrInvalidEvidence}
+			}
+		}
+	}
+	return index, nil
+}
+
+func physicalFileIdentity(row []session.Value, index map[string]int) PhysicalFileIdentity {
+	return PhysicalFileIdentity{
+		ReportingInstanceID: row[index["INST_ID"]],
+		ContainerID:         optional(row, index, "CON_ID"), SourceContainerID: optional(row, index, "SOURCE_CON_ID"),
+	}
+}

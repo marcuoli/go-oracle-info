@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Read actual control-file members, block change tracking file metadata and visible flashback logfile inventory from admitted physical database scope (#269).
+
 - Read configured optimizer preferences, explicit table overrides, automatic collection and execution history, and admitted high-frequency preferences with scoped provenance (#267).
 
 - Classify additional documented Autonomous service accounts in grant selectors and in saved-evidence classification (#265).
