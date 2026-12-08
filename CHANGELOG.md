@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add read-only Resource Manager CPU interval and instance caging history observations (#271).
+
 - Read actual control-file members, block change tracking file metadata and visible flashback logfile inventory from admitted physical database scope (#269).
 
 - Read configured optimizer preferences, explicit table overrides, automatic collection and execution history, and admitted high-frequency preferences with scoped provenance (#267).

@@ -38,7 +38,7 @@ separate from source review and fixture coverage.
 | `alertlog` | Bound-window entries sample and grouped counts | Full Entries/Counts families; bounds, offsets and sample retained |
 | `asm` | Client facts with member filtering | Full fact pipeline; retain domain integer/member checks |
 | `backup` | Bounded RMAN control-file job sample | Full Jobs family; bounded sample and DATE meaning retained |
-| `containers` | Observed PDB inventory, saved states, resource usage and resource samples | Four complete families with release and scope admission |
+| `containers` | Observed PDB inventory, saved states, resource usage and resource samples, plus CPU intervals and instance caging history | Complete source families with release and scope admission |
 | `database` | NLS/options/encryption facts plus compatibility SQL | Full typed and compatibility-source families; mappings below |
 | `dataguard` | Eight admitted datasets, snapshot/latest pure helpers, old status/lag SQL | Full pipelines including Status/Lag plus pure helpers |
 | `dblinks` | Admitted dictionary inventory | Full fact pipeline; no remote connection |

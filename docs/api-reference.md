@@ -278,6 +278,10 @@ func (c *Client) RedoMembers(ctx context.Context, filter RedoFilter) (*sql.Rows,
 func (c *Client) RedoMembersJSON(ctx context.Context, filter RedoFilter, limits ...JSONLimits) (json.RawMessage, error)
 func (c *Client) RedoThreads(ctx context.Context, databaseRole string) (*sql.Rows, error)
 func (c *Client) RedoThreadsJSON(ctx context.Context, databaseRole string, limits ...JSONLimits) (json.RawMessage, error)
+func (c *Client) ResourceCPUSamples(ctx context.Context, scope containers.Scope) (*sql.Rows, error)
+func (c *Client) ResourceCPUSamplesJSON(ctx context.Context, scope containers.Scope, limits ...JSONLimits) (json.RawMessage, error)
+func (c *Client) ResourcePlanCagingHistory(ctx context.Context, scope containers.Scope) (*sql.Rows, error)
+func (c *Client) ResourcePlanCagingHistoryJSON(ctx context.Context, scope containers.Scope, limits ...JSONLimits) (json.RawMessage, error)
 func (c *Client) RestorePoints(ctx context.Context) (*sql.Rows, error)
 func (c *Client) RestorePointsJSON(ctx context.Context, limits ...JSONLimits) (json.RawMessage, error)
 func (c *Client) RoleObjectGrants(ctx context.Context, filter DictionaryFilter) (*sql.Rows, error)
@@ -857,9 +861,47 @@ type RegistryComponentsResult struct {
 	Provenance Provenance
 	Rows       []RegistryComponent
 }
+type ResourceCPUSample struct {
+	InstanceID           session.Value
+	ContainerID          session.Value
+	SourceContainerID    session.Value
+	BeginTime            session.Value
+	EndTime              session.Value
+	IntervalCentiseconds session.Value
+	PlanSequence         session.Value
+	PlanName             session.Value
+	NumCPUs              session.Value
+}
+type ResourceCPUSamplesRequest struct {
+	Options   ResourceOptions
+	Reference reference.Reference
+}
+type ResourceCPUSamplesResult struct {
+	Provenance Provenance
+	Rows       []ResourceCPUSample
+}
 type ResourceOptions struct {
 	OracleVersion string
 	Scope         Scope
+}
+type ResourcePlanCagingHistoryRequest struct {
+	Options   ResourceOptions
+	Reference reference.Reference
+}
+type ResourcePlanCagingHistoryResult struct {
+	Provenance Provenance
+	Rows       []ResourcePlanCagingRow
+}
+type ResourcePlanCagingRow struct {
+	InstanceID        session.Value
+	ContainerID       *session.Value
+	SourceContainerID *session.Value
+	PlanSequence      session.Value
+	PlanID            session.Value
+	PlanName          session.Value
+	StartTime         session.Value
+	EndTime           session.Value
+	InstanceCaging    session.Value
 }
 type ResourceSample struct {
 	InstanceID                      session.Value
@@ -970,6 +1012,8 @@ func DecodeInventory(result session.Result, options InventoryOptions) (Inventory
 func DecodeLegacyAuditTablePlacement(result session.Result, options RootDictionaryOptions) (LegacyAuditTablePlacementResult, error)
 func DecodePlugInViolations(result session.Result, options PlugInViolationsOptions) (PlugInViolationsResult, error)
 func DecodeRegistryComponents(result session.Result, options RootDictionaryOptions) (RegistryComponentsResult, error)
+func DecodeResourceCPUSamples(result session.Result, options ResourceOptions) (ResourceCPUSamplesResult, error)
+func DecodeResourcePlanCagingHistory(result session.Result, options ResourceOptions) (ResourcePlanCagingHistoryResult, error)
 func DecodeResourceSamples(result session.Result, options ResourceOptions) (ResourceSamplesResult, error)
 func DecodeResourceUsage(result session.Result, options ResourceOptions) (ResourceUsageResult, error)
 func DecodeSQLPatchHistory(result session.Result, options RootDictionaryOptions) (SQLPatchHistoryResult, error)
@@ -994,6 +1038,8 @@ func ReadInventory(ctx context.Context, reader Reader, request InventoryRequest)
 func ReadLegacyAuditTablePlacement(ctx context.Context, reader Reader, request LegacyAuditTablePlacementRequest) (LegacyAuditTablePlacementResult, error)
 func ReadPlugInViolations(ctx context.Context, reader Reader, request PlugInViolationsRequest) (PlugInViolationsResult, error)
 func ReadRegistryComponents(ctx context.Context, reader Reader, request RegistryComponentsRequest) (RegistryComponentsResult, error)
+func ReadResourceCPUSamples(ctx context.Context, reader Reader, request ResourceCPUSamplesRequest) (ResourceCPUSamplesResult, error)
+func ReadResourcePlanCagingHistory(ctx context.Context, reader Reader, request ResourcePlanCagingHistoryRequest) (ResourcePlanCagingHistoryResult, error)
 func ReadResourceSamples(ctx context.Context, reader Reader, request ResourceSamplesRequest) (ResourceSamplesResult, error)
 func ReadResourceUsage(ctx context.Context, reader Reader, request ResourceUsageRequest) (ResourceUsageResult, error)
 func ReadSQLPatchHistory(ctx context.Context, reader Reader, request SQLPatchHistoryRequest) (SQLPatchHistoryResult, error)
@@ -1004,6 +1050,12 @@ func ReadVisiblePDBs(ctx context.Context, reader Reader, version string, ref ref
 func RegistryComponentsJSON(ctx context.Context, q rowset.Queryer, options RootDictionaryOptions, limits rowset.Limits) (json.RawMessage, error)
 func RegistryComponentsRows(ctx context.Context, q rowset.Queryer, options RootDictionaryOptions) (*sql.Rows, error)
 func RegistryComponentsStatement(options RootDictionaryOptions) (string, error)
+func ResourceCPUSamplesJSON(ctx context.Context, q rowset.Queryer, options ResourceOptions, limits rowset.Limits) (json.RawMessage, error)
+func ResourceCPUSamplesRows(ctx context.Context, q rowset.Queryer, options ResourceOptions) (*sql.Rows, error)
+func ResourceCPUSamplesStatement(options ResourceOptions) (string, error)
+func ResourcePlanCagingHistoryJSON(ctx context.Context, q rowset.Queryer, options ResourceOptions, limits rowset.Limits) (json.RawMessage, error)
+func ResourcePlanCagingHistoryRows(ctx context.Context, q rowset.Queryer, options ResourceOptions) (*sql.Rows, error)
+func ResourcePlanCagingHistoryStatement(options ResourceOptions) (string, error)
 func ResourceSamplesJSON(ctx context.Context, q rowset.Queryer, options ResourceOptions, limits rowset.Limits) (json.RawMessage, error)
 func ResourceSamplesRows(ctx context.Context, q rowset.Queryer, options ResourceOptions) (*sql.Rows, error)
 func ResourceSamplesStatement(options ResourceOptions) (string, error)

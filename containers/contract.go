@@ -283,6 +283,14 @@ func resourceSelection(options ResourceOptions, source string, fields []field, o
 	}, fields...), nil, memberPredicate(options.Scope), order), nil
 }
 
+// Keep the Oracle sequence in both projections without exposing a # in the
+// column alias, which is used as a rowset key by native and JSON callers.
+func resourcePlanSequence() field {
+	sequence := exact("SEQUENCE#")
+	sequence.column.Name = "PLAN_SEQUENCE"
+	return sequence
+}
+
 // RootDictionaryOptions admits the observed numeric release and CDB root.
 type RootDictionaryOptions struct {
 	OracleVersion string
