@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add a nullable OCI database-name property with single-field SQL, typed, cursor and JSON access on admitted Autonomous PDBs (#288).
+
 - Read current OPEN PDB Cloud Identity on numeric Autonomous 19c and 26ai releases with the existing nullable API (#289).
 
 - Add read-only child cursor statistics, AWR SQL history and DBMS_XPLAN plan display, plus execution-weighted plan comparison with native Oracle 19.3 and 26ai coverage (#280).

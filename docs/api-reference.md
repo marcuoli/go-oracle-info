@@ -244,6 +244,9 @@ func (c *Client) MetadataDDL(ctx context.Context, options MetadataOptions) (*sql
 func (c *Client) MetadataDDLJSON(ctx context.Context, options MetadataOptions, limits ...JSONLimits) (json.RawMessage, error)
 func (c *Client) NetworkACL(ctx context.Context, dataset networkacl.Dataset) (*sql.Rows, error)
 func (c *Client) NetworkACLJSON(ctx context.Context, dataset networkacl.Dataset, limits ...JSONLimits) (json.RawMessage, error)
+func (c *Client) OCIDatabaseName(ctx context.Context) (identity.Text, error)
+func (c *Client) OCIDatabaseNameJSON(ctx context.Context, limits ...JSONLimits) (json.RawMessage, error)
+func (c *Client) OCIDatabaseNameRows(ctx context.Context) (*sql.Rows, error)
 func (c *Client) ObjectIdentities(ctx context.Context, owners []string) (*sql.Rows, error)
 func (c *Client) ObjectIdentitiesJSON(ctx context.Context, owners []string, limits ...JSONLimits) (json.RawMessage, error)
 func (c *Client) OracleHome(ctx context.Context) (identity.OracleHomeObservation, error)
@@ -3269,6 +3272,16 @@ type NameSourceResult struct {
 	Rows       []NameSourceRow
 }
 type NameSourceRow struct{ Value session.Value }
+type OCIDatabaseNameOptions struct{ OracleVersion string }
+type OCIDatabaseNameRequest struct {
+	Options   OCIDatabaseNameOptions
+	Reference reference.Reference
+}
+type OCIDatabaseNameResult struct {
+	Provenance DatasetProvenance
+	Rows       []OCIDatabaseNameRow
+}
+type OCIDatabaseNameRow struct{ Name session.Value }
 type OracleHomeAttempt struct {
 	Source OracleHomeSource
 	State  State
@@ -3507,6 +3520,7 @@ func DecodeInstanceIdentity(result session.Result, options InstanceIdentityOptio
 func DecodeLogicalDatabase(result session.Result, options LogicalDatabaseOptions) (LogicalDatabaseResult, error)
 func DecodeName(result session.Result) (Text, error)
 func DecodeNameSource(result session.Result, options NameSourceOptions) (NameSourceResult, error)
+func DecodeOCIDatabaseName(result session.Result, options OCIDatabaseNameOptions) (OCIDatabaseNameResult, error)
 func DecodeOracleHome(result session.Result, major int) (OracleHomeObservation, error)
 func DecodeOracleHomeSource(result session.Result, major int, source OracleHomeSource) (OracleHomeObservation, error)
 func DecodePDBOpenMode(result session.Result, options PDBOpenModeOptions) (PDBOpenModeResult, error)
@@ -3547,6 +3561,9 @@ func NameSourceJSON(ctx context.Context, q rowset.Queryer, options NameSourceOpt
 func NameSourceRows(ctx context.Context, q rowset.Queryer, options NameSourceOptions) (*sql.Rows, error)
 func NameSourceStatement(options NameSourceOptions) (string, []any, error)
 func NameStatement() string
+func OCIDatabaseNameJSON(ctx context.Context, q rowset.Queryer, options OCIDatabaseNameOptions, limits rowset.Limits) (json.RawMessage, error)
+func OCIDatabaseNameRows(ctx context.Context, q rowset.Queryer, options OCIDatabaseNameOptions) (*sql.Rows, error)
+func OCIDatabaseNameStatement(options OCIDatabaseNameOptions) (string, []any, error)
 func OracleHomeEnvironmentStatement() string
 func OracleHomeJSON(ctx context.Context, q rowset.Queryer, major int, limits rowset.Limits) (json.RawMessage, error)
 func OracleHomeRows(ctx context.Context, q rowset.Queryer, major int) (*sql.Rows, error)
@@ -3572,6 +3589,7 @@ func ReadGlobalName(ctx context.Context, reader Reader, request GlobalNameReques
 func ReadInstanceIdentity(ctx context.Context, reader Reader, request InstanceIdentityRequest) (InstanceIdentityResult, error)
 func ReadLogicalDatabase(ctx context.Context, reader Reader, request LogicalDatabaseRequest) (LogicalDatabaseResult, error)
 func ReadNameSource(ctx context.Context, reader Reader, request NameSourceRequest) (NameSourceResult, error)
+func ReadOCIDatabaseName(ctx context.Context, reader Reader, request OCIDatabaseNameRequest) (OCIDatabaseNameResult, error)
 func ReadOracleHome(ctx context.Context, reader Reader, request OracleHomeRequest) (OracleHomeObservation, error)
 func ReadPDBOpenMode(ctx context.Context, reader Reader, request PDBOpenModeRequest) (PDBOpenModeResult, error)
 func ReadRoleSource(ctx context.Context, reader Reader, request RoleSourceRequest) (RoleSourceResult, error)

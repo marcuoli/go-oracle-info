@@ -45,6 +45,20 @@ runtime coverage requirements.
 [Oracle Serverless client errors](https://docs.oracle.com/en/cloud/paas/autonomous-database/serverless/adbsb/v-client-errors.html)
 
 
+## OCI database name
+
+Use `identity.ReadOCIDatabaseName` when only the configured OCI database name
+is needed. The selector queries only the DATABASE_NAME field from the same
+current OPEN Autonomous PDB as CloudIdentity. It exposes neither the internal
+database/PDB names nor the OCI display name. The release-family and service
+checks above also apply to the single-field selector.
+
+The result, real caller-owned cursor, and bounded JSON preserve Oracle's
+nullable text. The `Client.OCIDatabaseName` scalar maps a successful empty
+result to NoRows and a present SQL NULL to Null. Oracle query and cursor
+errors remain errors. Readers that already collect Cloud Identity can use
+its existing DatabaseName field.
+
 ## Serverless application table and partition scans
 
 The separate objects.TableAccessStats reader uses DBA_TABLE_ACCESS_STATS on a
