@@ -84,7 +84,7 @@ lists both forms and preserves the exact filter, version, and reference types.
 | [scheduler](api-reference.md#scheduler) | `Jobs`, `RunningJobs` |
 | [sequences](api-reference.md#sequences) | `Inventory` |
 | [services](api-reference.md#services) | `ActiveServices`, `Definitions`, [`ListenerNetworks`](scan-discovery.md), `Names` |
-| [sqlplan](api-reference.md#sqlplan) | `Baseline`, `Profile` |
+| [sqlplan](api-reference.md#sqlplan) | `Baseline`, `Profile`, `SQLCache`, `SQLHistory`, `PlanLines` (see [SQL performance observations](sql-performance.md)) |
 | [statistics](api-reference.md#statistics) | [`GlobalPreferences`, `TablePreferences`, `AutomaticCollection`, `AutomaticExecutions`, `HighFrequencyPreferences`](optimizer-statistics.md) |
 | [storage](api-reference.md#storage) | [`BlockChangeTracking`, `ControlFileMembers`, `FlashbackLogFiles`](physical-file-inventories.md), `BlockCorruptions`, `DatabaseFiles`, `DatafileSize`, `Datafiles`, `DefaultTemporary`, `FileBackupModes`, `FileHeaders`, `FileNames`, `FileRecovery`, `FileStatuses`, `FreeExtents`, `LongColumns`, `RecoveryArea`, `RecoveryAreaUsage`, `Segments`, `Tablespaces`, `TempFreeSpace`, `Tempfiles`, `TemporaryGroups` |
 | [triggers](api-reference.md#triggers) | `Inventory` |

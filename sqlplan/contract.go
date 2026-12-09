@@ -11,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/marcuoli/go-oracle-info/internal/numeric"
+	"github.com/marcuoli/go-oracle-info/internal/oracleversion"
 	"github.com/marcuoli/go-oracle-info/internal/projection"
 	"github.com/marcuoli/go-oracle-session/rowset"
 	"github.com/marcuoli/go-oracle-session/session"
@@ -181,5 +182,145 @@ func readJSON(ctx context.Context, q rowset.Queryer, plan selection, limits rows
 	})
 	return payload, projection.WrapColumnEnvelopeError(err, func(operation string, cause error) error {
 		return &Error{Operation: operation, cause: cause}
+	})
+}
+
+// ErrDiagnosticsPackRequired is returned before an AWR query can run when
+// the caller has not authorized access for this deployment.
+var ErrDiagnosticsPackRequired = errors.New("Oracle Diagnostics Pack authorization required")
+
+// SQLProvenance describes an Oracle-visible selection, without claiming that
+// every instance, container or execution was visible to the admitted account.
+type SQLProvenance struct {
+	Source        string        `json:"source"`
+	Scope         string        `json:"scope"`
+	OracleVersion string        `json:"oracle_version"`
+	SQLID         string        `json:"sql_id,omitempty"`
+	History       *HistoryScope `json:"history,omitempty"`
+
+	Plan     *PlanTarget `json:"plan,omitempty"`
+	Complete bool        `json:"complete"`
+}
+
+// SQLCounters uses Oracle's integer units. Elapsed and CPU times are in
+// microseconds. For parallel execution the elapsed counter can include time
+// from the query coordinator and parallel workers.
+type SQLCounters struct {
+	Executions    session.Value
+	ElapsedMicros session.Value
+	CPUMicros     session.Value
+	BufferGets    session.Value
+	DiskReads     session.Value
+	RowsProcessed session.Value
+	Fetches       session.Value
+	ParseCalls    session.Value
+}
+
+var sqlCounterColumns = [...]string{
+	"EXECUTIONS", "ELAPSED_TIME", "CPU_TIME", "BUFFER_GETS",
+	"DISK_READS", "ROWS_PROCESSED", "FETCHES", "PARSE_CALLS",
+}
+
+type sqlSelection struct {
+	sql        string
+	args       []any
+	schema     []rowset.Column
+	integers   []string
+	deltas     bool
+	provenance SQLProvenance
+}
+
+func sqlVersion(version string) (int, error) {
+	major, ok := oracleversion.LegacyFactMajor(version)
+	if !ok || major < 10 {
+		return 0, ErrUnsupportedSQLPerformanceVersion
+	}
+	numbers, _ := oracleversion.Parse(version)
+	if major == 10 && numbers[1] != 2 {
+		return 0, ErrUnsupportedSQLPerformanceVersion
+	}
+	return major, nil
+}
+
+// ErrUnsupportedSQLPerformanceVersion rejects unavailable source contracts.
+var ErrUnsupportedSQLPerformanceVersion = errors.New("Oracle version does not support the selected SQL performance source")
+
+func validSQLID(id string) bool {
+	if len(id) != 13 {
+		return false
+	}
+	for i := range len(id) {
+		if !strings.ContainsRune("0123456789abcdfghjkmnpqrstuvwxyz", rune(id[i])) {
+			return false
+		}
+	}
+	return true
+}
+
+func (p *sqlSelection) addColumn(alias, expression string, integer bool) string {
+	p.schema = append(p.schema, rowset.Column{Name: alias, Kind: rowset.Text})
+	if integer {
+		p.integers = append(p.integers, alias)
+		expression = "TO_CHAR(" + expression + ", 'TM9', 'NLS_NUMERIC_CHARACTERS=''.,''')"
+	}
+	return expression + " AS " + alias
+}
+
+func (p *sqlSelection) appendCounters(selects []string, qualifier, suffix string) []string {
+	for _, name := range sqlCounterColumns {
+		selects = append(selects, p.addColumn(name+suffix, qualifier+"."+name+suffix, true))
+	}
+	return selects
+}
+
+func sqlCounters(row []session.Value, index map[string]int, suffix string) SQLCounters {
+	return SQLCounters{
+		Executions: row[index["EXECUTIONS"+suffix]], ElapsedMicros: row[index["ELAPSED_TIME"+suffix]],
+		CPUMicros: row[index["CPU_TIME"+suffix]], BufferGets: row[index["BUFFER_GETS"+suffix]],
+		DiskReads: row[index["DISK_READS"+suffix]], RowsProcessed: row[index["ROWS_PROCESSED"+suffix]],
+		Fetches: row[index["FETCHES"+suffix]], ParseCalls: row[index["PARSE_CALLS"+suffix]],
+	}
+}
+
+func sqlColumns(result session.Result, p sqlSelection) (map[string]int, error) {
+	index, ok := projection.TypedColumns(result, p.schema)
+	if !ok {
+		return nil, ErrInvalidEvidence
+	}
+	for _, row := range result.Rows {
+		for _, name := range p.integers {
+			value := row[index[name]]
+			if !value.Null && !numeric.IsUnsignedInteger(value.Text) && !(p.deltas && strings.HasSuffix(name, "_DELTA") && numeric.IsSignedInteger(value.Text)) {
+				return nil, ErrInvalidEvidence
+			}
+		}
+	}
+	return index, nil
+}
+
+func readSQLPerformance[T any](ctx context.Context, reader Reader, ref reference.Reference, limits rowset.Limits, p sqlSelection, decode func(session.Result, sqlSelection) (T, error)) (T, error) {
+	var zero T
+	result, err := query(ctx, reader, Request{Reference: ref, Limits: limits}, selection{sql: p.sql, args: p.args})
+	if err != nil {
+		return zero, err
+	}
+	facts, err := decode(result, p)
+	if err = errors.Join(err, ctx.Err()); err != nil {
+		return zero, &Error{Operation: "read SQL performance", cause: err}
+	}
+	return facts, nil
+}
+
+func sqlPerformanceJSON[T any](ctx context.Context, q rowset.Queryer, p sqlSelection, limits rowset.Limits, decode func(session.Result, sqlSelection) (T, error)) (json.RawMessage, error) {
+	p.provenance.Complete = true
+	payload, err := rowset.QueryEnvelopeJSON(ctx, rowset.OpenQuery(q, p.sql, p.args...), p.schema, limits, rowset.EnvelopeOptions{
+		Provenance: p.provenance,
+		Validate: projection.ValidateRowset(ErrInvalidEvidence, func(result session.Result) error {
+			_, err := decode(result, p)
+			return err
+		}),
+	})
+	return payload, projection.WrapColumnEnvelopeError(err, func(stage string, cause error) error {
+		return &Error{Operation: stage + " SQL performance", cause: cause}
 	})
 }

@@ -292,10 +292,16 @@ func (c *Client) SGAComponents(ctx context.Context, filter SGAComponentFilter) (
 func (c *Client) SGAComponentsJSON(ctx context.Context, filter SGAComponentFilter, limits ...JSONLimits) (json.RawMessage, error)
 func (c *Client) SPFileParameters(ctx context.Context, filter SPFileFilter) (*sql.Rows, error)
 func (c *Client) SPFileParametersJSON(ctx context.Context, filter SPFileFilter, limits ...JSONLimits) (json.RawMessage, error)
+func (c *Client) SQLCache(ctx context.Context, options sqlplan.SQLCacheOptions) (*sql.Rows, error)
+func (c *Client) SQLCacheJSON(ctx context.Context, options sqlplan.SQLCacheOptions, limits ...JSONLimits) (json.RawMessage, error)
+func (c *Client) SQLHistory(ctx context.Context, options sqlplan.SQLHistoryOptions) (*sql.Rows, error)
+func (c *Client) SQLHistoryJSON(ctx context.Context, options sqlplan.SQLHistoryOptions, limits ...JSONLimits) (json.RawMessage, error)
 func (c *Client) SQLPatches(ctx context.Context) (*sql.Rows, error)
 func (c *Client) SQLPatchesJSON(ctx context.Context, limits ...JSONLimits) (json.RawMessage, error)
 func (c *Client) SQLPlanBaselines(ctx context.Context, filter DictionaryFilter) (*sql.Rows, error)
 func (c *Client) SQLPlanBaselinesJSON(ctx context.Context, filter DictionaryFilter, limits ...JSONLimits) (json.RawMessage, error)
+func (c *Client) SQLPlanLines(ctx context.Context, options sqlplan.PlanLinesOptions) (*sql.Rows, error)
+func (c *Client) SQLPlanLinesJSON(ctx context.Context, options sqlplan.PlanLinesOptions, limits ...JSONLimits) (json.RawMessage, error)
 func (c *Client) SQLProfiles(ctx context.Context, filter DictionaryFilter) (*sql.Rows, error)
 func (c *Client) SQLProfilesJSON(ctx context.Context, filter DictionaryFilter, limits ...JSONLimits) (json.RawMessage, error)
 func (c *Client) Scan(ctx context.Context, limits ...JSONLimits) (services.ScanObservation, error)
@@ -6683,15 +6689,74 @@ type BaselineResult struct {
 	Provenance Provenance
 	Records    []Baseline
 }
+type CachedCursor struct {
+	InstanceNumber session.Value
+	SQLID          session.Value
+	ChildNumber    session.Value
+	ChildAddress   session.Value
+	PlanHashValue  session.Value
+	Profile        session.Value
+	Baseline       *session.Value
+	ContainerID    *session.Value
+	SQLCounters
+}
 type Error struct {
 	Operation string
 
 }// contains filtered or unexported fields
 
+type HistoryScope struct {
+	DBID            uint32  `json:"dbid"`
+	InstanceNumber  uint32  `json:"instance_number"`
+	ContainerDBID   *uint32 `json:"container_dbid,omitempty"`
+	AfterSnapshot   uint64  `json:"after_snapshot"`
+	ThroughSnapshot uint64  `json:"through_snapshot"`
+}
 type Options struct {
 	OracleMajor int
 	Owners      []string
 	Names       []string
+}
+type PlanComparison struct {
+	Baseline     *PlanElapsed `json:"baseline,omitempty"`
+	Candidate    *PlanElapsed `json:"candidate,omitempty"`
+	PlanChanged  bool         `json:"plan_changed"`
+	Direction    string       `json:"direction"`
+	UnknownCause string       `json:"unknown_cause,omitempty"`
+}
+type PlanElapsed struct {
+	PlanHashValue             uint32 `json:"plan_hash_value"`
+	Snapshots                 int    `json:"snapshots"`
+	Executions                string `json:"executions"`
+	ElapsedMicros             string `json:"elapsed_micros"`
+	ElapsedMicrosPerExecution string `json:"elapsed_micros_per_execution"`
+}
+type PlanFormat string
+type PlanLinesOptions struct {
+	OracleVersion             string
+	Target                    PlanTarget
+	DiagnosticsPackAuthorized bool
+}
+type PlanLinesRequest struct {
+	Options   PlanLinesOptions
+	Reference reference.Reference
+	Limits    rowset.Limits
+}
+type PlanLinesResult struct {
+	Provenance SQLProvenance
+	Lines      []session.Value
+}
+type PlanSource string
+type PlanTarget struct {
+	Source        PlanSource `json:"source"`
+	SQLID         string     `json:"sql_id,omitempty"`
+	ChildNumber   *uint32    `json:"child_number,omitempty"`
+	PlanHashValue uint32     `json:"plan_hash_value,omitempty"`
+	DBID          uint32     `json:"dbid,omitempty"`
+	ContainerDBID *uint32    `json:"container_dbid,omitempty"`
+	SQLHandle     string     `json:"sql_handle,omitempty"`
+	PlanName      string     `json:"plan_name,omitempty"`
+	Format        PlanFormat `json:"format"`
 }
 type Profile struct {
 	Name          session.Value
@@ -6723,6 +6788,64 @@ type Request struct {
 	Reference reference.Reference
 	Limits    rowset.Limits
 }
+type SQLCacheOptions struct {
+	OracleVersion string
+	SQLID         string
+}
+type SQLCacheRequest struct {
+	Options   SQLCacheOptions
+	Reference reference.Reference
+	Limits    rowset.Limits
+}
+type SQLCacheResult struct {
+	Provenance SQLProvenance
+	Rows       []CachedCursor
+}
+type SQLCounters struct {
+	Executions    session.Value
+	ElapsedMicros session.Value
+	CPUMicros     session.Value
+	BufferGets    session.Value
+	DiskReads     session.Value
+	RowsProcessed session.Value
+	Fetches       session.Value
+	ParseCalls    session.Value
+}
+type SQLHistoryOptions struct {
+	OracleVersion             string
+	SQLID                     string
+	Scope                     HistoryScope
+	DiagnosticsPackAuthorized bool
+}
+type SQLHistoryRequest struct {
+	Options   SQLHistoryOptions
+	Reference reference.Reference
+	Limits    rowset.Limits
+}
+type SQLHistoryResult struct {
+	Provenance SQLProvenance
+	Rows       []SQLHistoryRow
+}
+type SQLHistoryRow struct {
+	SnapshotID    session.Value
+	SQLID         session.Value
+	PlanHashValue session.Value
+	Profile       session.Value
+	ContainerID   *session.Value
+	IntervalBegin session.Value
+	IntervalEnd   session.Value
+	StartupTime   session.Value
+	Deltas        SQLCounters
+}
+type SQLProvenance struct {
+	Source        string        `json:"source"`
+	Scope         string        `json:"scope"`
+	OracleVersion string        `json:"oracle_version"`
+	SQLID         string        `json:"sql_id,omitempty"`
+	History       *HistoryScope `json:"history,omitempty"`
+	Plan          *PlanTarget   `json:"plan,omitempty"`
+	Complete      bool          `json:"complete"`
+}
 ~~~
 
 ### Functions
@@ -6731,13 +6854,29 @@ type Request struct {
 func BaselineJSON(ctx context.Context, q rowset.Queryer, options Options, limits rowset.Limits) (json.RawMessage, error)
 func BaselineRows(ctx context.Context, q rowset.Queryer, options Options) (*sql.Rows, error)
 func BaselineStatement(options Options) (string, []any, error)
+func CompareSQLHistory(baseline SQLHistoryResult, baselinePlan uint32, candidate SQLHistoryResult, candidatePlan uint32) (PlanComparison, error)
 func DecodeBaseline(result session.Result, options Options) (BaselineResult, error)
+func DecodePlanLines(result session.Result, options PlanLinesOptions) (PlanLinesResult, error)
 func DecodeProfile(result session.Result, options Options) (ProfileResult, error)
+func DecodeSQLCache(result session.Result, options SQLCacheOptions) (SQLCacheResult, error)
+func DecodeSQLHistory(result session.Result, options SQLHistoryOptions) (SQLHistoryResult, error)
+func PlanLinesJSON(ctx context.Context, q rowset.Queryer, options PlanLinesOptions, limits rowset.Limits) (json.RawMessage, error)
+func PlanLinesRows(ctx context.Context, q rowset.Queryer, options PlanLinesOptions) (*sql.Rows, error)
+func PlanLinesStatement(options PlanLinesOptions) (string, []any, error)
 func ProfileJSON(ctx context.Context, q rowset.Queryer, options Options, limits rowset.Limits) (json.RawMessage, error)
 func ProfileRows(ctx context.Context, q rowset.Queryer, options Options) (*sql.Rows, error)
 func ProfileStatement(options Options) (string, []any, error)
 func ReadBaseline(ctx context.Context, reader Reader, request Request) (BaselineResult, error)
+func ReadPlanLines(ctx context.Context, reader Reader, request PlanLinesRequest) (PlanLinesResult, error)
 func ReadProfile(ctx context.Context, reader Reader, request Request) (ProfileResult, error)
+func ReadSQLCache(ctx context.Context, reader Reader, request SQLCacheRequest) (SQLCacheResult, error)
+func ReadSQLHistory(ctx context.Context, reader Reader, request SQLHistoryRequest) (SQLHistoryResult, error)
+func SQLCacheJSON(ctx context.Context, q rowset.Queryer, options SQLCacheOptions, limits rowset.Limits) (json.RawMessage, error)
+func SQLCacheRows(ctx context.Context, q rowset.Queryer, options SQLCacheOptions) (*sql.Rows, error)
+func SQLCacheStatement(options SQLCacheOptions) (string, []any, error)
+func SQLHistoryJSON(ctx context.Context, q rowset.Queryer, options SQLHistoryOptions, limits rowset.Limits) (json.RawMessage, error)
+func SQLHistoryRows(ctx context.Context, q rowset.Queryer, options SQLHistoryOptions) (*sql.Rows, error)
+func SQLHistoryStatement(options SQLHistoryOptions) (string, []any, error)
 ~~~
 
 ### Methods
@@ -6747,10 +6886,21 @@ func (e *Error) Error() string
 func (e *Error) Unwrap() error
 ~~~
 
+### Constants
+
+- `PlanAWR`
+- `PlanAllStatsLast`
+- `PlanBaseline`
+- `PlanBasic`
+- `PlanCursor`
+- `PlanTypical`
+
 ### Variables
 
+- `ErrDiagnosticsPackRequired`
 - `ErrInvalidEvidence`
 - `ErrInvalidRequest`
+- `ErrUnsupportedSQLPerformanceVersion`
 - `ErrUnsupportedVersion`
 
 ## statistics

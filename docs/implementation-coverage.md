@@ -63,7 +63,7 @@ separate from source review and fixture coverage.
 | `scheduler` | Exact-owner job metadata SQL | Full exact-owner Jobs family; no job execution |
 | `sequences` | Sequence dictionary facts | Full fact pipeline; observed metadata is not a future value guarantee |
 | `services` | Registered service details and legacy name selector | Full pipeline; retain name-selector source/filter distinction |
-| `sqlplan` | SQL profile and baseline metadata | Full fact pipelines; no optimizer changes |
+| `sqlplan` | [SQL performance](sql-performance.md), live and historical plans, SQL profile and baseline metadata | Full fact pipelines and pure AWR comparison |
 | `statistics` | [Optimizer statistics](optimizer-statistics.md) | Versioned preferences, automatic control and bounded history with connected-container provenance |
 | `storage` | Scoped files/allocation/segments/tablespaces and [physical file metadata](physical-file-inventories.md) | Full pipelines plus pure properties; retain exact units and instance/container identity |
 | `triggers` | Trigger dictionary metadata | Full fact pipeline; no trigger firing or alteration |

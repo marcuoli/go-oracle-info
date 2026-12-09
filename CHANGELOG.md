@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add read-only child cursor statistics, AWR SQL history and DBMS_XPLAN plan display, plus execution-weighted plan comparison with native Oracle 19.3 and 26ai coverage (#280).
+
 - Add opt-in dictionary-selected hints for exact table counts (#277).
 
 - Add a read-only connected-instance SQL-traced session inventory (#274).
