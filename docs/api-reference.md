@@ -4493,6 +4493,19 @@ type OldestStatisticsResult struct {
 	Provenance DatasetProvenance
 	Rows       []Statistics
 }
+type OptimizedTableCountRequest struct {
+	Options           TableCountOptions
+	MetadataReference reference.Reference
+	Reference         reference.Reference
+}
+type OptimizedTableCountResult struct {
+	TableCountResult
+	Strategy         TableCountStrategy
+	Metadata         TableCountMetadata
+	MetadataComplete bool
+	IndexOwner       string
+	IndexName        string
+}
 type Provenance struct {
 	Source      string   `json:"source"`
 	Scope       string   `json:"scope"`
@@ -4586,6 +4599,7 @@ type TableAccessStatsRow struct {
 	ReadCount     session.Value
 	ContainerID   session.Value
 }
+type TableCountMetadata string
 type TableCountOptions struct {
 	OracleMajor    int
 	Owner          string
@@ -4601,6 +4615,7 @@ type TableCountResult struct {
 	Rows       []TableCountRow
 }
 type TableCountRow struct{ Count session.Value }
+type TableCountStrategy string
 type TableOptions struct {
 	OracleMajor int
 	Owner       string
@@ -4752,6 +4767,7 @@ func ReadObjectInventory(ctx context.Context, reader Reader, request ObjectInven
 func ReadObjectStatus(ctx context.Context, reader Reader, request ObjectStatusRequest) (ObjectStatusResult, error)
 func ReadObjectTotals(ctx context.Context, reader Reader, request ObjectTotalsRequest) (ObjectTotalsResult, error)
 func ReadOldestStatistics(ctx context.Context, reader Reader, request OldestStatisticsRequest) (OldestStatisticsResult, error)
+func ReadOptimizedTableCount(ctx context.Context, reader Reader, request OptimizedTableCountRequest) (OptimizedTableCountResult, error)
 func ReadRecycleBinCounts(ctx context.Context, reader Reader, request RecycleBinCountsRequest) (RecycleBinCountsResult, error)
 func ReadSchema(ctx context.Context, reader Reader, request SchemaRequest) (SchemaResult, error)
 func ReadSubobjectStatistics(ctx context.Context, reader Reader, request SubobjectStatisticsRequest) (SubobjectStatisticsResult, error)
@@ -4810,6 +4826,13 @@ func (e *ReadError) Unwrap() error
 - `MaxStatisticsOwners`
 - `MaxStatisticsRows`
 - `SchemaSQL`
+- `TableCountFullTableScan`
+- `TableCountIndexFastFullScan`
+- `TableCountMetadataEligiblePK`
+- `TableCountMetadataNoEligiblePK`
+- `TableCountMetadataNotRequested`
+- `TableCountMetadataUnknown`
+- `TableCountOptimizer`
 - `TableSQL`
 - `TableStatisticsSQL`
 - `TablesSQL`

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add opt-in dictionary-selected hints for exact table counts (#277).
+
 - Add a read-only connected-instance SQL-traced session inventory (#274).
 
 - Add read-only Resource Manager CPU interval and instance caging history observations (#271).
