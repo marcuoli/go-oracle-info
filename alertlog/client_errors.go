@@ -10,6 +10,7 @@ import (
 
 	"github.com/marcuoli/go-oracle-info/internal/datetime"
 	"github.com/marcuoli/go-oracle-info/internal/numeric"
+	"github.com/marcuoli/go-oracle-info/internal/oracleversion"
 	"github.com/marcuoli/go-oracle-info/internal/projection"
 	"github.com/marcuoli/go-oracle-session/rowset"
 	"github.com/marcuoli/go-oracle-session/session"
@@ -23,7 +24,7 @@ type ClientErrorsProfile string
 // Serverless OLTP PDB through TCPS as ADMIN without SYSDBA.
 const ClientErrorsServerlessOLTPAdmin ClientErrorsProfile = "serverless_oltp_admin"
 
-// ErrUnsupportedClientErrorsProfile indicates an unqualified service or login scope.
+// ErrUnsupportedClientErrorsProfile indicates a service or login scope outside the reader contract.
 var ErrUnsupportedClientErrorsProfile = errors.New("unqualified Oracle client-errors profile")
 
 // ClientErrorsOptions describes admission, the current PDB, and finite sample bounds.
@@ -74,9 +75,8 @@ WHERE ROWNUM <= :3 ORDER BY sample.ERROR_TIME DESC NULLS LAST, sample.ERROR_NUM 
 const clientErrorUTCTimestamp = "2006-01-02T15:04:05.000000000Z"
 
 func clientErrorsPlan(options ClientErrorsOptions) (selection, error) {
-	// Oracle publishes service-level availability. Admit only the independently
-	// verified numeric release and profile until another pair is qualified.
-	if options.OracleVersion != "19.33.0.1.0" {
+	major, ok := oracleversion.AutonomousServiceMajor(options.OracleVersion)
+	if !ok {
 		return selection{}, ErrUnsupportedVersion
 	}
 	if options.Profile != ClientErrorsServerlessOLTPAdmin {
@@ -95,7 +95,7 @@ func clientErrorsPlan(options ClientErrorsOptions) (selection, error) {
 			{Name: "CON_ID", Kind: rowset.Text},
 		},
 		provenance: Provenance{
-			Source: "V$CLIENT_ERRORS", OracleMajor: 19, Scope: "current_pdb_client_error_sample",
+			Source: "V$CLIENT_ERRORS", OracleMajor: major, Scope: "current_pdb_client_error_sample",
 			Limit: options.Limit, WindowSeconds: options.WindowSeconds,
 		},
 	}, nil

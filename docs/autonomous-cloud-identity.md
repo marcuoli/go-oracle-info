@@ -61,9 +61,12 @@ its existing DatabaseName field.
 
 ## Serverless application table and partition scans
 
-The separate objects.TableAccessStats reader uses DBA_TABLE_ACCESS_STATS on a
-caller-confirmed OPEN Serverless PDB. Its initial numeric release is
-19.33.0.1.0. All other releases fail before SQL. Oracle excludes
+The separate `objects.TableAccessStats` reader uses `DBA_TABLE_ACCESS_STATS` on a
+caller-confirmed OPEN Autonomous Serverless PDB. The caller verifies the
+deployment and PDB scope before invoking the reader. The SQL limits scope to
+the connected PDB. Selection covers the documented Autonomous 19c and 26ai
+families (numeric 19.x and 23.26.x) across RUs, with runtime query and access
+errors preserved. Oracle excludes
 Oracle-maintained schemas from the DBA view. The source reports counts since
 the reporting instance started. It also preserves the owner, table, nullable
 partition and reporting instance. Each row includes the connected PDB ID.
@@ -72,3 +75,10 @@ The bound is 1,000 rows. An extra sentinel row returns a capacity error in
 the typed or bounded JSON read. Raw cursor callers own their iteration and
 limits. Do not use this count to fill optimizer statistics or live table
 counts. [Oracle scan-count observations](https://docs.oracle.com/en-us/iaas/autonomous-database-serverless/doc/scancount-tracking-views.html)
+
+Read-only Go validation used go-oracle-session v0.28.0 with the default V2
+driver on OPEN READ WRITE Serverless OLTP PDBs over TCPS as ADMIN without SYSDBA.
+The typed reader completed with 22 rows on 19.33.0.1.0 and two rows on
+23.26.4.1.0, with SQL NULL partitions preserved. The [release and scope
+matrix](autonomous-client-errors.md#oracle-release-and-profile-qualification)
+covers both Serverless readers.

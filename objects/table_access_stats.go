@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"strconv"
 
+	"github.com/marcuoli/go-oracle-info/internal/oracleversion"
 	"github.com/marcuoli/go-oracle-session/rowset"
 	"github.com/marcuoli/go-oracle-session/session"
 	"github.com/marcuoli/go-sqltemplate/reference"
@@ -42,7 +43,8 @@ type TableAccessStatsResult struct {
 }
 
 func tableAccessStatsPlan(options TableAccessStatsOptions) (datasetSelection, error) {
-	if options.OracleVersion != "19.33.0.1.0" {
+	major, ok := oracleversion.AutonomousServiceMajor(options.OracleVersion)
+	if !ok {
 		return datasetSelection{}, ErrUnsupportedVersion
 	}
 	return datasetSelection{
@@ -63,7 +65,7 @@ ORDER BY v.TABLE_OWNER, v.TABLE_NAME, v.PARTITION_NAME NULLS FIRST, v.INSTANCE_I
 			{Name: "READ_COUNT", Kind: rowset.Text},
 			{Name: "CON_ID", Kind: rowset.Text},
 		},
-		provenance: DatasetProvenance{Source: "DBA_TABLE_ACCESS_STATS", OracleMajor: 19, Scope: "current_pdb_application_table_scans_since_instance_startup"},
+		provenance: DatasetProvenance{Source: "DBA_TABLE_ACCESS_STATS", OracleMajor: major, Scope: "current_pdb_application_table_scans_since_instance_startup"},
 	}, nil
 }
 

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Admit the documented Autonomous Serverless 19c and 26ai families for table scan counts and client-error observations. Report the observed numeric major and let Oracle return the outcome of each in-scope read (#292).
+
 - Add a nullable OCI database-name property with single-field SQL, typed, cursor and JSON access on admitted Autonomous PDBs (#288).
 
 - Read current OPEN PDB Cloud Identity on numeric Autonomous 19c and 26ai releases with the existing nullable API (#289).

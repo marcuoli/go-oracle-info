@@ -94,9 +94,8 @@ const cloudIdentitySQL = `SELECT TO_CHAR(p.CON_ID,'TM9') AS CON_ID,
 ` + cloudIdentityCurrentPDB
 
 func cloudIdentityPlan(options CloudIdentityOptions) (datasetSelection, error) {
-	version, ok := oracleversion.Parse(options.OracleVersion)
-	// Oracle AI Database 26ai uses the numeric 23.26 release series.
-	if !ok || (version[0] != 19 && (version[0] != 23 || version[1] != 26)) {
+	major, ok := oracleversion.AutonomousServiceMajor(options.OracleVersion)
+	if !ok {
 		return datasetSelection{}, ErrUnsupportedVersion
 	}
 	return datasetSelection{
@@ -127,7 +126,7 @@ func cloudIdentityPlan(options CloudIdentityOptions) (datasetSelection, error) {
 			{Name: "APPLICATIONS", Kind: rowset.Text},
 			{Name: "AUTONOMOUS_DATA_GUARD", Kind: rowset.Text},
 		},
-		provenance: DatasetProvenance{Source: "V$PDBS.CLOUD_IDENTITY", OracleMajor: int(version[0]), Scope: "open_current_pdb"},
+		provenance: DatasetProvenance{Source: "V$PDBS.CLOUD_IDENTITY", OracleMajor: major, Scope: "open_current_pdb"},
 	}, nil
 }
 

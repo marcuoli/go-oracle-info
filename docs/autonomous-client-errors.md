@@ -31,18 +31,25 @@ Oracle documents this view for Autonomous Database Serverless in the
 [July 22, 2025 service release note](https://docs.oracle.com/en-us/iaas/releasenotes/autonomous-database-serverless/2025-07-query-for-client-errors.htm)
 and lists the fields in the [view reference](https://docs.oracle.com/en-us/iaas/autonomous-database-serverless/doc/v-client-errors.html).
 The caller must independently verify the Serverless deployment before selecting
-the named profile. The Oracle OLTP workload identifier alone does not establish
-the deployment model. The precise numeric release and login scopes below reflect the verified native
-observations.
+the named profile. Verify the OLTP workload, OPEN READ WRITE current PDB, TCPS
+and an ADMIN login without SYSDBA. The Oracle OLTP workload identifier alone
+does not establish the deployment model. Oracle documents 19c and 26ai as the
+[Autonomous Serverless database options](https://docs.oracle.com/en/cloud/paas/autonomous-database/serverless/adbsb/experienced-database-users.html).
+The selector admits those numeric families regardless of RU and returns the
+outcome of one bounded query. A confirmed scope with a new RU can exercise the
+projection without prior qualification on that RU.
 
-| Numeric release | Selection and verified scope |
-| --- | --- |
-| 9.2, 10.1, 10.2, 11.1, 11.2, 12.1, 12.2, 18 | Declines before SQL. No native service qualification. |
-| 19.33.0.1.0 | Native observation of the Autonomous OLTP current PDB, OPEN READ WRITE, TCPS, ADMIN without SYSDBA. The native SQL session identifies the workload service. Serverless deployment is a separate caller prerequisite. The native read returned 20 rows in a 604,800-second sample, including three SQL NULL error codes. A one-second sample returned zero rows. Observed UTC values retained nine fractional digits and source order. |
-| Other 19c versions, 21c, 23c, 23ai and 26ai | Declines before SQL until the exact service, numeric release and profile are independently qualified. |
-| Other logins, services, database states, CDB roots and non-CDBs | Declines unqualified profiles. The caller verifies state and scope before invoking the reader. |
+| Numeric release and deployment | Source selection and static coverage | Native SQL and Go driver evidence |
+| --- | --- | --- |
+| 9.2, 10.1, 10.2, 11.1, 11.2, 12.1, 12.2, 18 | Outside the documented Serverless service families. Static selector rejects before SQL. | No applicable managed service fixture. |
+| 19.x Autonomous Serverless | Both documented projections selected. Static tests cover dispatch on different RUs, actual error propagation, provenance and empty results. | On 19.33.0.1.0, the Go typed readers completed with 22 scan rows and four client-error rows, including one SQL NULL code. All four timestamp values passed nine-digit UTC decoding. Prior native coverage included a one-second empty sample. Other RUs were unexecuted. |
+| 21, 23c and 23ai outside the numeric 23.26 family | Outside the documented Serverless service families. Static selector rejects before SQL. | No applicable managed service fixture. |
+| 23.26.x Autonomous Serverless (26ai) | Same projections. Static tests cover an additional RU, dispatch, actual error propagation, provenance and empty results. | On 23.26.4.1.0, SQLcl and the Go typed readers each completed with two scan rows and an empty client-error result. Populated client-error rows and other RUs were unexecuted. |
+| Self-managed, Dedicated, CDB root or non-CDB | Outside the caller-admitted Serverless PDB scope on every release. The client-error selector also rejects other supplied profiles. | Self-managed WSLC instances cannot qualify managed service access. |
 
 Access-denied and terminal cursor paths are exercised with deterministic
-unit fixtures. Native validation ran read-only statements through the existing
-ADMIN login. Transport
-qualification is recorded for the actual published session driver and profile.
+unit fixtures. The current native Go checks used go-oracle-session v0.28.0
+with the default V2 driver on OPEN READ WRITE Serverless OLTP PDBs over TCPS as
+ADMIN without SYSDBA. The seven-day sample limit was 1,000 rows. The same plan
+serves statement, typed, rows and JSON APIs. This run exercised the typed SDK
+readers. Application and additional driver qualification are separate.

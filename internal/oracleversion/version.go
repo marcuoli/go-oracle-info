@@ -32,6 +32,17 @@ func Parse(text string) ([5]uint64, bool) {
 	return version, true
 }
 
+// AutonomousServiceMajor selects the documented 19c and 26ai service
+// families. Oracle AI Database 26ai uses the numeric 23.26 series.
+// The caller still has to verify deployment and session scope.
+func AutonomousServiceMajor(text string) (int, bool) {
+	version, ok := Parse(text)
+	if !ok || (version[0] != 19 && (version[0] != 23 || version[1] != 26)) {
+		return 0, false
+	}
+	return int(version[0]), true
+}
+
 // LegacyFactMajor admits the reviewed numeric releases for instance visibility
 // and scalar system parameters. Oracle Database 26ai uses the numeric 23 series.
 func LegacyFactMajor(text string) (int, bool) {

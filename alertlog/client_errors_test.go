@@ -24,7 +24,7 @@ func reviewedClientErrors() ClientErrorsOptions {
 	}
 }
 
-func TestClientErrorsAdmitsOnlyReviewedVersionAndProfile(t *testing.T) {
+func TestClientErrorsValidatesBoundsAndAdmittedScope(t *testing.T) {
 	options := reviewedClientErrors()
 	query, args, err := ClientErrorsStatement(options)
 	if err != nil || !reflect.DeepEqual(args, []any{int64(62), int64(604800), 20}) ||
@@ -48,8 +48,8 @@ func TestClientErrorsAdmitsOnlyReviewedVersionAndProfile(t *testing.T) {
 		return session.Result{}, nil
 	})
 	for _, version := range []string{"", "9.2.0.8.0", "10.1.0.5.0", "10.2.0.5.0", "11.1.0.7.0",
-		"11.2.0.4.0", "12.1.0.2.0", "12.2.0.1.0", "18.4.0.0.0", "19.32.0.0.0",
-		"19.33", "21.3.0.0.0", "23.9.0.25.07", "23.26.1.0.0", "26ai"} {
+		"11.2.0.4.0", "12.1.0.2.0", "12.2.0.1.0", "18.4.0.0.0",
+		"21.3.0.0.0", "23.9.0.25.07", "26ai"} {
 		invalid := options
 		invalid.OracleVersion = version
 		if sql, args, err := ClientErrorsStatement(invalid); sql != "" || args != nil || !errors.Is(err, ErrUnsupportedVersion) {
@@ -73,6 +73,47 @@ func TestClientErrorsAdmitsOnlyReviewedVersionAndProfile(t *testing.T) {
 		if _, err := ReadClientErrors(t.Context(), reader, ClientErrorsRequest{Options: invalid, Reference: ref}); !errors.Is(err, ErrInvalidRequest) {
 			t.Fatal(invalid, err)
 		}
+	}
+}
+
+func TestClientErrorsServiceFamiliesDispatchBoundedRead(t *testing.T) {
+	ref, err := reference.NewReference("unit", "alertlog", "ClientErrors", 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	denied := errors.New("ORA-01031: insufficient privileges")
+	for _, tc := range []struct {
+		version string
+		major   int
+	}{
+		{"19.32.0.0.0", 19}, {"19.33.0.1.0", 19}, {"23.26.4.1.0", 23}, {"23.26.99.0.0", 23},
+	} {
+		t.Run(tc.version, func(t *testing.T) {
+			o := reviewedClientErrors()
+			o.OracleVersion = tc.version
+			req := ClientErrorsRequest{Options: o, Reference: ref}
+			calls := 0
+			reader := apiReader(func(_ context.Context, stmt session.Statement) (session.Result, error) {
+				calls++
+				if stmt.Text != clientErrorsSQL || stmt.Reference != ref ||
+					!reflect.DeepEqual(stmt.Args, []any{int64(62), int64(604800), 20}) {
+					t.Fatal("unexpected statement", stmt)
+				}
+				if calls == 1 {
+					return session.Result{}, denied
+				}
+				return session.Result{Columns: clientErrorColumns}, nil
+			})
+			got, err := ReadClientErrors(t.Context(), reader, req)
+			if calls != 1 || !errors.Is(err, denied) || got.Rows != nil {
+				t.Fatalf("calls=%d, result=%+v, error=%v", calls, got, err)
+			}
+			got, err = ReadClientErrors(t.Context(), reader, req)
+			if calls != 2 || err != nil || !got.Provenance.Complete || got.Provenance.OracleMajor != tc.major ||
+				got.Provenance.OracleVersion != tc.version || got.Rows == nil || len(got.Rows) != 0 {
+				t.Fatalf("calls=%d, result=%+v, error=%v", calls, got, err)
+			}
+		})
 	}
 }
 

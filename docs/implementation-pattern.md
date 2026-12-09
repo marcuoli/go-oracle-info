@@ -6,6 +6,23 @@ contracts and [the coverage/migration ledger](implementation-coverage.md).
 Uniform ownership and observable behavior matter; public package names and
 historical API signatures are not renamed to make files look alike.
 
+## Source applicability and native qualification
+
+Select a reviewed, bounded read-only projection using Oracle's documented
+release family, deployment and session scope, or explicit caller-supplied
+capability evidence when the API supports it. Use a precise release boundary
+when a documented or observed change in a view, column or privilege requires
+one. Record exact RU, login, driver and state in the per-query qualification
+matrix. A missing native test result is a coverage gap. In an admitted scope
+with an applicable source, execute the selected SQL and preserve its actual
+Oracle errors, completed empty results and returned values.
+
+Use relevant WSLC releases to verify self-managed sources and ADB instances to
+verify managed service sources. Look up Oracle documentation and test safe
+read-only projections on relevant available fixtures when the applicable source
+is uncertain. Record unexecuted combinations and keep established scope and
+permission boundaries in force.
+
 ## Responsibilities
 
 The responsibility package owns reviewed Oracle SQL, release/capability/filter
