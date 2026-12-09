@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"strconv"
 
+	"github.com/marcuoli/go-oracle-info/internal/oracleversion"
+
 	"github.com/marcuoli/go-oracle-session/rowset"
 	"github.com/marcuoli/go-oracle-session/session"
 	"github.com/marcuoli/go-sqltemplate/reference"
@@ -84,10 +86,13 @@ const cloudIdentitySQL = `SELECT TO_CHAR(p.CON_ID,'TM9') AS CON_ID,
        JSON_QUERY(p.CLOUD_IDENTITY, '$.AUTONOMOUS_DATA_GUARD') AS AUTONOMOUS_DATA_GUARD
 FROM SYS.V_$PDBS p
 WHERE p.CON_ID = TO_NUMBER(SYS_CONTEXT('USERENV','CON_ID')) AND p.CON_ID > 2
-  AND p.OPEN_MODE IN ('READ WRITE', 'READ ONLY', 'READ ONLY WITH APPLY')`
+  AND p.OPEN_MODE IN ('READ WRITE', 'READ ONLY', 'READ ONLY WITH APPLY')
+  AND SYS_CONTEXT('USERENV','CLOUD_SERVICE') IN ('DWCS', 'OLTP', 'JDCS')`
 
 func cloudIdentityPlan(options CloudIdentityOptions) (datasetSelection, error) {
-	if options.OracleVersion != "19.33.0.1.0" {
+	version, ok := oracleversion.Parse(options.OracleVersion)
+	// Oracle AI Database 26ai uses the numeric 23.26 release series.
+	if !ok || (version[0] != 19 && (version[0] != 23 || version[1] != 26)) {
 		return datasetSelection{}, ErrUnsupportedVersion
 	}
 	return datasetSelection{
@@ -118,7 +123,7 @@ func cloudIdentityPlan(options CloudIdentityOptions) (datasetSelection, error) {
 			{Name: "APPLICATIONS", Kind: rowset.Text},
 			{Name: "AUTONOMOUS_DATA_GUARD", Kind: rowset.Text},
 		},
-		provenance: DatasetProvenance{Source: "V$PDBS.CLOUD_IDENTITY", OracleMajor: 19, Scope: "open_current_pdb"},
+		provenance: DatasetProvenance{Source: "V$PDBS.CLOUD_IDENTITY", OracleMajor: int(version[0]), Scope: "open_current_pdb"},
 	}, nil
 }
 

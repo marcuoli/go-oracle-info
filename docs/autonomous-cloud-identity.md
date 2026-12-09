@@ -2,10 +2,12 @@
 
 Use the typed `identity.ReadCloudIdentity` selector with an admitted reader, or
 use its caller-owned cursor or bounded JSON companion on an already connected
-OPEN Autonomous Database PDB. The SQL intersects the visible row with the
-current PDB ID. One row with optional fields set to SQL NULL differs from zero
-rows. Connection configuration, selecting an OCI resource and deciding which
-features to enable belong to the caller.
+OPEN Autonomous Database PDB. The statement restricts the visible row to the
+current PDB, requires an open mode, and checks the executing session's
+documented Autonomous workload marker (DWCS, OLTP, or JDCS). The Cloud Identity
+payload does not have to contain any particular field for a row to qualify.
+Connection configuration, instance admission, and feature policy belong to the
+caller.
 
 The identity columns include the database name, OCIDs, region, deployment type,
 workload, availability domain, compute and storage settings, and documented
@@ -18,16 +20,28 @@ network data as caller-private.
 | Oracle release family | SQL selector |
 | --- | --- |
 | 9.2, 10.1, 10.2, 11.1, 11.2, 12.1, 12.2, 18c | Unsupported before SQL. |
-| 19c | Initial selector admits only 19.33.0.1.0. Oracle describes the Cloud Identity metadata at the service level. |
-| 21c, 23c/23ai, 26ai | Unsupported before SQL until separately qualified. |
+| 19c (numeric 19.x) | Current OPEN Autonomous PDB projection. The service documentation describes the Cloud Identity fields. |
+| 21c, 23c/23ai outside the numeric 23.26 series | Unsupported before SQL. |
+| 26ai (numeric 23.26.x) | Same current OPEN Autonomous PDB projection. The database reference documents CLOUD_IDENTITY in V$PDBS. |
 
-An existing read-only observation on 19.33.0.1.0 confirmed the current OPEN PDB
-and its Serverless deployment using the `CLOUD_IDENTITY` projection. Each
-optional field remains independently nullable. The Resource Principal and
-OCI resource views have separate access policies.
+Family admission selects a statement. Actual catalog access and payload
+availability depend on the admitted PDB and its service. One row with an absent
+optional field retains SQL NULL. A successful zero-row result means no row met
+the scope predicates. Oracle catalog and privilege errors propagate separately
+from both a completed empty result and the unsupported-version error. Resource
+Principal and OCI resource views have separate access policies.
+
+Read-only validation on Autonomous 19.33.0.1.0 and 23.26.4.1.0 each
+returned one row through the default V2 connector on an OPEN READ WRITE
+PDB using a non-SYSDBA OLTP session. In both cases an independent query
+on the same connection agreed with the OCI database name and PDB scope.
+Other release updates, workloads, and deployment variants have separate
+runtime coverage requirements.
 
 [Oracle Serverless tenancy details](https://docs.oracle.com/en-us/iaas/autonomous-database-serverless/doc/autonomous-database-support-ocid.html) ·
 [Oracle Dedicated tenancy details](https://docs.oracle.com/en/cloud/paas/autonomous-database/dedicated/adbaa/obtain-tenancy-details.html) ·
+[Oracle V$PDBS reference](https://docs.oracle.com/en/database/oracle/oracle-database/26/refrn/V-PDBS.html) ·
+[Oracle SYS_CONTEXT reference](https://docs.oracle.com/en/database/oracle/oracle-database/26/sqlrf/SYS_CONTEXT.html) ·
 [Oracle Serverless client errors](https://docs.oracle.com/en/cloud/paas/autonomous-database/serverless/adbsb/v-client-errors.html)
 
 
