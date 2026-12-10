@@ -1,7 +1,6 @@
 # go-oracle-info
 
-![Source compatibility](https://img.shields.io/badge/source%20compatibility-Go%201.27.4%2B-blue)
-![Module and build requirement](https://img.shields.io/badge/module%2Fbuild-Go%201.27.4-blue)
+![Module and build requirement](https://img.shields.io/badge/module%2Fbuild-Go%201.27.5-blue)
 
 Reusable read-only Oracle facts. Use the [package map](docs/architecture.md#package-map) to find the right fact API.
 
@@ -33,7 +32,7 @@ value, err := memory.Collect(ctx, reader, memory.Request{
 
 Inspect both `err` and `value.State`. A failed effective query can return the valid primary observation alongside an error. The library does not acquire a different scope to make a query succeed. `identity` exposes statement selection and decoding separately so an application keeps its bootstrap/admission sequence.
 
-Verified **source compatibility with the selected dependencies: Go 1.27.4** on Windows/amd64. With the same source and dependency checksums, an isolated modfile with its Go directive lowered to 1.27.3 fails on that exact compiler because go-oracle-session v0.28.0 requires Go 1.27.4. The shipping **module requirement** and the **build/validation compiler** are both Go 1.27.4. Native Oracle qualifications are recorded separately. Public module releases use github.com/marcuoli/go-oracle-info. The private Gitea repository is the source authority.
+The module and build toolchain require Go 1.27.5. The selected go-oracle-session v0.28.1 also requires Go 1.27.5. An isolated module file lowered to Go 1.27.4 confirmed that dependency boundary with automatic toolchain selection disabled. Native Oracle qualifications are recorded separately. Public module releases use github.com/marcuoli/go-oracle-info. The private Gitea repository is the source authority.
 
 ## Engineered-system facts
 

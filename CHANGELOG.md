@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Require Go 1.27.5, update go-oracle-session to v0.28.1 and go-sqltemplate to v0.1.2, and refresh compatible dependencies and govulncheck (#296).
+
 - Admit database NLS, options and the default temporary tablespace from Oracle9i Release 2, session authentication from 10g Release 2 with numeric version evidence, ADR entries and counts from 11g, and the scoped RMAN control-file autobackup projection on early 23ai CDB roots (#294).
 
 - Admit the documented Autonomous Serverless 19c and 26ai families for table scan counts and client-error observations. Report the observed numeric major and let Oracle return the outcome of each in-scope read (#292).
