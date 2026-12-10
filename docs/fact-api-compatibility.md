@@ -16,7 +16,7 @@ checks distinct from native execution and driver qualification:
 - **S**: retained legacy source admitted and statically checked. Release-specific
   documentation/native qualification remains incomplete.
 - **DS**: source column descriptions reviewed in the corresponding Oracle
-  19/21/23/26 reference and source/decoder checks pass. Native coverage is only
+  release reference and source/decoder checks pass. Native coverage is only
   the exact cases below. Documentation alone does not qualify login or scope.
 - **C**: static capability-selected path, requiring the actual caller-admitted
   dictionary Schema. No automatic discovery/retry. Metadata catalogue columns
@@ -37,8 +37,8 @@ only19/21/23. Numeric26 is rejected; 26ai branding does not admit it.
 
 | Fact family | 9.2 | 10.1 | 10.2 | 11.1 | 11.2 | 12.1 | 12.2 | 18 | 19 | 21 | 23/23ai | 26ai (23.26) |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `alertlog.Counts` | U | U | U | U | U | U | U | U | DS | DS | DS | DS |
-| `alertlog.Entries` | U | U | U | U | U | U | U | U | DS | DS | DS | DS |
+| `alertlog.Counts` | U | U | U | S | S | S | DS | DS | DS | DS | DS | DS |
+| `alertlog.Entries` | U | U | U | S | S | S | DS | DS | DS | DS | DS | DS |
 | `backup.Jobs` | U | U | U | U | U | U | U | U | DS | DS | DS | DS |
 | `database.CPUCount` | U | U | U | U | U | U | U | U | DS | DS | DS | DS |
 | `database.CharacterSet` | U | U | U | U | U | U | U | U | DS | DS | DS | DS |
@@ -114,6 +114,8 @@ The #155 dictionary observations have a separate [release and qualification matr
 #191 adds a separate [time-zone column release and scope matrix](upgrade-readiness.md#columns-with-time-zone-aware-timestamp-types).
 
 #206 adds a separate [connected session clock matrix](session-clock.md#release-and-qualification-matrix).
+
+The [legacy selector qualification](legacy-selector-qualification.md) records additional per-query native and Go driver checks for the ADR readers and related selectors.
 
 ## Source applicability
 

@@ -172,11 +172,11 @@ func (c *Client) SessionContextJSON(ctx context.Context, limits ...JSONLimits) (
 // SessionAuthentication returns the borrowed cursor for current session
 // authentication and schema context. The caller owns iteration and Close.
 func (c *Client) SessionAuthentication(ctx context.Context) (*sql.Rows, error) {
-	major, err := c.major(ctx)
+	version, err := c.observedNumericVersion(ctx)
 	if err != nil {
 		return nil, err
 	}
-	return identity.SessionAuthenticationRows(ctx, c.native(), identity.SessionAuthenticationOptions{OracleMajor: major})
+	return identity.SessionAuthenticationRowsWithVersion(ctx, c.native(), version)
 }
 
 // SessionAuthenticationJSON reads the same current-session source through an
@@ -186,11 +186,11 @@ func (c *Client) SessionAuthenticationJSON(ctx context.Context, limits ...JSONLi
 	if err != nil {
 		return nil, err
 	}
-	major, err := c.major(ctx)
+	version, err := c.observedNumericVersion(ctx)
 	if err != nil {
 		return nil, err
 	}
-	return identity.SessionAuthenticationJSON(ctx, c.native(), identity.SessionAuthenticationOptions{OracleMajor: major}, resolved)
+	return identity.SessionAuthenticationJSONWithVersion(ctx, c.native(), version, resolved)
 }
 
 // SessionServerHost returns the caller-native cursor for the executing session's

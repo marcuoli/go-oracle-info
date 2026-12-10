@@ -33,7 +33,7 @@ type NLSDatabaseRequest struct {
 // NLSDatabaseStatement selects NLS_DATABASE_PARAMETERS. The caller admits privileges, container and open state.
 // No registration/flag is interpreted as licensing, reachability or acceptance.
 func NLSDatabaseStatement(major int) (string, error) {
-	if major < 11 {
+	if major < 9 {
 		return "", ErrUnsupportedVersion
 	}
 	return `SELECT PARAMETER AS NAME, VALUE AS VALUE FROM NLS_DATABASE_PARAMETERS ORDER BY PARAMETER`, nil

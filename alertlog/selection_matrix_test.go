@@ -24,7 +24,7 @@ func TestOperationalSourceReleaseMatrix(t *testing.T) {
 				}{"alertlog", []string{"Entries", "Counts"}[idx], major, s, args})
 				t.Log(string(encoded))
 			}
-			admitted := major == 19 || major == 21 || major == 23
+			admitted := major >= 11 && major <= 23
 			if admitted {
 				if err != nil || s == "" {
 					t.Fatal(major, s, err)

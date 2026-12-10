@@ -33,7 +33,7 @@ func coreText(value string) session.Value { return session.Value{Text: value} }
 
 func TestNLSAndOptionsKeepNamesNullUnknownAndLateFailures(t *testing.T) {
 	nls := coreResult("VALUE,NAME", coreText(" AL16UTF16 "), coreText("NLS_NCHAR_CHARACTERSET"))
-	facts, err := DecodeNLSDatabase(nls, 11)
+	facts, err := DecodeNLSDatabase(nls, 9)
 	if err != nil || len(facts.Rows) != 1 || facts.Rows[0].Name.Text != "NLS_NCHAR_CHARACTERSET" || facts.Rows[0].Value.Text != " AL16UTF16 " || facts.Provenance.Source != "NLS_DATABASE_PARAMETERS" {
 		t.Fatalf("NLS: %+v %v", facts, err)
 	}
@@ -43,7 +43,7 @@ func TestNLSAndOptionsKeepNamesNullUnknownAndLateFailures(t *testing.T) {
 		t.Fatalf("NLS NULL: %+v %v", facts, err)
 	}
 	options := coreResult("PARAMETER,VALUE", coreText("future option"), coreText("UNKNOWN"))
-	opt, err := DecodeOptions(options, 19)
+	opt, err := DecodeOptions(options, 9)
 	if err != nil || opt.Rows[0].Value.Text != "UNKNOWN" || opt.Provenance.Source != "V$OPTION" {
 		t.Fatalf("options: %+v %v", opt, err)
 	}
@@ -56,6 +56,24 @@ func TestNLSAndOptionsKeepNamesNullUnknownAndLateFailures(t *testing.T) {
 	facts, err = DecodeNLSDatabase(nls, 19)
 	if !errors.Is(err, ErrInvalidEvidence) || facts.Rows != nil {
 		t.Fatalf("UTF8 prefix: %+v %v", facts, err)
+	}
+}
+
+func TestLegacyNLSAndOptionsSelectSameProjection(t *testing.T) {
+	for _, selectSQL := range []func(int) (string, error){NLSDatabaseStatement, OptionsStatement} {
+		wanted, err := selectSQL(19)
+		if err != nil || wanted == "" {
+			t.Fatalf("missing existing SQL: %v", err)
+		}
+		for _, major := range []int{9, 10, 11} {
+			sql, err := selectSQL(major)
+			if err != nil || sql != wanted {
+				t.Fatalf("version %d selected %q: %v", major, sql, err)
+			}
+		}
+		if sql, err := selectSQL(8); sql != "" || !errors.Is(err, ErrUnsupportedVersion) {
+			t.Fatalf("unexpected pre-9i selection %q: %v", sql, err)
+		}
 	}
 }
 

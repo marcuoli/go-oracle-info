@@ -35,7 +35,7 @@ func DefaultTemporaryStatement(major int) (string, error) {
 }
 
 func defaultTemporaryPlan(major int) (selection, error) {
-	if major < 11 {
+	if major < 9 {
 		return selection{}, ErrUnsupportedVersion
 	}
 	schema := []rowset.Column{

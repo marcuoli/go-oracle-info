@@ -23,8 +23,8 @@ type Entry struct {
 }
 
 // EntriesOptions admits the numeric release and the exact source selection.
-// New projections admit numeric majors 19, 21 and 23; Oracle 26ai uses its
-// observed numeric version, not a synthetic major 26.
+// The caller verifies visibility of the documented ADR source. Oracle 26ai
+// reports numeric major 23.
 type EntriesOptions struct {
 	OracleMajor   int
 	Limit         int

@@ -64,8 +64,7 @@ func ControlFileAutobackupStatement(options ControlFileAutobackupOptions) (strin
 func controlFileAutobackupPlan(options ControlFileAutobackupOptions) (selection, error) {
 	version, ok := oracleversion.Parse(options.OracleVersion)
 	major, supported := oracleversion.LegacyFactMajor(options.OracleVersion)
-	if !ok || !supported || major < 12 || major == 12 && (version[1] == 1 && version[3] < 2 || version[1] == 2 && version[3] < 1) ||
-		major == 23 && version[1] < 26 {
+	if !ok || !supported || major < 12 || major == 12 && (version[1] == 1 && version[3] < 2 || version[1] == 2 && version[3] < 1) {
 		return selection{}, ErrUnsupportedVersion
 	}
 	var sourceID string

@@ -33,7 +33,7 @@ type OptionsRequest struct {
 // OptionsStatement selects V$OPTION. The caller admits privileges, container and open state.
 // No registration/flag is interpreted as licensing, reachability or acceptance.
 func OptionsStatement(major int) (string, error) {
-	if major < 11 {
+	if major < 9 {
 		return "", ErrUnsupportedVersion
 	}
 	return `SELECT PARAMETER AS PARAMETER, VALUE AS VALUE FROM V$OPTION ORDER BY PARAMETER`, nil

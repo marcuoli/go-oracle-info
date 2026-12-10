@@ -53,11 +53,11 @@ type selection struct {
 	provenance Provenance
 }
 
-// New fact projections admit the independently reviewed numeric release families.
-// Older compatibility SQL remains available; branding does not admit numeric26.
+// The ADR view uses the same projection on the admitted families. Oracle AI
+// Database 26ai reports numeric major 23.
 func admittedMajor(major int) error {
 	switch major {
-	case 19, 21, 23:
+	case 11, 12, 18, 19, 21, 23:
 		return nil
 	}
 	return ErrUnsupportedVersion

@@ -224,6 +224,45 @@ func TestSQLPatchFacadeSelectsActualTwelveMinor(t *testing.T) {
 	}
 }
 
+func TestSessionAuthenticationFacadeSelectsActualTenMinor(t *testing.T) {
+	statement, _, err := identity.SessionAuthenticationStatementWithVersion("10.2.0.1.0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, version := range []string{"10.1.0.5.0", "10.2.0.1.0"} {
+		t.Run(version, func(t *testing.T) {
+			steps := []testsql.Step{{SQL: legacySQL, Columns: []string{"VERSION"}, Values: [][]driver.Value{{version}}}}
+			if version == "10.1.0.5.0" {
+				db, state := testsql.New(t, steps...)
+				payload, err := info.New(db).SessionAuthenticationJSON(t.Context())
+				if !errors.Is(err, identity.ErrUnsupportedVersion) || payload != nil || len(state.Calls()) != 1 {
+					t.Fatalf("unexpected 10.1 fact query: %v", err)
+				}
+				return
+			}
+			steps = append(steps, testsql.Step{
+				SQL:     statement,
+				Columns: []string{"SESSION_USER", "AUTHENTICATED_IDENTITY", "AUTHENTICATION_METHOD", "CURRENT_SCHEMA", "PROXY_USER", "ISDBA"},
+				Values:  [][]driver.Value{{"SYS", "user", "OS", "SYS", nil, "TRUE"}},
+			})
+			db, state := testsql.New(t, steps...)
+			payload, err := info.New(db).SessionAuthenticationJSON(t.Context())
+			if err != nil || !json.Valid(payload) || len(state.Calls()) != 2 || state.Closed() != 2 {
+				t.Fatalf("10.2 JSON failed: %v", err)
+			}
+			db, state = testsql.New(t, steps...)
+			spy := &nativeSpy{db: db}
+			rows, err := info.New(spy).SessionAuthentication(t.Context())
+			if err != nil || rows != spy.last || !rows.Next() {
+				t.Fatalf("10.2 native cursor failed: %v", err)
+			}
+			if err := rows.Close(); err != nil || state.Closed() != 2 {
+				t.Fatalf("10.2 cursor closure failed: %v", err)
+			}
+		})
+	}
+}
+
 func TestCoreJSONInvalidLimitsDoNotQuery(t *testing.T) {
 	for _, dataset := range coreDatasets(t) {
 		db, state := testsql.New(t)

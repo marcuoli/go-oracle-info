@@ -48,6 +48,24 @@ func TestStorageExactValuesAndOptionalScope(t *testing.T) {
 		t.Fatalf("unsupported local-temp columns: %v", err)
 	}
 }
+func TestDefaultTemporaryLegacyProjection(t *testing.T) {
+	for _, major := range []int{9, 10, 11, 12} {
+		plan, err := defaultTemporaryPlan(major)
+		if err != nil {
+			t.Fatalf("version %d: %v", major, err)
+		}
+		facts, err := DecodeDefaultTemporary(sourceResult(plan), major)
+		hasContainer := major >= 12
+		if err != nil || facts.Provenance.OracleMajor != major || len(facts.Rows) != 1 ||
+			(facts.Rows[0].ContainerID != nil) != hasContainer || strings.Contains(plan.sql, " AS CON_ID") != hasContainer {
+			t.Fatalf("version %d: %+v, %v", major, facts, err)
+		}
+	}
+	if sql, err := DefaultTemporaryStatement(8); sql != "" || !errors.Is(err, ErrUnsupportedVersion) {
+		t.Fatalf("unexpected pre-9i selection %q: %v", sql, err)
+	}
+}
+
 func TestAllStorageDecodersRejectMalformedLateRows(t *testing.T) {
 	cases := []struct {
 		name   string

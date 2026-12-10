@@ -52,9 +52,33 @@ func TestSessionAuthenticationShapeAndSelectedSource(t *testing.T) {
 		got.CurrentSchema != row[3] || got.ProxyUser != row[4] || got.IsDBA != row[5] {
 		t.Fatal("session context changed")
 	}
-	for _, major := range []int{0, 9, 10, 11, 12, 18, 21, 23, 26, 27} {
+	for _, major := range []int{11, 12, 18, 21, 23} {
 		out, err := ReadSessionAuthentication(t.Context(), reader, SessionAuthenticationRequest{Options: SessionAuthenticationOptions{OracleMajor: major}, Reference: ref})
-		if !errors.Is(err, ErrUnsupportedVersion) || out.Rows != nil || calls != 1 {
+		if err != nil || !out.Provenance.Complete || out.Provenance.OracleMajor != major || len(out.Rows) != 1 || out.Rows[0] != got {
+			t.Fatalf("failed admitted release %d: %+v, %v", major, out, err)
+		}
+	}
+	version := "10.2.0.1.0"
+	legacySQL, legacyArgs, err := SessionAuthenticationStatementWithVersion(version)
+	if err != nil || legacySQL != sql || len(legacyArgs) != 0 {
+		t.Fatalf("10.2 projection changed: %v", err)
+	}
+	legacy, err := ReadSessionAuthenticationWithVersion(t.Context(), reader, version, ref)
+	if err != nil || !legacy.Provenance.Complete || legacy.Provenance.OracleMajor != 10 || len(legacy.Rows) != 1 || legacy.Rows[0] != got {
+		t.Fatalf("10.2 read changed: %+v, %v", legacy, err)
+	}
+	for _, version := range []string{"9.2.0.8.0", "10.1.0.5.0", "10", "10.2x"} {
+		out, err := ReadSessionAuthenticationWithVersion(t.Context(), reader, version, ref)
+		if !errors.Is(err, ErrUnsupportedVersion) || out.Rows != nil || calls != 7 {
+			t.Fatalf("unexpected execution for version %q: %v", version, err)
+		}
+	}
+	if calls != 7 {
+		t.Fatalf("expected one statement per admitted release, got %d", calls)
+	}
+	for _, major := range []int{0, 9, 10, 26, 27} {
+		out, err := ReadSessionAuthentication(t.Context(), reader, SessionAuthenticationRequest{Options: SessionAuthenticationOptions{OracleMajor: major}, Reference: ref})
+		if !errors.Is(err, ErrUnsupportedVersion) || out.Rows != nil || calls != 7 {
 			t.Fatalf("unexpected execution for major %d: %v", major, err)
 		}
 	}

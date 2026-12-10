@@ -36,7 +36,8 @@ func TestControlFileAutobackupReleaseAndScope(t *testing.T) {
 		{"19.33.0.0.0", "pdb", ErrUnsupportedAutobackupScope},
 		{"21.3.0.0.0", AutobackupNonCDB, ErrUnsupportedAutobackupScope},
 		{"21.3.0.0.0", AutobackupCDBRoot, nil},
-		{"23.8.0.0.0", AutobackupCDBRoot, ErrUnsupportedVersion},
+		{"23.9.0.25.07", AutobackupCDBRoot, nil},
+		{"23.9.0.25.07", AutobackupNonCDB, ErrUnsupportedAutobackupScope},
 		{"23.26.1.0.0", AutobackupCDBRoot, nil},
 		{"26.1.0.0.0", AutobackupCDBRoot, ErrUnsupportedVersion},
 	} {

@@ -33,7 +33,7 @@ func (s *apiSpy) QueryContext(c context.Context, q string, a ...any) (*sql.Rows,
 }
 
 func TestEntriesCompleteAPI(t *testing.T) {
-	options := EntriesOptions{OracleMajor: 19, Limit: 2, WindowSeconds: 60}
+	options := EntriesOptions{OracleMajor: 11, Limit: 2, WindowSeconds: 60}
 	ref, _ := reference.NewReference("unit", "alertlog", "Entries", 1)
 	cols := []string{"ORIGINATING_TIMESTAMP", "MESSAGE_TYPE", "MESSAGE_LEVEL", "MESSAGE_TEXT"}
 	values := []driver.Value{"2026-11-18T12:34:56.000000000-03:00", "3", "8", nil}
@@ -115,7 +115,7 @@ func TestEntriesCompleteAPI(t *testing.T) {
 }
 
 func TestCountsCompleteAPI(t *testing.T) {
-	options := CountsOptions{OracleMajor: 19, WindowSeconds: 60}
+	options := CountsOptions{OracleMajor: 11, WindowSeconds: 60}
 	ref, _ := reference.NewReference("unit", "alertlog", "Counts", 1)
 	cols := []string{"MESSAGE_LEVEL", "MESSAGE_TYPE", "MESSAGE_COUNT", "FIRST_SEEN", "LAST_SEEN"}
 	values := []driver.Value{"8", "3", "9007199254740993", "2026-11-18T12:34:56.000000000-03:00", nil}
