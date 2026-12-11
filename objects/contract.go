@@ -2,6 +2,7 @@ package objects
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -11,6 +12,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/marcuoli/go-oracle-info/internal/numeric"
+	"github.com/marcuoli/go-oracle-info/internal/oracleversion"
 	"github.com/marcuoli/go-oracle-info/internal/projection"
 	"github.com/marcuoli/go-oracle-session/rowset"
 	"github.com/marcuoli/go-oracle-session/session"
@@ -202,4 +204,98 @@ func QuoteIdentifier(value string) (string, error) {
 		return "", errors.New("invalid catalog identifier")
 	}
 	return `"` + strings.ReplaceAll(value, `"`, `""`) + `"`, nil
+}
+
+func scopedDictionaryPlan(version, source, owner, table string, columns, keys []string) (datasetSelection, error) {
+	return scopedDictionaryPlanOwner(version, source, "OWNER", owner, table, columns, keys)
+}
+
+func scopedDictionaryPlanOwner(version, source, ownerColumn, owner, table string, columns, keys []string) (datasetSelection, error) {
+	major, ok := oracleversion.LegacyFactMajor(version)
+	if !ok {
+		return datasetSelection{}, ErrUnsupportedVersion
+	}
+	if _, err := QuoteIdentifier(owner); err != nil {
+		return datasetSelection{}, ErrInvalidRequest
+	}
+	args := []any{owner}
+	const binary = ", 'NLS_SORT=BINARY')"
+	filter := " WHERE NLSSORT(" + ownerColumn + binary + "=NLSSORT(:1" + binary
+	if table != "" {
+		if _, err := QuoteIdentifier(table); err != nil {
+			return datasetSelection{}, ErrInvalidRequest
+		}
+		filter += " AND NLSSORT(TABLE_NAME" + binary + "=NLSSORT(:2" + binary
+		args = append(args, table)
+	}
+	expressions := make([]string, len(columns))
+	schema := make([]rowset.Column, len(columns))
+	for i, name := range columns {
+		expressions[i] = name + " AS " + name
+		schema[i] = rowset.Column{Name: name, Kind: rowset.Text}
+	}
+	order := make([]string, len(keys))
+	for i, name := range keys {
+		order[i] = "NLSSORT(" + name + binary
+	}
+	return datasetSelection{
+		sql:  "SELECT " + strings.Join(expressions, ", ") + " FROM " + source + filter + " ORDER BY " + strings.Join(order, ", "),
+		args: args, schema: schema,
+		provenance: DatasetProvenance{Source: source, OracleMajor: major, Scope: "connected_container_exact_owner_dba_dictionary", Owner: owner, Table: table},
+	}, nil
+}
+
+func dictionaryIdentity(value session.Value) bool {
+	_, err := QuoteIdentifier(value.Text)
+	return !value.Null && err == nil
+}
+
+func decodeScopedDictionary[T any](result session.Result, p datasetSelection, decode func([]session.Value, map[string]int) (T, bool)) ([]T, error) {
+	return decodeScopedDictionaryOwner(result, p, "OWNER", decode)
+}
+
+func decodeScopedDictionaryOwner[T any](result session.Result, p datasetSelection, ownerColumn string, decode func([]session.Value, map[string]int) (T, bool)) ([]T, error) {
+	index, err := datasetColumns(result, p)
+	if err != nil {
+		return nil, err
+	}
+	rows := make([]T, len(result.Rows))
+	for i, source := range result.Rows {
+		owner := source[index[ownerColumn]]
+		if !dictionaryIdentity(owner) || owner.Text != p.provenance.Owner {
+			return nil, ErrInvalidEvidence
+		}
+		row, ok := decode(source, index)
+		if !ok {
+			return nil, ErrInvalidEvidence
+		}
+		rows[i] = row
+	}
+	return rows, nil
+}
+
+func readScopedDictionary[T any](ctx context.Context, reader Reader, ref reference.Reference, p datasetSelection, decode func(session.Result, datasetSelection) ([]T, error)) ([]T, error) {
+	if !validDatasetReader(reader) || ref.Validate() != nil {
+		return nil, ErrInvalidRequest
+	}
+	if err := datasetReadError(ctx, p, nil); err != nil {
+		return nil, err
+	}
+	data, err := reader.Query(ctx, session.Statement{Text: p.sql, Args: p.args, Reference: ref})
+	if err = datasetReadError(ctx, p, err); err != nil {
+		return nil, err
+	}
+	rows, err := decode(data, p)
+	if err = datasetReadError(ctx, p, err); err != nil {
+		return nil, err
+	}
+	return rows, nil
+}
+
+func scopedDictionaryRows(ctx context.Context, q rowset.Queryer, p datasetSelection) (*sql.Rows, error) {
+	rows, err := rowset.Query(ctx, q, p.sql, p.args...)
+	if err != nil {
+		return nil, &DatasetError{p.provenance.Source, err}
+	}
+	return rows, nil
 }

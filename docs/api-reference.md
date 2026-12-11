@@ -1997,6 +1997,15 @@ func (e *Error) Unwrap() error
 ### Types
 
 ~~~go
+type DeclaredValidity struct {
+	Owner session.Value
+	Name  session.Value
+	Valid session.Value
+}
+type DeclaredValidityResult struct {
+	Provenance Provenance
+	Records    []DeclaredValidity
+}
 type Error struct {
 	Operation string
 
@@ -2038,13 +2047,18 @@ type Result struct {
 ### Functions
 
 ~~~go
+func DeclaredValidityJSON(ctx context.Context, q rowset.Queryer, options Options, limits rowset.Limits) (json.RawMessage, error)
+func DeclaredValidityRows(ctx context.Context, q rowset.Queryer, options Options) (*sql.Rows, error)
+func DeclaredValidityStatement(options Options) (string, []any, error)
 func Decode(result session.Result, options Options) (Result, error)
+func DecodeDeclaredValidity(result session.Result, options Options) (DeclaredValidityResult, error)
 func DecodeInventory(result session.Result, options Options) (Result, error)
 func InventoryJSON(ctx context.Context, q rowset.Queryer, options Options, limits rowset.Limits) (json.RawMessage, error)
 func InventoryRows(ctx context.Context, q rowset.Queryer, options Options) (*sql.Rows, error)
 func InventoryStatement(options Options) (string, []any, error)
 func JSON(ctx context.Context, q rowset.Queryer, options Options, limits rowset.Limits) (json.RawMessage, error)
 func Read(ctx context.Context, reader Reader, request Request) (Result, error)
+func ReadDeclaredValidity(ctx context.Context, reader Reader, request Request) (DeclaredValidityResult, error)
 func ReadInventory(ctx context.Context, reader Reader, request Request) (Result, error)
 func Rows(ctx context.Context, q rowset.Queryer, options Options) (*sql.Rows, error)
 func Statement(options Options) (string, []any, error)
@@ -2062,6 +2076,7 @@ func (e *Error) Unwrap() error
 - `ErrInvalidEvidence`
 - `ErrInvalidRequest`
 - `ErrUnsupportedVersion`
+- `ErrValidityUnsupportedVersion`
 
 ## directories
 
@@ -4348,6 +4363,27 @@ func (e *Error) Unwrap() error
 ### Types
 
 ~~~go
+type Constraint struct {
+	Owner     session.Value
+	Table     session.Value
+	Name      session.Value
+	Type      session.Value
+	Status    session.Value
+	Validated session.Value
+}
+type ConstraintsOptions struct {
+	OracleVersion string
+	Owner         string
+	Table         string
+}
+type ConstraintsRequest struct {
+	Options   ConstraintsOptions
+	Reference reference.Reference
+}
+type ConstraintsResult struct {
+	Provenance DatasetProvenance
+	Rows       []Constraint
+}
 type CountOptions struct{ ParallelDegree int }
 type DatasetError struct {
 	Source string
@@ -4375,6 +4411,29 @@ type EncryptedColumnsRequest struct {
 type EncryptedColumnsResult struct {
 	Provenance DatasetProvenance
 	Rows       []EncryptedColumn
+}
+type IndexUsabilityLevel string
+type IndexUsabilityOptions struct {
+	OracleVersion string
+	Owner         string
+	Level         IndexUsabilityLevel
+}
+type IndexUsabilityRequest struct {
+	Options   IndexUsabilityOptions
+	Reference reference.Reference
+}
+type IndexUsabilityResult struct {
+	Provenance DatasetProvenance
+	Rows       []IndexUsabilityRow
+}
+type IndexUsabilityRow struct {
+	Owner        session.Value
+	Name         session.Value
+	Status       session.Value
+	Partitioned  *session.Value
+	Partition    *session.Value
+	Composite    *session.Value
+	Subpartition *session.Value
 }
 type InvalidDetailsOptions struct {
 	OracleMajor int
@@ -4632,6 +4691,25 @@ type SubobjectStatisticsRow struct {
 	EstimatedRows session.Value
 	LastAnalyzed  session.Value
 }
+type Synonym struct {
+	Owner       session.Value
+	Name        session.Value
+	TargetOwner session.Value
+	TargetName  session.Value
+	DBLink      session.Value
+}
+type SynonymsOptions struct {
+	OracleVersion string
+	Owner         string
+}
+type SynonymsRequest struct {
+	Options   SynonymsOptions
+	Reference reference.Reference
+}
+type SynonymsResult struct {
+	Provenance DatasetProvenance
+	Rows       []Synonym
+}
 type TableAccessStatsOptions struct{ OracleVersion string }
 type TableAccessStatsRequest struct {
 	Options   TableAccessStatsOptions
@@ -4747,10 +4825,15 @@ type TimeZoneColumnsResult struct {
 ### Functions
 
 ~~~go
+func ConstraintsJSON(ctx context.Context, q rowset.Queryer, options ConstraintsOptions, limits rowset.Limits) (json.RawMessage, error)
+func ConstraintsRows(ctx context.Context, q rowset.Queryer, options ConstraintsOptions) (*sql.Rows, error)
+func ConstraintsStatement(options ConstraintsOptions) (string, []any, error)
 func CountStatement(owner, table string) (string, error)
 func CountStatementWithOptions(owner, table string, options CountOptions) (string, error)
 func CountSubobjectStatement(owner, table, partition, subpartition string, options CountOptions) (string, error)
+func DecodeConstraints(result session.Result, options ConstraintsOptions) (ConstraintsResult, error)
 func DecodeEncryptedColumns(result session.Result, options EncryptedColumnsOptions) (EncryptedColumnsResult, error)
+func DecodeIndexUsability(result session.Result, options IndexUsabilityOptions) (IndexUsabilityResult, error)
 func DecodeInvalidDetails(result session.Result, major int, owners ...string) (InvalidDetailsResult, error)
 func DecodeInvalidDetailsWithOptions(result session.Result, options InvalidDetailsOptions) (InvalidDetailsResult, error)
 func DecodeInvalidObjects(result session.Result, options InvalidObjectsOptions) (InvalidObjectsResult, error)
@@ -4766,6 +4849,7 @@ func DecodeRecycleBinCounts(result session.Result, options RecycleBinCountsOptio
 func DecodeSchema(result session.Result, options SchemaOptions) (SchemaResult, error)
 func DecodeStatistics(result session.Result, major, limit int) ([]Statistics, error)
 func DecodeSubobjectStatistics(result session.Result, options SubobjectStatisticsOptions) (SubobjectStatisticsResult, error)
+func DecodeSynonyms(result session.Result, options SynonymsOptions) (SynonymsResult, error)
 func DecodeTable(result session.Result, options TableOptions) (TableResult, error)
 func DecodeTableAccessStats(result session.Result, options TableAccessStatsOptions) (TableAccessStatsResult, error)
 func DecodeTableCount(result session.Result, options TableCountOptions) (TableCountResult, error)
@@ -4776,6 +4860,9 @@ func DecodeTimeZoneColumns(result session.Result, options TimeZoneColumnsOptions
 func EncryptedColumnsJSON(ctx context.Context, q rowset.Queryer, options EncryptedColumnsOptions, limits rowset.Limits) (json.RawMessage, error)
 func EncryptedColumnsRows(ctx context.Context, q rowset.Queryer, options EncryptedColumnsOptions) (*sql.Rows, error)
 func EncryptedColumnsStatement(options EncryptedColumnsOptions) (string, error)
+func IndexUsabilityJSON(ctx context.Context, q rowset.Queryer, options IndexUsabilityOptions, limits rowset.Limits) (json.RawMessage, error)
+func IndexUsabilityRows(ctx context.Context, q rowset.Queryer, options IndexUsabilityOptions) (*sql.Rows, error)
+func IndexUsabilityStatement(options IndexUsabilityOptions) (string, []any, error)
 func InvalidDetailsJSON(ctx context.Context, q rowset.Queryer, major int, owners []string, limits rowset.Limits) (json.RawMessage, error)
 func InvalidDetailsJSONWithOptions(ctx context.Context, q rowset.Queryer, options InvalidDetailsOptions, limits rowset.Limits) (json.RawMessage, error)
 func InvalidDetailsRows(ctx context.Context, q rowset.Queryer, major int, owners ...string) (*sql.Rows, error)
@@ -4812,7 +4899,9 @@ func OldestStatisticsRowsWithOptions(ctx context.Context, q rowset.Queryer, opti
 func OldestStatisticsStatement(options StatisticsOptions, owners ...string) (string, []any, error)
 func OldestStatisticsStatementWithOptions(options OldestStatisticsOptions) (string, []any, error)
 func QuoteIdentifier(value string) (string, error)
+func ReadConstraints(ctx context.Context, reader Reader, request ConstraintsRequest) (ConstraintsResult, error)
 func ReadEncryptedColumns(ctx context.Context, reader Reader, request EncryptedColumnsRequest) (EncryptedColumnsResult, error)
+func ReadIndexUsability(ctx context.Context, reader Reader, request IndexUsabilityRequest) (IndexUsabilityResult, error)
 func ReadInvalidDetails(ctx context.Context, reader Reader, request InvalidDetailsRequest) (InvalidDetailsResult, error)
 func ReadInvalidObjects(ctx context.Context, reader Reader, request InvalidObjectsRequest) (InvalidObjectsResult, error)
 func ReadMaterializedViews(ctx context.Context, reader Reader, request MaterializedViewsRequest) (MaterializedViewsResult, error)
@@ -4826,6 +4915,7 @@ func ReadOptimizedTableCount(ctx context.Context, reader Reader, request Optimiz
 func ReadRecycleBinCounts(ctx context.Context, reader Reader, request RecycleBinCountsRequest) (RecycleBinCountsResult, error)
 func ReadSchema(ctx context.Context, reader Reader, request SchemaRequest) (SchemaResult, error)
 func ReadSubobjectStatistics(ctx context.Context, reader Reader, request SubobjectStatisticsRequest) (SubobjectStatisticsResult, error)
+func ReadSynonyms(ctx context.Context, reader Reader, request SynonymsRequest) (SynonymsResult, error)
 func ReadTable(ctx context.Context, reader Reader, request TableRequest) (TableResult, error)
 func ReadTableAccessStats(ctx context.Context, reader Reader, request TableAccessStatsRequest) (TableAccessStatsResult, error)
 func ReadTableCount(ctx context.Context, reader Reader, request TableCountRequest) (TableCountResult, error)
@@ -4842,6 +4932,9 @@ func SchemaStatement(options SchemaOptions) (string, []any, error)
 func SubobjectStatisticsJSON(ctx context.Context, q rowset.Queryer, options SubobjectStatisticsOptions, limits rowset.Limits) (json.RawMessage, error)
 func SubobjectStatisticsRows(ctx context.Context, q rowset.Queryer, options SubobjectStatisticsOptions) (*sql.Rows, error)
 func SubobjectStatisticsStatement(options SubobjectStatisticsOptions) (string, []any, error)
+func SynonymsJSON(ctx context.Context, q rowset.Queryer, options SynonymsOptions, limits rowset.Limits) (json.RawMessage, error)
+func SynonymsRows(ctx context.Context, q rowset.Queryer, options SynonymsOptions) (*sql.Rows, error)
+func SynonymsStatement(options SynonymsOptions) (string, []any, error)
 func TableAccessStatsJSON(ctx context.Context, q rowset.Queryer, options TableAccessStatsOptions, limits rowset.Limits) (json.RawMessage, error)
 func TableAccessStatsRows(ctx context.Context, q rowset.Queryer, options TableAccessStatsOptions) (*sql.Rows, error)
 func TableAccessStatsStatement(options TableAccessStatsOptions) (string, []any, error)
@@ -4876,6 +4969,9 @@ func (e *ReadError) Unwrap() error
 
 ### Constants
 
+- `IndexLevel`
+- `IndexPartitionLevel`
+- `IndexSubpartitionLevel`
 - `MaxObjectStatusKeys`
 - `MaxParallelDegree`
 - `MaxStatisticsOwners`
@@ -5772,6 +5868,25 @@ type ResourceLimitsResult struct {
 	Provenance Provenance
 	Rows       []ResourceLimit
 }
+type SessionCount struct {
+	InstanceID        session.Value
+	Username          session.Value
+	ServiceName       *session.Value
+	Status            session.Value
+	Type              session.Value
+	ContainerID       *session.Value
+	SourceContainerID *session.Value
+	Count             session.Value
+}
+type SessionCountsOptions struct{ OracleVersion string }
+type SessionCountsRequest struct {
+	Options   SessionCountsOptions
+	Reference reference.Reference
+}
+type SessionCountsResult struct {
+	Provenance Provenance
+	Rows       []SessionCount
+}
 type TracedSession struct {
 	InstanceID        session.Value
 	SID               session.Value
@@ -5803,6 +5918,7 @@ func BlockersStatement(options BlockersOptions) (string, []any, error)
 func DecodeBlockers(result session.Result, options BlockersOptions) (BlockersResult, error)
 func DecodeInDoubtTransactions(result session.Result, options InDoubtTransactionsOptions) (InDoubtTransactionsResult, error)
 func DecodeResourceLimits(result session.Result, options ResourceLimitsOptions) (ResourceLimitsResult, error)
+func DecodeSessionCounts(result session.Result, options SessionCountsOptions) (SessionCountsResult, error)
 func DecodeTracedSessions(result session.Result, options TracedSessionsOptions) (TracedSessionsResult, error)
 func InDoubtTransactionsJSON(ctx context.Context, q rowset.Queryer, options InDoubtTransactionsOptions, limits rowset.Limits) (json.RawMessage, error)
 func InDoubtTransactionsRows(ctx context.Context, q rowset.Queryer, options InDoubtTransactionsOptions) (*sql.Rows, error)
@@ -5810,10 +5926,14 @@ func InDoubtTransactionsStatement(options InDoubtTransactionsOptions) (string, e
 func ReadBlockers(ctx context.Context, reader Reader, request BlockersRequest) (BlockersResult, error)
 func ReadInDoubtTransactions(ctx context.Context, reader Reader, request InDoubtTransactionsRequest) (InDoubtTransactionsResult, error)
 func ReadResourceLimits(ctx context.Context, reader Reader, request ResourceLimitsRequest) (ResourceLimitsResult, error)
+func ReadSessionCounts(ctx context.Context, reader Reader, request SessionCountsRequest) (SessionCountsResult, error)
 func ReadTracedSessions(ctx context.Context, reader Reader, request TracedSessionsRequest) (TracedSessionsResult, error)
 func ResourceLimitsJSON(ctx context.Context, q rowset.Queryer, options ResourceLimitsOptions, limits rowset.Limits) (json.RawMessage, error)
 func ResourceLimitsRows(ctx context.Context, q rowset.Queryer, options ResourceLimitsOptions) (*sql.Rows, error)
 func ResourceLimitsStatement(options ResourceLimitsOptions) (string, []any, error)
+func SessionCountsJSON(ctx context.Context, q rowset.Queryer, options SessionCountsOptions, limits rowset.Limits) (json.RawMessage, error)
+func SessionCountsRows(ctx context.Context, q rowset.Queryer, options SessionCountsOptions) (*sql.Rows, error)
+func SessionCountsStatement(options SessionCountsOptions) (string, error)
 func TracedSessionsJSON(ctx context.Context, q rowset.Queryer, options TracedSessionsOptions, limits rowset.Limits) (json.RawMessage, error)
 func TracedSessionsRows(ctx context.Context, q rowset.Queryer, options TracedSessionsOptions) (*sql.Rows, error)
 func TracedSessionsStatement(options TracedSessionsOptions) (string, error)

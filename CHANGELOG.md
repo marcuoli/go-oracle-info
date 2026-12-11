@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add scoped constraint flags, index usability at all three dictionary levels, declared synonyms, connected-member session counts, and database-link dictionary validity (#281–#285).
+
 - Add independent exact-owner details for literal INVALID and N/A Oracle objects, including nullable subobject identity (#302).
 
 - Require Go 1.27.5, update go-oracle-session to v0.28.1 and go-sqltemplate to v0.1.2, and refresh compatible dependencies and govulncheck (#296).

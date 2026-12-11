@@ -175,3 +175,5 @@ For the executing instance's server home and its explicitly inferred 11g library
 path counterpart, see [ORACLE_HOME facts](oracle-home.md). Reuse its existing
 statement/decoder or admitted reader; never substitute the client environment
 or copy one member's value to other RAC members.
+
+See [certification facts](certification-facts.md) for scoped dictionary and session inventory selectors and their Oracle release boundaries.
