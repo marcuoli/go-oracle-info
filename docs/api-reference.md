@@ -4460,6 +4460,27 @@ type ObjectInventoryRow struct {
 	Status session.Value
 	Count  session.Value
 }
+type ObjectStatusDetail struct {
+	Owner         session.Value
+	ObjectType    session.Value
+	ObjectName    session.Value
+	SubobjectName session.Value
+	Status        session.Value
+	Created       session.Value
+	LastDDLTime   session.Value
+}
+type ObjectStatusDetailsOptions struct {
+	OracleVersion string
+	Owner         string
+}
+type ObjectStatusDetailsRequest struct {
+	Options   ObjectStatusDetailsOptions
+	Reference reference.Reference
+}
+type ObjectStatusDetailsResult struct {
+	Provenance DatasetProvenance
+	Rows       []ObjectStatusDetail
+}
 type ObjectStatusKey struct {
 	Owner         string         `json:"owner"`
 	ObjectType    string         `json:"object_type"`
@@ -4737,6 +4758,7 @@ func DecodeMaterializedViews(result session.Result, options MaterializedViewsOpt
 func DecodeObjectIdentities(result session.Result, options ObjectIdentitiesOptions) (ObjectIdentitiesResult, error)
 func DecodeObjectInventory(result session.Result, options ObjectInventoryOptions) (ObjectInventoryResult, error)
 func DecodeObjectStatus(result session.Result, options ObjectStatusOptions) (ObjectStatusResult, error)
+func DecodeObjectStatusDetails(result session.Result, options ObjectStatusDetailsOptions) (ObjectStatusDetailsResult, error)
 func DecodeObjectTotals(result session.Result, options ObjectTotalsOptions) (ObjectTotalsResult, error)
 func DecodeOldestStatistics(result session.Result, options StatisticsOptions, owners ...string) (OldestStatisticsResult, error)
 func DecodeOldestStatisticsWithOptions(result session.Result, options OldestStatisticsOptions) (OldestStatisticsResult, error)
@@ -4774,6 +4796,9 @@ func ObjectIdentitiesStatement(options ObjectIdentitiesOptions) (string, []any, 
 func ObjectInventoryJSON(ctx context.Context, q rowset.Queryer, options ObjectInventoryOptions, limits rowset.Limits) (json.RawMessage, error)
 func ObjectInventoryRows(ctx context.Context, q rowset.Queryer, options ObjectInventoryOptions) (*sql.Rows, error)
 func ObjectInventoryStatement(options ObjectInventoryOptions) (string, []any, error)
+func ObjectStatusDetailsJSON(ctx context.Context, q rowset.Queryer, options ObjectStatusDetailsOptions, limits rowset.Limits) (json.RawMessage, error)
+func ObjectStatusDetailsRows(ctx context.Context, q rowset.Queryer, options ObjectStatusDetailsOptions) (*sql.Rows, error)
+func ObjectStatusDetailsStatement(options ObjectStatusDetailsOptions) (string, []any, error)
 func ObjectStatusJSON(ctx context.Context, q rowset.Queryer, options ObjectStatusOptions, limits rowset.Limits) (json.RawMessage, error)
 func ObjectStatusRows(ctx context.Context, q rowset.Queryer, options ObjectStatusOptions) (*sql.Rows, error)
 func ObjectStatusStatement(options ObjectStatusOptions) (string, []any, error)
@@ -4794,6 +4819,7 @@ func ReadMaterializedViews(ctx context.Context, reader Reader, request Materiali
 func ReadObjectIdentities(ctx context.Context, reader Reader, request ObjectIdentitiesRequest) (ObjectIdentitiesResult, error)
 func ReadObjectInventory(ctx context.Context, reader Reader, request ObjectInventoryRequest) (ObjectInventoryResult, error)
 func ReadObjectStatus(ctx context.Context, reader Reader, request ObjectStatusRequest) (ObjectStatusResult, error)
+func ReadObjectStatusDetails(ctx context.Context, reader Reader, request ObjectStatusDetailsRequest) (ObjectStatusDetailsResult, error)
 func ReadObjectTotals(ctx context.Context, reader Reader, request ObjectTotalsRequest) (ObjectTotalsResult, error)
 func ReadOldestStatistics(ctx context.Context, reader Reader, request OldestStatisticsRequest) (OldestStatisticsResult, error)
 func ReadOptimizedTableCount(ctx context.Context, reader Reader, request OptimizedTableCountRequest) (OptimizedTableCountResult, error)
