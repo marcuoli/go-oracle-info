@@ -60,6 +60,7 @@ lists both forms and preserves the exact filter, version, and reference types.
 | --- | --- |
 | [alertlog](api-reference.md#alertlog) | [`ClientErrors`](autonomous-client-errors.md), `Counts`, `Entries` |
 | [asm](api-reference.md#asm) | `Clients`, [`DiskGroupCapacity`](redo-storage-asm.md#asm-disk-group-capacity), [`DatafileStorageHardware`](redo-storage-asm.md#datafile-storage-hardware) |
+| [audit](api-reference.md#audit) | [Configuration](certification-evidence.md#profile-limits-and-audit-policy-configuration) |
 | [backup](api-reference.md#backup) | `Jobs`, `RestorePoints` |
 | [containers](api-reference.md#containers) | `InvalidObjectCounts`, `Inventory`, `LegacyAuditTablePlacement`, [`PlugInViolations`](upgrade-readiness.md#recorded-pdb-plug-in-violations), `RegistryComponents`, `ResourceCPUSamples`, `ResourcePlanCagingHistory`, `ResourceSamples`, `ResourceUsage`, `SQLPatchHistory`, `SavedStates` |
 | [database](api-reference.md#database) | `CPUCount`, `CharacterSet`, `Configuration`, `Encryption`, `EncryptionCounts`, `Endian`, `NLSDatabase`, `NLSInstance`, `Options`, `PDBCount`, `Products`, `Properties`, [`SessionClock`](session-clock.md), `SessionParameters`, `SessionParametersWithDefaults`, [`StandardBlockSize`](standard-block-size.md), `TimeZone`, `TimeZoneFiles` |
@@ -72,9 +73,9 @@ lists both forms and preserves the exact filter, version, and reference types.
 | [identity](api-reference.md#identity) | `BannersSource`, `BorrowedSampleIdentity`, [`CloudIdentity`](autonomous-cloud-identity.md), `CloudService`, `ConnectedArchitecture`, `ContainerSource`, `DatabaseIdentity`, `DatabaseInfo`, `EditionSource`, `ExecutionIdentity`, `FullVersionSource`, `GlobalName`, `InstanceIdentity`, `LogicalDatabase`, `NameSource`, [`OCIDatabaseName`](autonomous-cloud-identity.md#oci-database-name), `OracleHome`, `PDBOpenMode`, `RoleSource`, `SessionAuthentication`, `SessionContext`, `SessionServerHost`, `Snapshot`, `VersionBootstrap`, `VersionSource` |
 | [instances](api-reference.md#instances) | [`ClusterInterconnects`](rac-network-evidence.md), `Inventory`, `MemberStartup`, `Versions`, `Visibility` |
 | [memory](api-reference.md#memory) | `PDB`, `PGAAllocated`, [`PGAAllocation`](pga-allocation.md), `Parameter`, `RAC`, `SGAAllocated`, `SGAComponents` |
-| [metadata](api-reference.md#metadata) | `Object` |
+| [metadata](api-reference.md#metadata) | `Object`, [application DDL](certification-evidence.md#application-definitions) |
 | [networkacl](api-reference.md#networkacl) | `Inventory` |
-| [objects](api-reference.md#objects) | `EncryptedColumns`, `InvalidDetails`, `InvalidObjects`, `MaterializedViews`, `ObjectIdentities`, `ObjectInventory`, `ObjectStatus`, `ObjectTotals`, `OldestStatistics`, `RecycleBinCounts`, `Schema`, `SubobjectStatistics`, `Table`, [`TableAccessStats`](autonomous-cloud-identity.md#serverless-application-table-and-partition-scans), `TableCount`, `TableStatistics`, `Tables`, `TablesStatistics`, `TimeZoneColumns` |
+| [objects](api-reference.md#objects) | `EncryptedColumns`, `InvalidDetails`, `InvalidObjects`, `MaterializedViews`, `ObjectIdentities`, `ObjectInventory`, `ObjectStatus`, `ObjectTotals`, `OldestStatistics`, `RecycleBinCounts`, `Schema`, `SubobjectStatistics`, `Table`, [`TableAccessStats`](autonomous-cloud-identity.md#serverless-application-table-and-partition-scans), `TableCount`, `TableStatistics`, `Tables`, `TablesStatistics`, `TimeZoneColumns`, [table metrics and local SCN](certification-evidence.md#critical-table-aggregates) |
 | [parameters](api-reference.md#parameters) | [`ContainerSystem`](container-system-parameters.md), `Effective`, `Hidden`, `HiddenCatalog`, `HiddenContext`, [`LegacyPDBStored`](legacy-pdb-stored-parameters.md), `SPFile`, `ScalarSystem`, `System` |
 | [passwordfile](api-reference.md#passwordfile) | `Info` |
 | [patches](api-reference.md#patches) | `History`, `SQLPatch` |
@@ -88,7 +89,7 @@ lists both forms and preserves the exact filter, version, and reference types.
 | [statistics](api-reference.md#statistics) | [`GlobalPreferences`, `TablePreferences`, `AutomaticCollection`, `AutomaticExecutions`, `HighFrequencyPreferences`](optimizer-statistics.md) |
 | [storage](api-reference.md#storage) | [`BlockChangeTracking`, `ControlFileMembers`, `FlashbackLogFiles`](physical-file-inventories.md), `BlockCorruptions`, `DatabaseFiles`, `DatafileSize`, `Datafiles`, `DefaultTemporary`, `FileBackupModes`, `FileHeaders`, `FileNames`, `FileRecovery`, `FileStatuses`, `FreeExtents`, `LongColumns`, `RecoveryArea`, `RecoveryAreaUsage`, `Segments`, `Tablespaces`, `TempFreeSpace`, `Tempfiles`, `TemporaryGroups` |
 | [triggers](api-reference.md#triggers) | `Inventory` |
-| [users](api-reference.md#users) | `AccountCount`, `Inventory`, `PasswordVersionCounts`, `TableMetadata`, `TablespaceQuotas` |
+| [users](api-reference.md#users) | `AccountCount`, `Inventory`, `PasswordVersionCounts`, `TableMetadata`, `TablespaceQuotas`, [profile limits](certification-evidence.md#profile-limits-and-audit-policy-configuration) |
 
 ### Facade, pure APIs and procedural sources
 

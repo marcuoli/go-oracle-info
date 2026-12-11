@@ -126,13 +126,21 @@ func selectMetadata(options Options) (selection, error) {
 		return selection{}, ErrInvalidRequest
 	}
 	for _, name := range []string{options.Name, options.Owner} {
-		if len(name) > 128 || !utf8.ValidString(name) || strings.ContainsRune(name, 0) {
+		if name != "" && !validMetadataName(name) {
 			return selection{}, ErrInvalidRequest
 		}
 	}
 	if options.Name == "" || (options.Kind == Trigger && options.Owner == "") || options.MaxDDLBytes < 0 {
 		return selection{}, ErrInvalidRequest
 	}
+	return buildSelection(options), nil
+}
+
+func validMetadataName(name string) bool {
+	return name != "" && len(name) <= 128 && utf8.ValidString(name) && !strings.ContainsRune(name, 0)
+}
+
+func buildSelection(options Options) selection {
 	if options.MaxDDLBytes == 0 {
 		options.MaxDDLBytes = 8 << 20
 	}
@@ -147,7 +155,7 @@ func selectMetadata(options Options) (selection, error) {
  SELECT '` + string(options.Kind) + `' AS OBJECT_TYPE, d.OBJECT_NAME AS OBJECT_NAME,
  d.OWNER AS OWNER, d.DDL AS DDL,
  TO_CHAR(DBMS_LOB.GETLENGTH(d.DDL), 'TM9', 'NLS_NUMERIC_CHARACTERS=''.,''') AS CLOB_CODE_UNITS FROM definition d`
-	return selection{sql: query, args: []any{options.Name, owner}, options: options, provenance: Provenance{Source: "DBMS_METADATA.GET_DDL+DBMS_LOB.GETLENGTH", OracleMajor: options.OracleMajor, Scope: "explicit_object_connected_container", Transforms: "caller_session_inherited_unmodified"}}, nil
+	return selection{sql: query, args: []any{options.Name, owner}, options: options, provenance: Provenance{Source: "DBMS_METADATA.GET_DDL+DBMS_LOB.GETLENGTH", OracleMajor: options.OracleMajor, Scope: "explicit_object_connected_container", Transforms: "caller_session_inherited_unmodified"}}
 }
 
 // Decode validates exact identity, CLOB length and byte budget before publishing.
@@ -207,17 +215,21 @@ func Read(ctx context.Context, reader Reader, request Request) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
-	if reader == nil || (reflect.ValueOf(reader).Kind() == reflect.Pointer && reflect.ValueOf(reader).IsNil()) || request.Reference.Validate() != nil {
+	return readSelected(ctx, reader, p, request.Reference, request.Limits)
+}
+
+func readSelected(ctx context.Context, reader Reader, p selection, ref reference.Reference, budget rowset.Limits) (Result, error) {
+	if reader == nil || (reflect.ValueOf(reader).Kind() == reflect.Pointer && reflect.ValueOf(reader).IsNil()) || ref.Validate() != nil {
 		return Result{}, ErrInvalidRequest
 	}
-	limits, err := rowset.Resolve(request.Limits)
+	limits, err := rowset.Resolve(budget)
 	if err != nil {
 		return Result{}, err
 	}
 	if err = ctx.Err(); err != nil {
 		return Result{}, &Error{Operation: "query", cause: err}
 	}
-	result, err := reader.Query(ctx, session.Statement{Text: p.sql, Args: p.args, Reference: request.Reference})
+	result, err := reader.Query(ctx, session.Statement{Text: p.sql, Args: p.args, Reference: ref})
 	if err = errors.Join(err, ctx.Err()); err != nil {
 		return Result{}, &Error{Operation: "query", cause: err}
 	}
@@ -259,6 +271,10 @@ func JSON(ctx context.Context, q rowset.Queryer, options Options, limits rowset.
 	if err != nil {
 		return nil, err
 	}
+	return jsonSelected(ctx, q, p, limits)
+}
+
+func jsonSelected(ctx context.Context, q rowset.Queryer, p selection, limits rowset.Limits) (json.RawMessage, error) {
 	resolved, err := rowset.Resolve(limits)
 	if err != nil {
 		return nil, err

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add selected application DDL, assigned profile limits, separate audit configuration readers, and snapshot-scoped critical-table metrics.
+
 - Add optional RAC SQL trace observations with visible reporting member witnesses (#304).
 
 - Add scoped constraint flags, index usability at all three dictionary levels, declared synonyms, connected-member session counts, and database-link dictionary validity (#281–#285).

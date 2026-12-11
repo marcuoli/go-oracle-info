@@ -6,11 +6,12 @@ Signatures and public type fields come from the module's production Go source. T
 
 ## Index
 
-34 public packages. The support packages and executable examples are listed below.
+35 public packages. The support packages and executable examples are listed below.
 
 - [oracleinfo](#oracleinfo)
 - [alertlog](#alertlog)
 - [asm](#asm)
+- [audit](#audit)
 - [backup](#backup)
 - [containers](#containers)
 - [database](#database)
@@ -101,9 +102,13 @@ func (c *Client) ASMDiskGroupCapacity(ctx context.Context, sourceRole asm.Source
 func (c *Client) ASMDiskGroupCapacityJSON(ctx context.Context, sourceRole asm.SourceRole, limits ...JSONLimits) (json.RawMessage, error)
 func (c *Client) ActiveServices(ctx context.Context) (*sql.Rows, error)
 func (c *Client) ActiveServicesJSON(ctx context.Context, limits ...JSONLimits) (json.RawMessage, error)
+func (c *Client) ApplicationDDL(ctx context.Context, options metadata.ApplicationOptions) (*sql.Rows, error)
+func (c *Client) ApplicationDDLJSON(ctx context.Context, options metadata.ApplicationOptions, limits ...JSONLimits) (json.RawMessage, error)
 func (c *Client) Architecture(ctx context.Context) (identity.ArchitectureObservation, error)
 func (c *Client) ArchivedLogs(ctx context.Context, filter RedoHistoryFilter) (*sql.Rows, error)
 func (c *Client) ArchivedLogsJSON(ctx context.Context, filter RedoHistoryFilter, limits ...JSONLimits) (json.RawMessage, error)
+func (c *Client) AuditConfiguration(ctx context.Context, options audit.Options) (*sql.Rows, error)
+func (c *Client) AuditConfigurationJSON(ctx context.Context, options audit.Options, limits ...JSONLimits) (json.RawMessage, error)
 func (c *Client) BlockChangeTracking(ctx context.Context, scope storage.PhysicalFileScope) (*sql.Rows, error)
 func (c *Client) BlockChangeTrackingJSON(ctx context.Context, scope storage.PhysicalFileScope, limits ...JSONLimits) (json.RawMessage, error)
 func (c *Client) BlockCorruptions(ctx context.Context) (*sql.Rows, error)
@@ -265,6 +270,8 @@ func (c *Client) PasswordVersionCounts(ctx context.Context) (*sql.Rows, error)
 func (c *Client) PasswordVersionCountsJSON(ctx context.Context, limits ...JSONLimits) (json.RawMessage, error)
 func (c *Client) PatchHistory(ctx context.Context, options PatchHistoryOptions) (*sql.Rows, error)
 func (c *Client) PatchHistoryJSON(ctx context.Context, options PatchHistoryOptions, limits ...JSONLimits) (json.RawMessage, error)
+func (c *Client) ProfileLimits(ctx context.Context, options users.ProfileLimitsOptions) (*sql.Rows, error)
+func (c *Client) ProfileLimitsJSON(ctx context.Context, options users.ProfileLimitsOptions, limits ...JSONLimits) (json.RawMessage, error)
 func (c *Client) RecoveryArea(ctx context.Context) (*sql.Rows, error)
 func (c *Client) RecoveryAreaJSON(ctx context.Context, limits ...JSONLimits) (json.RawMessage, error)
 func (c *Client) RecoveryAreaUsage(ctx context.Context) (*sql.Rows, error)
@@ -345,6 +352,10 @@ func (c *Client) TableAccessStats(ctx context.Context) (*sql.Rows, error)
 func (c *Client) TableAccessStatsJSON(ctx context.Context, limits ...JSONLimits) (json.RawMessage, error)
 func (c *Client) TableMetadata(ctx context.Context, filter DictionaryFilter) (*sql.Rows, error)
 func (c *Client) TableMetadataJSON(ctx context.Context, filter DictionaryFilter, limits ...JSONLimits) (json.RawMessage, error)
+func (c *Client) TableMetric(ctx context.Context, options objects.TableMetricOptions) (*sql.Rows, error)
+func (c *Client) TableMetricJSON(ctx context.Context, options objects.TableMetricOptions, limits ...JSONLimits) (json.RawMessage, error)
+func (c *Client) TableSnapshot(ctx context.Context) (*sql.Rows, error)
+func (c *Client) TableSnapshotJSON(ctx context.Context, limits ...JSONLimits) (json.RawMessage, error)
 func (c *Client) Tablespaces(ctx context.Context) (*sql.Rows, error)
 func (c *Client) TablespacesJSON(ctx context.Context, limits ...JSONLimits) (json.RawMessage, error)
 func (c *Client) TempFreeSpace(ctx context.Context) (*sql.Rows, error)
@@ -630,6 +641,79 @@ func (e *Error) Unwrap() error
 - `DatabaseInstance`
 - `StorageHardwareExadata`
 - `StorageHardwareUnknown`
+
+### Variables
+
+- `ErrInvalidEvidence`
+- `ErrInvalidRequest`
+- `ErrUnsupportedVersion`
+
+## audit
+
+`github.com/marcuoli/go-oracle-info/audit`
+
+### Types
+
+~~~go
+type Configuration struct {
+	PolicyName, AuditOption, OptionType, Condition, ConditionEval    *session.Value
+	ObjectOwner, ObjectName, ObjectType, Common, Inherited           *session.Value
+	EnabledOption, Principal, PrincipalType, Proxy, Success, Failure *session.Value
+}
+type Error struct {
+
+}// contains filtered or unexported fields
+
+type Options struct {
+	OracleVersion string
+	Source        Source
+	PolicyName    string
+}
+type Provenance struct {
+	Source        Source `json:"source"`
+	OracleVersion string `json:"oracle_version"`
+	PolicyName    string `json:"policy_name,omitempty"`
+	Scope         string `json:"scope"`
+}
+type Reader interface {
+	Query(context.Context, session.Statement) (session.Result, error)
+}
+type Request struct {
+	Options   Options
+	Reference reference.Reference
+	Limits    rowset.Limits
+}
+type Result struct {
+	Provenance Provenance
+	Rows       []Configuration
+	Complete   bool
+}
+type Source string
+~~~
+
+### Functions
+
+~~~go
+func ConfigurationJSON(ctx context.Context, q rowset.Queryer, options Options, limits rowset.Limits) (json.RawMessage, error)
+func ConfigurationRows(ctx context.Context, q rowset.Queryer, options Options) (*sql.Rows, error)
+func ConfigurationStatement(options Options) (string, []any, error)
+func DecodeConfiguration(raw session.Result, options Options) (Result, error)
+func ReadConfiguration(ctx context.Context, reader Reader, request Request) (Result, error)
+~~~
+
+### Methods
+
+~~~go
+func (e *Error) Error() string
+func (e *Error) Unwrap() error
+~~~
+
+### Constants
+
+- `LegacyPrivilege`
+- `LegacyStatement`
+- `UnifiedEnabled`
+- `UnifiedPolicy`
 
 ### Variables
 
@@ -4189,6 +4273,19 @@ func (e *ReadError) Unwrap() error
 ### Types
 
 ~~~go
+type ApplicationKind string
+type ApplicationOptions struct {
+	OracleVersion string
+	Kind          ApplicationKind
+	Owner         string
+	Name          string
+	MaxDDLBytes   int
+}
+type ApplicationRequest struct {
+	Options   ApplicationOptions
+	Reference reference.Reference
+	Limits    rowset.Limits
+}
 type Error struct {
 	Operation string
 
@@ -4233,13 +4330,18 @@ type Result struct {
 ### Functions
 
 ~~~go
+func ApplicationDDLJSON(ctx context.Context, q rowset.Queryer, options ApplicationOptions, limits rowset.Limits) (json.RawMessage, error)
+func ApplicationDDLRows(ctx context.Context, q rowset.Queryer, options ApplicationOptions) (*sql.Rows, error)
+func ApplicationDDLStatement(options ApplicationOptions) (string, []any, error)
 func Decode(result session.Result, options Options) (Result, error)
+func DecodeApplicationDDL(result session.Result, options ApplicationOptions) (Result, error)
 func DecodeObject(result session.Result, options Options) (Result, error)
 func JSON(ctx context.Context, q rowset.Queryer, options Options, limits rowset.Limits) (json.RawMessage, error)
 func ObjectJSON(ctx context.Context, q rowset.Queryer, options Options, limits rowset.Limits) (json.RawMessage, error)
 func ObjectRows(ctx context.Context, q rowset.Queryer, options Options) (*sql.Rows, error)
 func ObjectStatement(options Options) (string, []any, error)
 func Read(ctx context.Context, reader Reader, request Request) (Result, error)
+func ReadApplicationDDL(ctx context.Context, reader Reader, request ApplicationRequest) (Result, error)
 func ReadObject(ctx context.Context, reader Reader, request Request) (Result, error)
 func Rows(ctx context.Context, q rowset.Queryer, options Options) (*sql.Rows, error)
 func Statement(options Options) (string, []any, error)
@@ -4254,6 +4356,12 @@ func (e *Error) Unwrap() error
 
 ### Constants
 
+- `ApplicationConstraint`
+- `ApplicationForeignKey`
+- `ApplicationIndex`
+- `ApplicationPackage`
+- `ApplicationTable`
+- `ApplicationView`
 - `Directory`
 - `Tablespace`
 - `Trigger`
@@ -4746,6 +4854,49 @@ type TableCountResult struct {
 }
 type TableCountRow struct{ Count session.Value }
 type TableCountStrategy string
+type TableMetricColumn struct {
+	Name string
+	Type TableMetricType
+}
+type TableMetricKind string
+type TableMetricOptions struct {
+	OracleVersion string
+	Owner         string
+	Table         string
+	Kind          TableMetricKind
+	Columns       []TableMetricColumn
+	Bucket        TimeBucket
+	MaxBuckets    int
+	Current       bool
+	Snapshot      *TableSnapshot
+}
+type TableMetricRequest struct {
+	Options           TableMetricOptions
+	MetadataReference reference.Reference
+	ScopeReference    reference.Reference
+	Reference         reference.Reference
+}
+type TableMetricResult struct {
+	Kind      TableMetricKind
+	Owner     string
+	Table     string
+	TimeBasis string
+	Snapshot  *TableSnapshot
+	Endpoint  *TableSnapshot
+	Rows      []TableMetricRow
+	Complete  bool
+}
+type TableMetricRow struct {
+	DuplicateGroups *session.Value
+	DuplicateRows   *session.Value
+	BucketStart     *session.Value
+	Rows            *session.Value
+	NonNull         *session.Value
+	Sum             *session.Value
+	Minimum         *session.Value
+	Maximum         *session.Value
+}
+type TableMetricType string
 type TableOptions struct {
 	OracleMajor int
 	Owner       string
@@ -4760,6 +4911,21 @@ type TableResult struct {
 	Rows       []TableRow
 }
 type TableRow struct{ Name session.Value }
+type TableSnapshot struct {
+	SCN             string
+	DBID            string
+	ResetlogsSCN    string
+	DatabaseName    string
+	ContainerID     string
+	PDBGUID         string
+	PDBIncarnation  string
+	PDBResetlogsSCN string
+}
+type TableSnapshotOptions struct{ OracleVersion string }
+type TableSnapshotRequest struct {
+	Options   TableSnapshotOptions
+	Reference reference.Reference
+}
 type TableStatisticsOptions struct {
 	OracleMajor int
 	Owner       string
@@ -4808,6 +4974,7 @@ type TablesStatisticsRow struct {
 	EstimatedRows session.Value
 	LastAnalyzed  session.Value
 }
+type TimeBucket string
 type TimeZoneColumn struct {
 	Owner, TableName, ColumnName, DataType, ColumnID session.Value
 	SourceContainerID                                *session.Value
@@ -4855,6 +5022,8 @@ func DecodeSynonyms(result session.Result, options SynonymsOptions) (SynonymsRes
 func DecodeTable(result session.Result, options TableOptions) (TableResult, error)
 func DecodeTableAccessStats(result session.Result, options TableAccessStatsOptions) (TableAccessStatsResult, error)
 func DecodeTableCount(result session.Result, options TableCountOptions) (TableCountResult, error)
+func DecodeTableMetric(raw session.Result, options TableMetricOptions) (TableMetricResult, error)
+func DecodeTableSnapshot(raw session.Result, options TableSnapshotOptions) (TableSnapshot, error)
 func DecodeTableStatistics(result session.Result, options TableStatisticsOptions) (TableStatisticsResult, error)
 func DecodeTables(result session.Result, options TablesOptions) (TablesResult, error)
 func DecodeTablesStatistics(result session.Result, options TablesStatisticsOptions) (TablesStatisticsResult, error)
@@ -4921,6 +5090,8 @@ func ReadSynonyms(ctx context.Context, reader Reader, request SynonymsRequest) (
 func ReadTable(ctx context.Context, reader Reader, request TableRequest) (TableResult, error)
 func ReadTableAccessStats(ctx context.Context, reader Reader, request TableAccessStatsRequest) (TableAccessStatsResult, error)
 func ReadTableCount(ctx context.Context, reader Reader, request TableCountRequest) (TableCountResult, error)
+func ReadTableMetric(ctx context.Context, reader Reader, request TableMetricRequest) (TableMetricResult, error)
+func ReadTableSnapshot(ctx context.Context, reader Reader, request TableSnapshotRequest) (TableSnapshot, error)
 func ReadTableStatistics(ctx context.Context, reader Reader, request TableStatisticsRequest) (TableStatisticsResult, error)
 func ReadTables(ctx context.Context, reader Reader, request TablesRequest) (TablesResult, error)
 func ReadTablesStatistics(ctx context.Context, reader Reader, request TablesStatisticsRequest) (TablesStatisticsResult, error)
@@ -4944,7 +5115,13 @@ func TableCountJSON(ctx context.Context, q rowset.Queryer, options TableCountOpt
 func TableCountRows(ctx context.Context, q rowset.Queryer, options TableCountOptions) (*sql.Rows, error)
 func TableCountStatement(options TableCountOptions) (string, []any, error)
 func TableJSON(ctx context.Context, q rowset.Queryer, options TableOptions, limits rowset.Limits) (json.RawMessage, error)
+func TableMetricJSON(ctx context.Context, q rowset.Queryer, options TableMetricOptions, limits rowset.Limits) (json.RawMessage, error)
+func TableMetricRows(ctx context.Context, q rowset.Queryer, options TableMetricOptions) (*sql.Rows, error)
+func TableMetricStatement(options TableMetricOptions) (string, []any, error)
 func TableRows(ctx context.Context, q rowset.Queryer, options TableOptions) (*sql.Rows, error)
+func TableSnapshotJSON(ctx context.Context, q rowset.Queryer, options TableSnapshotOptions, limits rowset.Limits) (json.RawMessage, error)
+func TableSnapshotRows(ctx context.Context, q rowset.Queryer, options TableSnapshotOptions) (*sql.Rows, error)
+func TableSnapshotStatement(options TableSnapshotOptions) (string, error)
 func TableStatement(options TableOptions) (string, []any, error)
 func TableStatisticsJSON(ctx context.Context, q rowset.Queryer, options TableStatisticsOptions, limits rowset.Limits) (json.RawMessage, error)
 func TableStatisticsRows(ctx context.Context, q rowset.Queryer, options TableStatisticsOptions) (*sql.Rows, error)
@@ -4971,6 +5148,10 @@ func (e *ReadError) Unwrap() error
 
 ### Constants
 
+- `BucketDay`
+- `BucketMonth`
+- `DateRange`
+- `DuplicateKeys`
 - `IndexLevel`
 - `IndexPartitionLevel`
 - `IndexSubpartitionLevel`
@@ -4978,6 +5159,12 @@ func (e *ReadError) Unwrap() error
 - `MaxParallelDegree`
 - `MaxStatisticsOwners`
 - `MaxStatisticsRows`
+- `MetricDate`
+- `MetricNumber`
+- `MetricText`
+- `MetricTimestamp`
+- `MetricTimestampTZ`
+- `MonetarySum`
 - `SchemaSQL`
 - `TableCountFullTableScan`
 - `TableCountIndexFastFullScan`
@@ -4990,6 +5177,7 @@ func (e *ReadError) Unwrap() error
 - `TableStatisticsSQL`
 - `TablesSQL`
 - `TablesStatisticsSQL`
+- `TimeBuckets`
 - `TotalsSQL`
 
 ### Variables
@@ -4998,9 +5186,11 @@ func (e *ReadError) Unwrap() error
 - `ErrInvalidRequest`
 - `ErrInvalidStatisticsEvidence`
 - `ErrInvalidStatisticsOptions`
+- `ErrPDBIncarnationUnavailable`
 - `ErrSourceInaccessible`
 - `ErrSourceUnavailable`
 - `ErrStatisticsOwnersRequired`
+- `ErrTableMetricScope`
 - `ErrUnsupportedStatisticsVersion`
 - `ErrUnsupportedVersion`
 
@@ -7880,6 +8070,23 @@ type PasswordVersionCountsResult struct {
 	Provenance Provenance
 	Rows       []PasswordVersionCount
 }
+type ProfileLimit struct {
+	Username     session.Value
+	Profile      session.Value
+	ResourceType session.Value
+	ResourceName session.Value
+	Limit        session.Value
+}
+type ProfileLimitsOptions struct {
+	OracleVersion string
+	Username      string
+	Profile       string
+}
+type ProfileLimitsRequest struct {
+	Options   ProfileLimitsOptions
+	Reference reference.Reference
+	Limits    rowset.Limits
+}
 type Provenance struct {
 	Source      string   `json:"source"`
 	OracleMajor int      `json:"oracle_major"`
@@ -7968,6 +8175,7 @@ func DecodeAccountCount(result session.Result, options Options) (AccountCountRes
 func DecodeInventory(result session.Result, options Options) (Result, error)
 func DecodePDBAccounts(result session.Result, options PDBAccountsOptions) ([]PDBAccount, error)
 func DecodePasswordVersionCounts(result session.Result, options PasswordVersionCountsOptions) (PasswordVersionCountsResult, error)
+func DecodeProfileLimits(result session.Result, options ProfileLimitsOptions) ([]ProfileLimit, error)
 func DecodeTableMetadata(result session.Result, options Options) (TableMetadataResult, error)
 func DecodeTablespaceQuotas(result session.Result, options Options) (TablespaceQuotasResult, error)
 func InventoryJSON(ctx context.Context, q rowset.Queryer, options Options, limits rowset.Limits) (json.RawMessage, error)
@@ -7981,11 +8189,15 @@ func PDBAccountsStatement(options PDBAccountsOptions) (string, []any, error)
 func PasswordVersionCountsJSON(ctx context.Context, q rowset.Queryer, options PasswordVersionCountsOptions, limits rowset.Limits) (json.RawMessage, error)
 func PasswordVersionCountsRows(ctx context.Context, q rowset.Queryer, options PasswordVersionCountsOptions) (*sql.Rows, error)
 func PasswordVersionCountsStatement(options PasswordVersionCountsOptions) (string, error)
+func ProfileLimitsJSON(ctx context.Context, q rowset.Queryer, options ProfileLimitsOptions, limits rowset.Limits) (json.RawMessage, error)
+func ProfileLimitsRows(ctx context.Context, q rowset.Queryer, options ProfileLimitsOptions) (*sql.Rows, error)
+func ProfileLimitsStatement(options ProfileLimitsOptions) (string, []any, error)
 func Read(ctx context.Context, reader Reader, request Request) (Result, error)
 func ReadAccountCount(ctx context.Context, reader Reader, request Request) (AccountCountResult, error)
 func ReadInventory(ctx context.Context, reader Reader, request Request) (Result, error)
 func ReadPDBAccounts(ctx context.Context, reader Reader, request PDBAccountsRequest) ([]PDBAccount, error)
 func ReadPasswordVersionCounts(ctx context.Context, reader Reader, request PasswordVersionCountsRequest) (PasswordVersionCountsResult, error)
+func ReadProfileLimits(ctx context.Context, reader Reader, request ProfileLimitsRequest) ([]ProfileLimit, error)
 func ReadTableMetadata(ctx context.Context, reader Reader, request Request) (TableMetadataResult, error)
 func ReadTablespaceQuotas(ctx context.Context, reader Reader, request Request) (TablespaceQuotasResult, error)
 func Rows(ctx context.Context, q rowset.Queryer, options Options) (*sql.Rows, error)

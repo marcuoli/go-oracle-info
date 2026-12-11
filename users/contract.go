@@ -91,12 +91,16 @@ func validate(options Options) error {
 			return ErrInvalidRequest
 		}
 		for _, value := range values {
-			if value == "" || len(value) > 128 || !utf8.ValidString(value) || strings.ContainsRune(value, 0) {
+			if !validDictionaryName(value) {
 				return ErrInvalidRequest
 			}
 		}
 	}
 	return nil
+}
+
+func validDictionaryName(value string) bool {
+	return value != "" && len(value) <= 128 && utf8.ValidString(value) && !strings.ContainsRune(value, 0)
 }
 
 func containsScope(values []string, value session.Value) bool {
@@ -183,12 +187,16 @@ func query(ctx context.Context, reader Reader, request Request, plan selection) 
 }
 
 func readJSON(ctx context.Context, q rowset.Queryer, plan selection, limits rowset.Limits) (json.RawMessage, error) {
+	return readValidatedJSON(ctx, q, plan, limits, func(result session.Result) error {
+		_, err := columns(result, plan)
+		return err
+	})
+}
+
+func readValidatedJSON(ctx context.Context, q rowset.Queryer, plan selection, limits rowset.Limits, validate func(session.Result) error) (json.RawMessage, error) {
 	payload, err := rowset.QueryEnvelopeJSON(ctx, rowset.OpenQuery(q, plan.sql, plan.args...), plan.schema, limits, rowset.EnvelopeOptions{
 		Provenance: plan.provenance,
-		Validate: projection.ValidateRowset(ErrInvalidEvidence, func(result session.Result) error {
-			_, err := columns(result, plan)
-			return err
-		}),
+		Validate:   projection.ValidateRowset(ErrInvalidEvidence, validate),
 	})
 	return payload, projection.WrapColumnEnvelopeError(err, func(operation string, cause error) error {
 		return &Error{Operation: operation, cause: cause}
