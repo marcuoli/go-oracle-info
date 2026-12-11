@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add optional RAC SQL trace observations with visible reporting member witnesses (#304).
+
 - Add scoped constraint flags, index usability at all three dictionary levels, declared synonyms, connected-member session counts, and database-link dictionary validity (#281–#285).
 
 - Add independent exact-owner details for literal INVALID and N/A Oracle objects, including nullable subobject identity (#302).

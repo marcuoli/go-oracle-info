@@ -78,7 +78,7 @@ lists both forms and preserves the exact filter, version, and reference types.
 | [parameters](api-reference.md#parameters) | [`ContainerSystem`](container-system-parameters.md), `Effective`, `Hidden`, `HiddenCatalog`, `HiddenContext`, [`LegacyPDBStored`](legacy-pdb-stored-parameters.md), `SPFile`, `ScalarSystem`, `System` |
 | [passwordfile](api-reference.md#passwordfile) | `Info` |
 | [patches](api-reference.md#patches) | `History`, `SQLPatch` |
-| [performance](api-reference.md#performance) | `Blockers`, `InDoubtTransactions`, `ResourceLimits`, [`TracedSessions`](traced-sessions.md) |
+| [performance](api-reference.md#performance) | `Blockers`, `InDoubtTransactions`, `ResourceLimits`, [`TracedSessions`](traced-sessions.md), [`GlobalTracedSessions`](global-traced-sessions.md) |
 | [redo](api-reference.md#redo) | `ArchivedLogs`, `Clock`, `Groups`, `History`, `Members`, `Threads` |
 | [registry](api-reference.md#registry) | `Components` |
 | [scheduler](api-reference.md#scheduler) | `Jobs`, `RunningJobs` |

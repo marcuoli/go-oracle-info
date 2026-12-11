@@ -187,6 +187,8 @@ func (c *Client) FreeExtents(ctx context.Context) (*sql.Rows, error)
 func (c *Client) FreeExtentsJSON(ctx context.Context, limits ...JSONLimits) (json.RawMessage, error)
 func (c *Client) GlobalName(ctx context.Context) (*sql.Rows, error)
 func (c *Client) GlobalNameJSON(ctx context.Context, limits ...JSONLimits) (json.RawMessage, error)
+func (c *Client) GlobalTracedSessions(ctx context.Context) (*sql.Rows, error)
+func (c *Client) GlobalTracedSessionsJSON(ctx context.Context, limits ...JSONLimits) (json.RawMessage, error)
 func (c *Client) GoldenGate(ctx context.Context) (goldengate.Properties, error)
 func (c *Client) GoldenGateAdministrators(ctx context.Context) (*sql.Rows, error)
 func (c *Client) GoldenGateAdministratorsJSON(ctx context.Context, limits ...JSONLimits) (json.RawMessage, error)
@@ -5822,6 +5824,18 @@ type Error struct {
 
 }// contains filtered or unexported fields
 
+type GlobalTracedSessionsOptions struct{ OracleVersion string }
+type GlobalTracedSessionsRequest struct {
+	Options   GlobalTracedSessionsOptions
+	Reference reference.Reference
+}
+type GlobalTracedSessionsResult struct {
+	Provenance          Provenance
+	SourceInstanceID    *session.Value
+	SourceContainerID   *session.Value
+	ObservedInstanceIDs []session.Value
+	Rows                []TracedSession
+}
 type InDoubtTransaction struct {
 	LocalTransactionID  session.Value
 	GlobalTransactionID session.Value
@@ -5916,14 +5930,19 @@ func BlockersJSON(ctx context.Context, q rowset.Queryer, options BlockersOptions
 func BlockersRows(ctx context.Context, q rowset.Queryer, options BlockersOptions) (*sql.Rows, error)
 func BlockersStatement(options BlockersOptions) (string, []any, error)
 func DecodeBlockers(result session.Result, options BlockersOptions) (BlockersResult, error)
+func DecodeGlobalTracedSessions(result session.Result, options GlobalTracedSessionsOptions) (GlobalTracedSessionsResult, error)
 func DecodeInDoubtTransactions(result session.Result, options InDoubtTransactionsOptions) (InDoubtTransactionsResult, error)
 func DecodeResourceLimits(result session.Result, options ResourceLimitsOptions) (ResourceLimitsResult, error)
 func DecodeSessionCounts(result session.Result, options SessionCountsOptions) (SessionCountsResult, error)
 func DecodeTracedSessions(result session.Result, options TracedSessionsOptions) (TracedSessionsResult, error)
+func GlobalTracedSessionsJSON(ctx context.Context, q rowset.Queryer, options GlobalTracedSessionsOptions, limits rowset.Limits) (json.RawMessage, error)
+func GlobalTracedSessionsRows(ctx context.Context, q rowset.Queryer, options GlobalTracedSessionsOptions) (*sql.Rows, error)
+func GlobalTracedSessionsStatement(options GlobalTracedSessionsOptions) (string, error)
 func InDoubtTransactionsJSON(ctx context.Context, q rowset.Queryer, options InDoubtTransactionsOptions, limits rowset.Limits) (json.RawMessage, error)
 func InDoubtTransactionsRows(ctx context.Context, q rowset.Queryer, options InDoubtTransactionsOptions) (*sql.Rows, error)
 func InDoubtTransactionsStatement(options InDoubtTransactionsOptions) (string, error)
 func ReadBlockers(ctx context.Context, reader Reader, request BlockersRequest) (BlockersResult, error)
+func ReadGlobalTracedSessions(ctx context.Context, reader Reader, request GlobalTracedSessionsRequest) (GlobalTracedSessionsResult, error)
 func ReadInDoubtTransactions(ctx context.Context, reader Reader, request InDoubtTransactionsRequest) (InDoubtTransactionsResult, error)
 func ReadResourceLimits(ctx context.Context, reader Reader, request ResourceLimitsRequest) (ResourceLimitsResult, error)
 func ReadSessionCounts(ctx context.Context, reader Reader, request SessionCountsRequest) (SessionCountsResult, error)
