@@ -282,3 +282,7 @@ configurations remain unqualified.
 
 [Oracle 19c SQL Reference](https://docs.oracle.com/en/database/oracle/oracle-database/19/sqlrf/SYS_CONTEXT.html)
 [Oracle 26ai SQL Reference](https://docs.oracle.com/en/database/oracle/oracle-database/26/sqlrf/SYS_CONTEXT.html)
+
+`database.ReadTDEActivation` and `database.ReadEncryptedTablespaces` are independent
+read-only TDE fact families with Statement, Decode, Read, Rows and JSON paths.
+See [TDE metadata and the scope matrix](upgrade-readiness.md#read-only-tde-metadata).

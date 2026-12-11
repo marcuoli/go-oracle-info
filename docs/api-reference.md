@@ -1257,6 +1257,17 @@ type DatasetProvenance struct {
 	Scope       string `json:"scope"`
 	Complete    bool   `json:"complete"`
 }
+type EncryptedTablespaceRow struct {
+	TDEIdentity
+	TablespaceID session.Value
+	Algorithm    session.Value
+	Encrypted    session.Value
+	Status       *session.Value
+}
+type EncryptedTablespacesResult struct {
+	Provenance DatasetProvenance
+	Rows       []EncryptedTablespaceRow
+}
 type EncryptionCountsOptions struct{ OracleMajor int }
 type EncryptionCountsRequest struct {
 	Options   EncryptionCountsOptions
@@ -1484,6 +1495,28 @@ type StorageRow struct {
 	FileName session.Value
 	Kind     session.Value
 }
+type TDEActivationResult struct {
+	Provenance DatasetProvenance
+	Rows       []TDEActivationRow
+}
+type TDEActivationRow struct {
+	TDEIdentity
+	MasterKeyActivated session.Value
+}
+type TDEIdentity struct {
+	InstanceID          session.Value
+	ContainerID         *session.Value
+	ObserverContainerID *session.Value
+}
+type TDEOptions struct {
+	OracleVersion string
+	Scope         TDEScope
+}
+type TDERequest struct {
+	Options   TDEOptions
+	Reference reference.Reference
+}
+type TDEScope string
 type TimeZoneFile struct {
 	Version                                  session.Value
 	Filename, ContainerID, SourceContainerID *session.Value
@@ -1530,6 +1563,7 @@ func DecodeCPUCount(result session.Result, options CPUCountOptions) (CPUCountRes
 func DecodeCharacterSet(result session.Result, options CharacterSetOptions) (CharacterSetResult, error)
 func DecodeConfiguration(result session.Result, options ConfigurationOptions) (ConfigurationResult, error)
 func DecodeDatafileSize(result session.Result, options DatafileSizeOptions) (DatafileSizeResult, error)
+func DecodeEncryptedTablespaces(result session.Result, options TDEOptions) (EncryptedTablespacesResult, error)
 func DecodeEncryption(result session.Result, major int, root bool, kind EncryptionKind) (EncryptionResult, error)
 func DecodeEncryptionCounts(result session.Result, options EncryptionCountsOptions) (EncryptionCountsResult, error)
 func DecodeEncryptionWithOptions(result session.Result, options EncryptionOptions) (EncryptionResult, error)
@@ -1547,8 +1581,12 @@ func DecodeSessionParameters(result session.Result, options SessionParametersOpt
 func DecodeSessionParametersWithDefaults(result session.Result, options SessionParametersWithDefaultsOptions) (SessionParametersWithDefaultsResult, error)
 func DecodeStandardBlockSize(result session.Result, options StandardBlockSizeOptions) (StandardBlockSizeResult, error)
 func DecodeStorage(result session.Result, options StorageOptions) (StorageResult, error)
+func DecodeTDEActivation(result session.Result, options TDEOptions) (TDEActivationResult, error)
 func DecodeTimeZone(result session.Result, options TimeZoneOptions) (TimeZoneResult, error)
 func DecodeTimeZoneFiles(result session.Result, options TimeZoneFilesOptions) (TimeZoneFilesResult, error)
+func EncryptedTablespacesJSON(ctx context.Context, q rowset.Queryer, options TDEOptions, limits rowset.Limits) (json.RawMessage, error)
+func EncryptedTablespacesRows(ctx context.Context, q rowset.Queryer, options TDEOptions) (*sql.Rows, error)
+func EncryptedTablespacesStatement(options TDEOptions) (string, error)
 func EncryptionCountsJSON(ctx context.Context, q rowset.Queryer, options EncryptionCountsOptions, limits rowset.Limits) (json.RawMessage, error)
 func EncryptionCountsRows(ctx context.Context, q rowset.Queryer, options EncryptionCountsOptions) (*sql.Rows, error)
 func EncryptionCountsStatement(options EncryptionCountsOptions) (string, []any, error)
@@ -1586,6 +1624,7 @@ func ReadCPUCount(ctx context.Context, reader Reader, request CPUCountRequest) (
 func ReadCharacterSet(ctx context.Context, reader Reader, request CharacterSetRequest) (CharacterSetResult, error)
 func ReadConfiguration(ctx context.Context, reader Reader, request ConfigurationRequest) (ConfigurationResult, error)
 func ReadDatafileSize(ctx context.Context, reader Reader, request DatafileSizeRequest) (DatafileSizeResult, error)
+func ReadEncryptedTablespaces(ctx context.Context, reader Reader, request TDERequest) (EncryptedTablespacesResult, error)
 func ReadEncryption(ctx context.Context, reader Reader, request EncryptionRequest) (EncryptionResult, error)
 func ReadEncryptionCounts(ctx context.Context, reader Reader, request EncryptionCountsRequest) (EncryptionCountsResult, error)
 func ReadEndian(ctx context.Context, reader Reader, request EndianRequest) (EndianResult, error)
@@ -1602,6 +1641,7 @@ func ReadSessionParameters(ctx context.Context, reader Reader, request SessionPa
 func ReadSessionParametersWithDefaults(ctx context.Context, reader Reader, request SessionParametersWithDefaultsRequest) (SessionParametersWithDefaultsResult, error)
 func ReadStandardBlockSize(ctx context.Context, reader Reader, request StandardBlockSizeRequest) (StandardBlockSizeResult, error)
 func ReadStorage(ctx context.Context, reader Reader, request StorageRequest) (StorageResult, error)
+func ReadTDEActivation(ctx context.Context, reader Reader, request TDERequest) (TDEActivationResult, error)
 func ReadTimeZone(ctx context.Context, reader Reader, request TimeZoneRequest) (TimeZoneResult, error)
 func ReadTimeZoneFiles(ctx context.Context, reader Reader, request TimeZoneFilesRequest) (TimeZoneFilesResult, error)
 func SGAAllocatedJSON(ctx context.Context, q rowset.Queryer, options SGAAllocatedOptions, limits rowset.Limits) (json.RawMessage, error)
@@ -1622,6 +1662,9 @@ func StandardBlockSizeStatement(options StandardBlockSizeOptions) (string, error
 func StorageJSON(ctx context.Context, q rowset.Queryer, options StorageOptions, limits rowset.Limits) (json.RawMessage, error)
 func StorageRows(ctx context.Context, q rowset.Queryer, options StorageOptions) (*sql.Rows, error)
 func StorageStatement(options StorageOptions) (string, []any, error)
+func TDEActivationJSON(ctx context.Context, q rowset.Queryer, options TDEOptions, limits rowset.Limits) (json.RawMessage, error)
+func TDEActivationRows(ctx context.Context, q rowset.Queryer, options TDEOptions) (*sql.Rows, error)
+func TDEActivationStatement(options TDEOptions) (string, error)
 func TimeZoneFilesJSON(ctx context.Context, q rowset.Queryer, options TimeZoneFilesOptions, limits rowset.Limits) (json.RawMessage, error)
 func TimeZoneFilesRows(ctx context.Context, q rowset.Queryer, options TimeZoneFilesOptions) (*sql.Rows, error)
 func TimeZoneFilesStatement(options TimeZoneFilesOptions) (string, error)
@@ -1659,6 +1702,9 @@ func (e *ReadError) Unwrap() error
 - `StandardBlockSizeParameter`
 - `StandardBlockSizeSystemTablespace`
 - `StorageSQL`
+- `TDENonCDB`
+- `TDEPDB`
+- `TDERoot`
 - `TablespaceEncryption`
 
 ### Variables

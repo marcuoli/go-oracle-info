@@ -256,44 +256,59 @@ need independent evidence for the exact version, wallet configuration,
 privilege, member and container scope, plus a guarantee that the query itself
 has no prohibited effect. The affected view cannot verify its own preconditions.
 
-### Historical snapshot contract
+### Read-only TDE metadata
 
-Assessment can safely consume an **already collected, sanitized snapshot**.
-Reading the artifact requires only file input. The snapshot represents what its
-producer observed at capture time, including the effect of the producer's
-original method. It cannot establish the wallet state before that observation
-or at the later assessment. Qualify the producer and capture separately from
-the import.
+The independent `database.ReadTDEActivation` and
+`database.ReadEncryptedTablespaces` APIs require a caller-admitted OPEN
+session and its observed numeric release. The first reads only Oracle's
+recorded control-file `MASTERKEY_ACTIVATED` flag with scope. The second reads
+the visible tablespace number, algorithm, encryption flag and available
+operational status. Oracle derives the tablespace values from file-header
+observations and describes them as meaningful for OPEN containers and online
+datafiles. Keep the existing dictionary counts from
+`database.ReadEncryption` as separate facts.
 
-- Require the recorded Oracle source, numeric release, UTC observation time,
-  producer identity, and a verified evidence digest. Record whether the
-  captured result completed, was truncated, failed or has unknown coverage.
-  Source identity and the digest establish provenance and byte consistency,
-  with producer trust assessed separately.
-- Bind the capture to the exact database member and instance using DBID,
-  database unique name, instance identity and startup where independently
-  recorded. DBID alone cannot distinguish a Data Guard primary and standby.
-  Preserve the original login role, OPEN/MOUNT mode, connected scope,
-  reporting instance and row `CON_ID`. Use PDB identity when matching a PDB
-  observation. Leave ambiguous or mismatched identity unavailable. A CDB-wide
-  `CON_ID=0` row supplies no specific PDB observation.
-- Preserve the original `STATUS`, `WALLET_TYPE`, `KEYSTORE_MODE`,
-  `WALLET_ORDER` and `FULLY_BACKED_UP` fields where captured, including
-  raw unknown values, SQL NULL, unprojected fields and multiple rows per scope.
-  Keep complete empty, missing, incomplete, mismatched and stale evidence
-  distinct. The caller owns the age policy and reports the original time
-  alongside any accepted historical status.
-- Exclude wallet paths, key identifiers and material, credentials, commands
-  and original unsanitized output. Import must remain independent of database,
-  wallet and external keystore connections. An already admitted, separate
-  database identity check may bind an artifact to its source.
+| Numeric Oracle release | Activation | Encrypted tablespaces |
+| --- | --- | --- |
+| 9.2, 10.1, 10.2 | Unsupported | Unsupported |
+| 11.1, 11.2 | Unsupported | Tablespace number, algorithm and encryption flag |
+| 12.1 | Unsupported | The 11g columns plus raw CON_ID |
+| 12.2 | View exists, activation column unsupported | The 12.1 columns plus STATUS |
+| 18, 19 | Recorded activation flag and raw CON_ID | The 12.2 columns |
+| 21, 23 and 23.26 (26ai) | Recorded activation flag and raw CON_ID | The 12.2 columns |
 
-No qualified historical snapshot is currently available for either approved
-SYSDBA LAB root. The previous 23.26.1.0.0 root receipts identify the READ WRITE
-primary and READ ONLY WITH APPLY physical standby only. Both import checks
-remain pending a qualified snapshot for each exact member and the consumer's
-import path. Keep keystore status unavailable until evidence is admitted.
+The local `V$` reads include the executing instance number. From 12.1,
+they also include the session's container ID. Root retains Oracle-visible
+source rows, including global attribution when supplied. A direct user PDB
+selects its own positive container ID. The non-CDB scope uses the Oracle
+non-CDB ID when the column exists and is unsupported from 21c. The supplied
+reader and selected scope determine coverage. There is no RAC-wide scan.
+A successful empty read describes only visible rows. SQL NULL, an unprojected
+legacy field, a raw unknown flag, a release rejection and an Oracle error
+remain distinct. Status values are preserved verbatim, including transitional
+or unrecognized states.
 
+Report keystore availability as **Unknown**. An activation flag records a
+control-file fact. A tablespace flag describes the visible files. Neither
+observation establishes keystore availability. The prior disposable fixture's
+historical snapshots remain private lab evidence. Assessment continues through
+these live metadata facts without a historical importer.
+
+Native default V2 qualification on OPEN profiles completed both readers on
+19.3.0.0.0 SYSDBA primary root and direct PDB, 19.33.0.0.0 SYSDBA READ ONLY
+physical standby root, 23.26.1.0.0 SYSTEM direct PDB, and 23.26.4.1.0
+ADMIN direct Autonomous PDB. The four self-managed sessions recorded NO and
+complete empty runtime tablespaces. The Autonomous session recorded YES and
+seven AES256 NORMAL rows. Root readback retained source container IDs 1, 2 and
+3. Each direct PDB returned only its own raw container ID for the nonempty
+source. The tests cover the recorded OPEN account and scope combinations.
+Older releases and other account, member and state combinations retain the
+documented selection matrix without native qualification here.
+
+- Oracle [11.1 encrypted tablespaces](https://docs.oracle.com/cd/B28359_01/server.111/b28320/dynviews_1111.htm#I1030496) and [11.2 encrypted tablespaces](https://docs.oracle.com/cd/E11882_01/server.112/e40402/dynviews_1124.htm#I1030496).
+- Oracle [18c activation column and version footnote](https://docs.oracle.com/en/database/oracle/oracle-database/18/refrn/V-DATABASE_KEY_INFO.html), [12.2 key-info predecessor](https://docs.oracle.com/en/database/oracle/oracle-database/12.2/refrn/V-DATABASE_KEY_INFO.html), [19c activation](https://docs.oracle.com/en/database/oracle/oracle-database/19/refrn/V-DATABASE_KEY_INFO.html), [21c activation](https://docs.oracle.com/en/database/oracle/oracle-database/21/refrn/V-DATABASE_KEY_INFO.html), and [26ai activation](https://docs.oracle.com/en/database/oracle/oracle-database/26/refrn/V-DATABASE_KEY_INFO.html).
+- Oracle [12.1 encrypted tablespace fields](https://docs.oracle.com/database/121/REFRN/GUID-EFA8E26B-303C-42D6-8666-5095078A748D.htm), [12.2 operational status](https://docs.oracle.com/en/database/oracle/oracle-database/12.2/refrn/V-ENCRYPTED_TABLESPACES.html), [19c](https://docs.oracle.com/en/database/oracle/oracle-database/19/refrn/V-ENCRYPTED_TABLESPACES.html), [21c](https://docs.oracle.com/en/database/oracle/oracle-database/21/refrn/V-ENCRYPTED_TABLESPACES.html) and [26ai](https://docs.oracle.com/en/database/oracle/oracle-database/26/refrn/V-ENCRYPTED_TABLESPACES.html).
+- Oracle [united-mode TDE guidance](https://docs.oracle.com/en/database/oracle/oracle-database/26/dbtde/configuring-united-mode2.html) and [root view visibility](https://docs.oracle.com/en/database/oracle/oracle-database/26/refrn/about-dynamic-performance-views.html).
 - Oracle references on auto-open behavior for [software wallets](https://docs.oracle.com/en/database/oracle/oracle-database/26/dbtde/configuring-united-mode2.html) and [external keystores](https://docs.oracle.com/en/database/oracle/oracle-database/26/dbtde/managing-keystore-and-tde-master-encryption-key.html).
 - Wallet view references for [11.1](https://docs.oracle.com/cd/B28359_01/server.111/b28320/dynviews_1112.htm), [11.2](https://docs.oracle.com/cd/E11882_01/server.112/e40402/dynviews_1125.htm), [12.1](https://docs.oracle.com/database/121/REFRN/GUID-054B6FBC-4263-4A91-AEBD-D6FB50C22107.htm), [12.2](https://docs.oracle.com/en/database/oracle/oracle-database/12.2/refrn/V-ENCRYPTION_WALLET.html), [19c](https://docs.oracle.com/en/database/oracle/oracle-database/19/refrn/V-ENCRYPTION_WALLET.html) and [26ai](https://docs.oracle.com/en/database/oracle/oracle-database/26/refrn/V-ENCRYPTION_WALLET.html).
 - Oracle references on [keystore configuration](https://docs.oracle.com/en/database/oracle/oracle-database/26/refrn/TDE_CONFIGURATION.html), [database key metadata](https://docs.oracle.com/en/database/oracle/oracle-database/26/refrn/V-DATABASE_KEY_INFO.html), [tablespace encryption](https://docs.oracle.com/en/database/oracle/oracle-database/26/refrn/V-ENCRYPTED_TABLESPACES.html) and [dynamic view visibility](https://docs.oracle.com/en/database/oracle/oracle-database/26/refrn/about-dynamic-performance-views.html).

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add scoped read-only TDE activation and encrypted tablespace metadata. Keep keystore availability unknown (#166).
+
 - Add selected application DDL, assigned profile limits, separate audit configuration readers, and snapshot-scoped critical-table metrics.
 
 - Add optional RAC SQL trace observations with visible reporting member witnesses (#304).
