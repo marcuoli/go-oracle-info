@@ -1,4 +1,4 @@
-# Exact allocated PGA for the executing instance
+# Exact PGA allocation and scope
 
 Use memory.ReadPGAAllocation with an admitted handle, the observed numeric
 release, a SQL reference and optional buffered bounds. The selected
@@ -7,13 +7,22 @@ executing instance in bytes. The same statement records both the raw source
 CON_ID and the executing session's container ID, instance number and instance
 name. Database activity can change the value between reads.
 
-The typed reader accepts at most one row, with a byte unit, source CON_ID 0
+The default typed reader accepts at most one row, with a byte unit, source CON_ID 0
 and valid executing-session identity. For a CDB, that row has whole-CDB
 scope within the executing instance. It can be visible from an admitted PDB,
 where the session CON_ID still identifies that PDB. In a non-CDB source and
 session CON_ID are both 0. A PDB's resource gauges, configured targets,
 current allocation and fleet totals describe different facts. Callers retain
 their scope admission, connection lifetime and reporting policy.
+
+The opt-in `memory.ReadPGAAllocationForPDB` and
+`memory.DecodePGAAllocationForPDB` reuse the same projection. The caller
+supplies the independently admitted user PDB ID (>2) on the same lease.
+Each observation must show that ID as `SESSION_CON_ID`. Source `CON_ID=0`
+retains `executing_instance_pga_allocation`. A matching source ID yields
+`connected_pdb_pga_allocation`. A completed empty read has an empty scope
+because there is no source row to attribute. Both paths reject multiple
+rows and preserve the reported container IDs without aggregating them.
 
 A successful empty result keeps complete transport provenance. A row can
 retain SQL NULL bytes while proving its source scope. Missing or opposing

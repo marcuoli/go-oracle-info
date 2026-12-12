@@ -37,7 +37,7 @@ type PGAAllocationRow struct {
 }
 
 // PGAAllocationResult contains a complete visible observation when Read succeeds.
-// One row establishes executing-instance scope. It supplies no fleet total.
+// One row establishes scope on the executing instance. It supplies no fleet total.
 type PGAAllocationResult struct {
 	Provenance DatasetProvenance
 	Rows       []PGAAllocationRow
@@ -75,19 +75,37 @@ func PGAAllocationStatement(options PGAAllocationOptions) (string, []any, error)
 
 // DecodePGAAllocation validates byte units, instance scope and session identity.
 func DecodePGAAllocation(result session.Result, options PGAAllocationOptions) (PGAAllocationResult, error) {
+	return decodePGAAllocationWithOptions(result, options, 0)
+}
+
+// DecodePGAAllocationForPDB validates an observation for the caller-admitted
+// user PDB. It accepts either shared-CDB allocation or allocation for that PDB
+// after checking the session's container ID in the same row.
+func DecodePGAAllocationForPDB(result session.Result, options PGAAllocationOptions, pdbContainerID uint32) (PGAAllocationResult, error) {
+	if pdbContainerID <= 2 {
+		return PGAAllocationResult{}, ErrInvalidRequest
+	}
+	return decodePGAAllocationWithOptions(result, options, pdbContainerID)
+}
+
+func decodePGAAllocationWithOptions(result session.Result, options PGAAllocationOptions, pdbContainerID uint32) (PGAAllocationResult, error) {
 	plan, err := pgaAllocationPlan(options)
 	if err != nil {
 		return PGAAllocationResult{}, err
 	}
-	return decodePGAAllocation(result, plan)
+	return decodePGAAllocation(result, plan, pdbContainerID)
 }
 
-func decodePGAAllocation(result session.Result, plan datasetSelection) (PGAAllocationResult, error) {
+func decodePGAAllocation(result session.Result, plan datasetSelection, pdbContainerID uint32) (PGAAllocationResult, error) {
 	column, err := datasetColumns(result, plan, "BYTES", "CON_ID", "SESSION_CON_ID", "INST_ID")
 	if err != nil || len(result.Rows) > 1 {
 		return PGAAllocationResult{}, ErrInvalidObservedEvidence
 	}
 	rows := make([]PGAAllocationRow, 0, len(result.Rows))
+	provenance := plan.provenance
+	if pdbContainerID != 0 && len(result.Rows) == 0 {
+		provenance.Scope = ""
+	}
 	for _, row := range result.Rows {
 		fact := PGAAllocationRow{
 			Bytes: row[column["BYTES"]], Unit: row[column["UNIT"]],
@@ -95,23 +113,48 @@ func decodePGAAllocation(result session.Result, plan datasetSelection) (PGAAlloc
 			InstanceID: row[column["INST_ID"]], InstanceName: row[column["INSTANCE_NAME"]],
 		}
 		source, sourceErr := strconv.ParseUint(fact.ContainerID.Text, 10, 64)
-		_, sessionErr := strconv.ParseUint(fact.SessionContainerID.Text, 10, 64)
+		sessionContainer, sessionErr := strconv.ParseUint(fact.SessionContainerID.Text, 10, 64)
 		instance, instanceErr := strconv.ParseUint(fact.InstanceID.Text, 10, 64)
 		if fact.Unit.Null || !strings.EqualFold(fact.Unit.Text, "bytes") ||
-			fact.ContainerID.Null || sourceErr != nil || source != 0 ||
+			fact.ContainerID.Null || sourceErr != nil ||
 			fact.SessionContainerID.Null || sessionErr != nil ||
 			fact.InstanceID.Null || instanceErr != nil || instance == 0 ||
 			fact.InstanceName.Null || strings.TrimSpace(fact.InstanceName.Text) == "" {
 			return PGAAllocationResult{}, ErrInvalidObservedEvidence
 		}
+		if pdbContainerID != 0 && sessionContainer != uint64(pdbContainerID) {
+			return PGAAllocationResult{}, ErrInvalidObservedEvidence
+		}
+		if source != 0 {
+			// Zero admission is the default shared-CDB-only path. Either path
+			// rejects another container even when its byte value is valid.
+			if source != uint64(pdbContainerID) {
+				return PGAAllocationResult{}, ErrInvalidObservedEvidence
+			}
+			provenance.Scope = "connected_pdb_pga_allocation"
+		}
 		rows = append(rows, fact)
 	}
-	return PGAAllocationResult{Provenance: plan.provenance, Rows: rows}, nil
+	return PGAAllocationResult{Provenance: provenance, Rows: rows}, nil
 }
 
 // ReadPGAAllocation reads once through the caller's admitted session and
 // completes validation before returning its instance and container evidence.
 func ReadPGAAllocation(ctx context.Context, reader Reader, request PGAAllocationRequest) (PGAAllocationResult, error) {
+	return readPGAAllocation(ctx, reader, request, 0)
+}
+
+// ReadPGAAllocationForPDB reads through a caller-admitted user PDB on the same
+// lease used to verify pdbContainerID. The read preserves the observed shared
+// CDB or connected PDB scope. A completed empty result has no observed scope.
+func ReadPGAAllocationForPDB(ctx context.Context, reader Reader, request PGAAllocationRequest, pdbContainerID uint32) (PGAAllocationResult, error) {
+	if pdbContainerID <= 2 {
+		return PGAAllocationResult{}, ErrInvalidRequest
+	}
+	return readPGAAllocation(ctx, reader, request, pdbContainerID)
+}
+
+func readPGAAllocation(ctx context.Context, reader Reader, request PGAAllocationRequest, pdbContainerID uint32) (PGAAllocationResult, error) {
 	plan, err := pgaAllocationPlan(request.Options)
 	if err != nil {
 		return PGAAllocationResult{}, err
@@ -133,7 +176,7 @@ func ReadPGAAllocation(ctx context.Context, reader Reader, request PGAAllocation
 	if !projection.FitsBufferedLimits(result, limits) {
 		return PGAAllocationResult{}, datasetReadError(ctx, plan, rowset.ErrCapacity)
 	}
-	facts, decodeErr := decodePGAAllocation(result, plan)
+	facts, decodeErr := decodePGAAllocation(result, plan, pdbContainerID)
 	if err = datasetReadError(ctx, plan, decodeErr); err != nil {
 		return PGAAllocationResult{}, projection.MarkDecodeError(err, decodeErr)
 	}
@@ -161,7 +204,7 @@ func PGAAllocationJSON(ctx context.Context, q rowset.Queryer, options PGAAllocat
 		return nil, err
 	}
 	return readAllocationJSON(ctx, q, plan, limits, func(result session.Result) error {
-		_, err := decodePGAAllocation(result, plan)
+		_, err := decodePGAAllocation(result, plan, 0)
 		return err
 	})
 }

@@ -101,6 +101,83 @@ func TestDecodePGAAllocationValidatesScopeAndKeepsExactFields(t *testing.T) {
 	}
 }
 
+func TestDecodePGAAllocationForPDBScope(t *testing.T) {
+	options := memory.PGAAllocationOptions{OracleVersion: "23.26.4.1.0"}
+	for _, tc := range []struct {
+		name, source, observer, scope string
+		bytes                         session.Value
+	}{
+		{"shared CDB", "0", "77", "executing_instance_pga_allocation", session.Value{Text: "9007199254740993"}},
+		{"connected PDB", "77", "77", "connected_pdb_pga_allocation", session.Value{Text: "9007199254740993"}},
+		{"null PDB bytes", "77", "77", "connected_pdb_pga_allocation", session.Value{Null: true}},
+		{"foreign source", "78", "77", "", session.Value{Text: "8192"}},
+		{"foreign observer", "77", "78", "", session.Value{Text: "8192"}},
+		{"shared row on foreign observer", "0", "78", "", session.Value{Text: "8192"}},
+		{"shared row on root", "0", "1", "", session.Value{Text: "8192"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			row := pgaValues(tc.bytes, tc.observer)
+			row[2] = session.Value{Text: tc.source}
+			result := session.Result{Columns: pgaColumns, Rows: [][]session.Value{row}}
+			got, err := memory.DecodePGAAllocationForPDB(result, options, 77)
+			if tc.scope == "" {
+				if !errors.Is(err, memory.ErrInvalidObservedEvidence) || got.Rows != nil {
+					t.Fatalf("unexpected rejected observation %+v: %v", got, err)
+				}
+				return
+			}
+			want := memory.PGAAllocationRow{
+				Bytes: row[0], Unit: row[1], ContainerID: row[2], SessionContainerID: row[3],
+				InstanceID: row[4], InstanceName: row[5],
+			}
+			if err != nil || got.Provenance.Complete || got.Provenance.Scope != tc.scope ||
+				got.Provenance.Source != "V$PGASTAT" || !slices.Equal(got.Rows, []memory.PGAAllocationRow{want}) {
+				t.Fatalf("unexpected scoped evidence %+v: %v", got, err)
+			}
+		})
+	}
+	shared := pgaValues(session.Value{Text: "8192"}, "77")
+	local := slices.Clone(shared)
+	local[2] = session.Value{Text: "77"}
+	input := session.Result{Columns: pgaColumns, Rows: [][]session.Value{shared, local}}
+	if got, err := memory.DecodePGAAllocationForPDB(input, options, 77); !errors.Is(err, memory.ErrInvalidObservedEvidence) || got.Rows != nil {
+		t.Fatalf("ambiguous source accepted: %+v: %v", got, err)
+	}
+}
+
+func TestReadPGAAllocationForPDBUsesExistingStatementAndRequiresAdmission(t *testing.T) {
+	ref, err := reference.NewReference("sdk", "native", "pga_for_pdb", 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	request := memory.PGAAllocationRequest{
+		Options: memory.PGAAllocationOptions{OracleVersion: "23.26.4.1.0"}, Reference: ref,
+	}
+	calls := 0
+	reader := pgaReader(func(_ context.Context, statement session.Statement) (session.Result, error) {
+		calls++
+		if statement.Text != pgaSQL || len(statement.Args) != 0 || statement.Reference != ref {
+			t.Fatal("opt-in scope issued a different statement")
+		}
+		return session.Result{Columns: pgaColumns}, nil
+	})
+	for _, id := range []uint32{0, 1, 2} {
+		got, err := memory.ReadPGAAllocationForPDB(t.Context(), reader, request, id)
+		if !errors.Is(err, memory.ErrInvalidRequest) || calls != 0 || got.Rows != nil {
+			t.Fatalf("non-user PDB executed a read: id=%d evidence=%+v error=%v", id, got, err)
+		}
+	}
+	old := request
+	old.Options.OracleVersion = "11.2.0.4.0"
+	if _, err := memory.ReadPGAAllocationForPDB(t.Context(), reader, old, 77); !errors.Is(err, memory.ErrUnsupportedVersion) || calls != 0 {
+		t.Fatalf("unsupported Oracle version executed a read: %v", err)
+	}
+	got, err := memory.ReadPGAAllocationForPDB(t.Context(), reader, request, 77)
+	if err != nil || calls != 1 || !got.Provenance.Complete || got.Provenance.Scope != "" || got.Rows == nil || len(got.Rows) != 0 {
+		t.Fatalf("unexpected completed empty evidence %+v: %v, calls=%d", got, err, calls)
+	}
+}
+
 type pgaReader func(context.Context, session.Statement) (session.Result, error)
 
 func (fn pgaReader) Query(ctx context.Context, stmt session.Statement) (session.Result, error) {

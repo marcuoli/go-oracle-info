@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add opt-in PGA allocation reads for an admitted PDB and preserve shared-CDB and connected-PDB scope (#308).
+
 - Add scoped read-only TDE activation and encrypted tablespace metadata. Keep keystore availability unknown (#166).
 
 - Add selected application DDL, assigned profile limits, separate audit configuration readers, and snapshot-scoped critical-table metrics.
