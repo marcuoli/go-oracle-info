@@ -29,11 +29,19 @@ V$ controlfile metadata can be queried without an open dictionary when Oracle
 and the caller's privileges permit; successful collection is still required.
 
 DatabaseFilesResult.StorageType returns ASM, FileSystem or ASM+FileSystem from
-all selected data/temp paths. Missing names, incomplete sources or unsupported Exascale @vault paths remain unknown.
-It does not classify hardware. The separate catalog.VisibleCellCountSQL returns
-global visible cell presence; a positive count identifies visible cell
-infrastructure, zero only describes this admitted source and failure is unknown.
-Neither source establishes physical RAC completeness or per-file backing media.
+all selected data/temp paths. Missing names, incomplete sources or unsupported
+Exascale @vault paths leave the file type unknown.
+
+Use engineeredsystem/catalog.ReadVisibleCellCount for complete GV$CELL evidence
+on the existing admitted numeric release families (12, 18, 19, 21, and 23).
+ResolveStoragePlatform combines that evidence with the file type and admitted
+same-endpoint Autonomous PDB observations. A positive count establishes visible
+Exadata infrastructure. A zero count records empty visibility. A missing or
+incomplete count leaves cell visibility unknown. The authenticated service and
+open PDB identity can qualify ASM independently. The result records which
+source established Exadata. It covers platform evidence and leaves per-file
+placement and physical RAC membership outside its scope. Use the same pure
+resolver with already admitted recorded evidence.
 
 The root Client facade supplies DatabaseFiles and DatabaseFilesJSON after
 observing the source release. Native rows are the actual database/sql cursor;

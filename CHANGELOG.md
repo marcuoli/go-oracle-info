@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Resolve Exadata from admitted visible-cell or Autonomous PDB storage evidence and retain its provenance.
+
 - Add opt-in PGA allocation reads for an admitted PDB and preserve shared-CDB and connected-PDB scope (#308).
 
 - Add scoped read-only TDE activation and encrypted tablespace metadata. Keep keystore availability unknown (#166).

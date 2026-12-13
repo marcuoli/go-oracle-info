@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 
+	"github.com/marcuoli/go-oracle-info/internal/numeric"
 	"github.com/marcuoli/go-oracle-session/rowset"
 	"github.com/marcuoli/go-oracle-session/session"
 	"github.com/marcuoli/go-sqltemplate/reference"
@@ -15,6 +16,8 @@ import (
 // zero means no cells visible in this source, not proof of physical hardware
 // family, per-file placement or complete RAC membership. A failed query is unknown.
 const VisibleCellCountSQL = "SELECT COUNT(*) AS VALUE FROM GV$CELL"
+
+const visibleCellCountScope = "visible_reporter_cell_row_count_not_physical_hardware_or_rac_proof"
 
 // VisibleCellCountRow preserves source values and SQL NULL without application policy.
 type VisibleCellCountRow struct{ Count session.Value }
@@ -38,6 +41,23 @@ type VisibleCellCountResult struct {
 	Rows       []VisibleCellCountRow
 }
 
+// CompleteCount returns the exact decimal count from one complete, unsampled
+// visible-cell aggregate. The caller admits the endpoint identity and freshness
+// of saved evidence. The boolean reports whether the count was available.
+func (result VisibleCellCountResult) CompleteCount() (session.Value, bool) {
+	provenance := result.Provenance
+	if provenance.Source != "GV$CELL" || provenance.Scope != visibleCellCountScope ||
+		!provenance.Complete || provenance.Limit != 0 || len(result.Rows) != 1 ||
+		datasetMajor(provenance.OracleMajor) != nil {
+		return session.Value{Null: true}, false
+	}
+	count := result.Rows[0].Count
+	if count.Null || !numeric.IsUnsignedInteger(count.Text) {
+		return session.Value{Null: true}, false
+	}
+	return count, true
+}
+
 // VisibleCellCountStatement selects reviewed SQL with bound values, owning no connection.
 func VisibleCellCountStatement(options VisibleCellCountOptions) (string, []any, error) {
 	p, err := visibleCellCountDatasetPlan(options)
@@ -49,7 +69,7 @@ func visibleCellCountDatasetPlan(options VisibleCellCountOptions) (datasetSelect
 		return datasetSelection{}, err
 	}
 	query := VisibleCellCountSQL
-	return datasetSelection{sql: query, args: nil, schema: []rowset.Column{{Name: "VALUE", Kind: rowset.Integer}}, provenance: DatasetProvenance{Source: "GV$CELL", OracleMajor: options.OracleMajor, Scope: "visible_reporter_cell_row_count_not_physical_hardware_or_rac_proof"}}, nil
+	return datasetSelection{sql: query, args: nil, schema: []rowset.Column{{Name: "VALUE", Kind: rowset.Integer}}, provenance: DatasetProvenance{Source: "GV$CELL", OracleMajor: options.OracleMajor, Scope: visibleCellCountScope}}, nil
 }
 
 // DecodeVisibleCellCount validates the entire shape and every row before returning facts.

@@ -2588,6 +2588,7 @@ func (options ConfigurationOptions) StatementObjects(executionErr error) ([]diag
 func (options ConnectedCellsOptions) StatementObjects(executionErr error) ([]diagnostic.ObjectStatus, error)
 func (options MetadataOptions) StatementObjects(executionErr error) ([]diagnostic.ObjectStatus, error)
 func (options VisibleCellCountOptions) StatementObjects(executionErr error) ([]diagnostic.ObjectStatus, error)
+func (result VisibleCellCountResult) CompleteCount() (session.Value, bool)
 ~~~
 
 ### Constants
@@ -7484,6 +7485,11 @@ func (e *Error) Unwrap() error
 ### Types
 
 ~~~go
+type AutonomousPDBStorageEvidence struct {
+	ContainerID  uint32
+	OpenMode     string
+	CloudService string
+}
 type BlockChangeTrackingFile struct {
 	PhysicalFileIdentity
 	Status, FileName, Bytes session.Value
@@ -7563,6 +7569,7 @@ type Error struct {
 
 }// contains filtered or unexported fields
 
+type ExadataEvidenceSource string
 type FileBackupMode struct {
 	FileHealthIdentity
 	Status, StartSCN, StartTime session.Value
@@ -7751,6 +7758,10 @@ type Segment struct {
 type SegmentsResult struct {
 	Provenance Provenance
 	Rows       []Segment
+}
+type StoragePlatformResult struct {
+	VisibleCellCount session.Value
+	ExadataEvidence  ExadataEvidenceSource
 }
 type Tablespace struct {
 	ReportingInstanceID    session.Value
@@ -7941,6 +7952,7 @@ func RecoveryAreaStatement(options RecoveryAreaOptions) (string, error)
 func RecoveryAreaUsageJSON(ctx context.Context, q rowset.Queryer, options RecoveryAreaOptions, limits rowset.Limits) (json.RawMessage, error)
 func RecoveryAreaUsageRows(ctx context.Context, q rowset.Queryer, options RecoveryAreaOptions) (*sql.Rows, error)
 func RecoveryAreaUsageStatement(options RecoveryAreaOptions) (string, error)
+func ResolveStoragePlatform(fileType session.Value, cells catalog.VisibleCellCountResult, autonomous AutonomousPDBStorageEvidence) StoragePlatformResult
 func SGAComponentsJSON(ctx context.Context, q rowset.Queryer, major int, filter InstanceFilter, limits rowset.Limits) (json.RawMessage, error)
 func SGAComponentsJSONWithOptions(ctx context.Context, q rowset.Queryer, options SGAComponentsOptions, limits rowset.Limits) (json.RawMessage, error)
 func SGAComponentsRows(ctx context.Context, q rowset.Queryer, major int, filter InstanceFilter) (*sql.Rows, error)
@@ -7976,6 +7988,8 @@ func (r DatabaseFilesResult) StorageType() session.Value
 ### Constants
 
 - `DatafileSizeSQL`
+- `ExadataAutonomousPDB`
+- `ExadataVisibleCells`
 - `PhysicalFileNonCDB`
 - `PhysicalFileRoot`
 - `StorageTypeSQL`
