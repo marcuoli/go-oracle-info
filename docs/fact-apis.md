@@ -286,3 +286,31 @@ configurations remain unqualified.
 `database.ReadTDEActivation` and `database.ReadEncryptedTablespaces` are independent
 read-only TDE fact families with Statement, Decode, Read, Rows and JSON paths.
 See [TDE metadata and the scope matrix](upgrade-readiness.md#read-only-tde-metadata).
+
+## View default collation
+
+Use the [view collation adapters](api-reference.md#objects) for the current
+edition's view default collation in the caller's admitted container.
+`ViewCollationStatement` projects OWNER, VIEW_NAME and DEFAULT_COLLATION from
+SYS.DBA_VIEWS for an explicit set of owners with binary matching. The caller
+needs dictionary access to this view. Column collations and the text extracted
+by the application DDL reader are independent facts.
+
+| Observed numeric Oracle release | Selection |
+| --- | --- |
+| 9.2, 10.1, 10.2, 11.1, 11.2, 12.1 | Unsupported before SQL |
+| 12.2, 18, 19, 21, 23 and 26ai on the numeric 23.26 series | Select the documented DEFAULT_COLLATION column |
+
+Oracle's 12.2 reference documents the field in
+[ALL_VIEWS](https://docs.oracle.com/en/database/oracle/oracle-database/12.2/refrn/ALL_VIEWS.html)
+and the same layout for [DBA_VIEWS](https://docs.oracle.com/en/database/oracle/oracle-database/12.2/refrn/DBA_VIEWS.html).
+The [19c](https://docs.oracle.com/en/database/oracle/oracle-database/19/refrn/ALL_VIEWS.html)
+and [26ai](https://docs.oracle.com/en/database/oracle/oracle-database/26/refrn/ALL_VIEWS.html)
+references retain the field.
+
+The typed and JSON readers preserve SQL NULL and distinguish successful empty
+results from an unavailable dictionary, a failed read or an exceeded budget.
+The native Rows adapter hands cursor ownership to the caller. Native typed
+collection was verified on direct OPEN PDB connections at 19.3.0.0.0 and
+23.26.4.1.0. Other release and account combinations, and native Rows/JSON
+execution, remain outside those observations.
