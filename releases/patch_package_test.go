@@ -19,13 +19,13 @@ func TestBundledPatchPackageSelection(t *testing.T) {
 	}{
 		{"19c Linux DB RU", "19", DatabaseRU, LinuxX8664, "19.33", "19.33.0.0.261020", "KB111276", "KB111276", "2026-10-20", 39915792, 13},
 		{"19c Linux GI RU", "19", GridInfrastructureRU, LinuxX8664, "19.33", "19.33.0.0.261020", "KB111276", "KB111276", "2026-10-20", 39922757, 13},
-		{"19c Windows DB bundle", "19", WindowsDatabaseBundle, WindowsX64, "19.32", "19.32.0.0.260721", "KB111276", "KB111276", "2026-07-21", 39418910, 12},
+		{"19c Windows DB bundle", "19", WindowsDatabaseBundle, WindowsX64, "19.33", "19.33.0.0.261020", "39898799", "", "", 39898799, 0},
 		{"19c Windows Data Pump", "19", DataPumpBundle, WindowsX64, "19.33", "19.33.0", "KB107134", "KB107134", "2026-10-20", 40160961, 12},
 		{"19c Linux Data Pump", "19", DataPumpBundle, LinuxX8664, "19.33", "19.33.0", "KB107134", "KB107134", "2026-10-20", 40057600, 13},
 		{"18c DB combo", "18", DatabaseCombo, LinuxX8664, "18.17", "18.17.0.0.220118", "KB910370", "KB910370", "2022-01-18", 33567275, 13},
 		{"18c GI combo", "18", GridInfrastructureCombo, LinuxX8664, "18.17", "18.17.0.0.220118", "KB910370", "KB910370", "2022-01-18", 33567276, 13},
-		{"19c DB MRP", "19", DatabaseMRP, LinuxX8664, "19.20", "19.20.0.0.230815", "KB111276", "2521164.1", "2023-08-15", 35656870, 13},
-		{"19c GI MRP", "19", GridInfrastructureMRP, LinuxX8664, "19.20", "19.20.0.0.230815", "KB111276", "2521164.1", "2023-08-15", 35656840, 13},
+		{"19c DB MRP", "19", DatabaseMRP, LinuxX8664, "19.33", "19.33.0.0.261117", "KB111276", "", "2026-11-17", 40196156, 0},
+		{"19c GI MRP", "19", GridInfrastructureMRP, LinuxX8664, "19.33", "19.33.0.0.261117", "KB111276", "", "2026-11-17", 40196150, 0},
 		{"19c OJVM", "19", OJVM, LinuxX8664, "19.33", "19.33.0.0.261020", "KB111276", "KB111276", "2026-10-20", 39803650, 13},
 		{"19c JDK", "19", JDK, LinuxX8664, "19.33", "19.33.0.0.261030", "KB111276", "KB111276", "2026-10-30", 40192005, 13},
 		{"21c JDK", "21", JDK, LinuxX8664, "21.24", "21.24.0.0.261030", "KB117472", "KB117472", "2026-10-30", 40192133, 13},
@@ -41,12 +41,21 @@ func TestBundledPatchPackageSelection(t *testing.T) {
 				t.Fatal(err)
 			}
 			a := latest.Artifact
+			platformIDMatches := a.PlatformID == nil && tc.platformID == 0 ||
+				a.PlatformID != nil && *a.PlatformID == tc.platformID
 			if latest.Filter != filter || latest.Train != tc.train || latest.Version != tc.version || latest.AsOf != catalog.AsOf ||
-				a.Number != tc.number || a.MOSPlatform != tc.platform || a.PlatformID == nil || *a.PlatformID != tc.platformID ||
+				a.Number != tc.number || a.MOSPlatform != tc.platform || !platformIDMatches ||
 				a.ReleaseDate != tc.releaseDate || a.RecordedSourceID != tc.recorded {
 				t.Fatalf("unexpected package: %+v", latest)
 			}
-			for _, id := range []string{"local-patch-export", tc.source} {
+			sources := []string{tc.source}
+			if tc.recorded != "" {
+				sources = append(sources, "local-patch-export")
+			}
+			if tc.family == WindowsDatabaseBundle {
+				sources = append(sources, "KB929633", "CPU359")
+			}
+			for _, id := range sources {
 				if !slices.ContainsFunc(latest.Sources, func(source Source) bool { return source.ID == id && source.SHA256 != "" }) {
 					t.Fatalf("missing verified source reference %s: %+v", id, latest.Sources)
 				}
@@ -71,7 +80,7 @@ func TestExactPatchPackageDoesNotWidenOrSubstitute(t *testing.T) {
 		family                  PatchFamily
 		want                    error
 	}{
-		{"19", WindowsX64, "19.33", WindowsDatabaseBundle, ErrPatchPackageUnavailable},
+		{"19", WindowsX64, "19.34", WindowsDatabaseBundle, ErrPatchPackageUnavailable},
 		{"19", WindowsX64, "19.33", DatabaseRU, ErrPatchPackageUnavailable},
 		{"19", LinuxX8664, "19.32", WindowsDatabaseBundle, ErrPatchPackageUnavailable},
 		{"19", WindowsX64, "19.20", DatabaseMRP, ErrPatchPackageUnavailable},
@@ -88,6 +97,10 @@ func TestExactPatchPackageDoesNotWidenOrSubstitute(t *testing.T) {
 		if result, err := catalog.ExactPatchPackage(filter, tc.version); !errors.Is(err, tc.want) || result.Artifact.Number != 0 {
 			t.Errorf("exact %v %q = %+v, %v; want %v", filter, tc.version, result, err, tc.want)
 		}
+	}
+	olderWindows, err := catalog.ExactPatchPackage(PatchPackageFilter{Line: "19", Platform: WindowsX64, Family: WindowsDatabaseBundle}, "19.32")
+	if err != nil || olderWindows.Artifact.Number != 39418910 || olderWindows.Artifact.ReleaseDate != "2026-07-21" {
+		t.Fatalf("older exact Windows bundle = %+v, %v", olderWindows, err)
 	}
 	filter := PatchPackageFilter{Line: "19", Platform: LinuxX8664, Family: JDK}
 	exact, err := catalog.ExactPatchPackage(filter, "19.32.0.0.260721")

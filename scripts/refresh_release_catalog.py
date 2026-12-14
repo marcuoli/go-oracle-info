@@ -12,15 +12,12 @@ from tempfile import TemporaryDirectory
 
 from direct_catalog_sources import COMMIT, reviewed_catalogs, validate_review, verify_file
 from seed_release_catalog import (
-    LEGACY_PATCH_EXPORT, LOCAL_PATCH_EXPORT, LOCAL_PATCH_EXPORT_TITLE, oda_catalog, read_json, sha, write_catalogs,
+    LEGACY_PATCH_EXPORT, LOCAL_PATCH_EXPORT, LOCAL_PATCH_EXPORT_TITLE, archived_source, key_json, oda_catalog,
+    read_json, sha, write_catalogs,
 )
 
 PRODUCTS = ("database", "exadata", "oda", "supercluster")
 VERSION = re.compile(r"v(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)")
-
-
-def key_json(value):
-    return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
 
 
 def original_id(id_):
@@ -93,8 +90,8 @@ def prior_aliases(old, fresh):
             continue
         # A rolling article can remove historical rows. Any retained row must
         # resolve to the source snapshot it used, including the old check date.
-        pin = f"{original_id(id_)}@{sha(key_json(value).encode())}"
-        archived = dict(value, id=pin)
+        archived = archived_source(value)
+        pin = archived["id"]
         if pin in sources and sources[pin] != archived:
             raise ValueError(f"source snapshot collision: {pin}")
         sources[pin] = archived
@@ -347,7 +344,9 @@ def main():
                 else None for product in PRODUCTS}
     as_of = datetime.fromisoformat(review["reviewed_utc"]).astimezone(timezone.utc).date().isoformat()
     candidates = reviewed_catalogs(review["checks"], as_of, previous)
-    candidates["oda"] = oda_catalog(oda_captures, as_of)
+    oda_public = oda_catalog(oda_captures, as_of)
+    oda_reviewed = candidates["oda"]
+    candidates["oda"] = merge_catalog(oda_public, oda_reviewed) if oda_reviewed["patches"] else oda_public
     results = [
         merge_catalog(previous[product], candidates[product]) if previous[product] else candidates[product]
         for product in PRODUCTS

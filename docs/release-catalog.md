@@ -265,10 +265,19 @@ scope review.
    changes are found. See [publication and resume](mirroring.md).
 
 ```powershell
-python -B scripts/capture_oda_release_sources.py --output-dir <V-oda-evidence-dir>
+python -B scripts/capture_oda_release_sources.py --previous-capture <V-complete-oda-capture> --output-dir <V-oda-evidence-dir>
 python -B scripts/refresh_release_catalog.py refresh --version v0.X.Y --review <V-review.json> --oda-captures <V-oda-evidence-dir> --output-dir <V-preview-dir>
 ./scripts/publish_module.ps1 -Action Check -Version v0.X.Y -Review <V-review.json> -OdaCaptures <V-oda-evidence-dir> -EvidenceDirectory <V-release-evidence-dir>
 ```
+
+The Oracle Help Center bookshelf lists the current ODA release and a short set
+of earlier bookshelves. Pass the retained complete ODA capture directory with
+its original `index.html` and `sources.json`. The collector verifies the saved
+index hash, prefers current links for releases present on both pages, and
+fetches the patch tables or archive notes from their Oracle URLs. The manifest
+records which release links were discovered in the retained index and retains
+that index's original capture time. A complete legacy index still works
+without the prior capture argument.
 
 ### Direct Oracle review
 
@@ -290,9 +299,10 @@ time. The 24-hour release window starts at the oldest applicability check or ove
 | `exadata_patches` | MOS KB153930 / 888828.1, scoped to the documented software and packages. | Exadata software patches and full-stack bundles. |
 | `exadata_availability` | Oracle's public availability notice for the exact builds. | Release facts. |
 | `oda` | Public Oracle release index and captured patch tables or archived release notes. | Extracted from the checked capture. |
+| `oda_patches` (optional) | Exact MOS package details when an ODA patch table refers to a MOS article for its component rows. | Reviewed ODA patch groups with the exact number and appliance, image or home scope for each artifact. |
 | `supercluster` | MOS QFSDP results or patch details for the reviewed hardware and software scope. | SuperCluster patch groups and packages. |
 
-For ODA, set `result: "oda_capture"`. For the other roles, use
+For public ODA capture, set `result: "oda_capture"`. For the other roles, use
 `result: "no_changes"` with no records or `result: "updated"` with one or more
 records. Enter the fields from a catalog release or patch record and omit
 `source`. The tool assigns provenance from the check's document identifier and

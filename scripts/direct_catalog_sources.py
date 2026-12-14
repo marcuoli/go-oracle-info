@@ -15,8 +15,10 @@ ROLES = {
     "exadata_patches": ("exadata", "mos", "patches"),
     "exadata_availability": ("exadata", "public", "releases"),
     "oda": ("oda", "public", None),
+    "oda_patches": ("oda", "mos", "patches"),
     "supercluster": ("supercluster", "mos", "patches"),
 }
+REQUIRED_ROLES = ROLES.keys() - {"oda_patches"}
 MOS_ARTICLES = {
     "database_patches": ("KB106822", "888.1"),
     "database_roadmap": ("PNEWS1360", "742060.1"),
@@ -119,7 +121,7 @@ def validate_records(check, field):
     result = check.get("result")
     if field is None:
         if records != [] or result != "oda_capture":
-            raise ValueError("ODA updates must come from the bound public capture")
+            raise ValueError("public ODA updates must come from the bound public capture")
         return
     if not isinstance(records, list) or result != ("updated" if records else "no_changes"):
         raise ValueError("review must record updates or an explicit no-change result")
@@ -132,10 +134,15 @@ def validate_records(check, field):
         validate_fields(row, PATCH_FIELDS, {"line", "kind"})
         if "version" not in row and "source_name" not in row:
             raise ValueError("reviewed patch needs a version or Oracle source name")
-        for artifact in row.get("artifacts", []):
+        artifacts = row.get("artifacts", [])
+        if check.get("role") == "oda_patches" and not artifacts:
+            raise ValueError("reviewed ODA patch groups need an exact package")
+        for artifact in artifacts:
             validate_fields(artifact, ARTIFACT_FIELDS, set())
             if not artifact.get("number") and not artifact.get("version"):
                 raise ValueError("reviewed package needs a patch number or exact version")
+            if check.get("role") == "oda_patches" and not (artifact.get("number") and artifact.get("scope")):
+                raise ValueError("reviewed ODA packages need the exact number and scope")
             if "corroborated_by" in artifact:
                 supplemental = artifact["corroborated_by"]
                 if (not supplemental
@@ -202,7 +209,7 @@ def validate_review(review, version, oda, evidence_root, now):
         proof = (evidence_path(evidence_root, check["evidence"]), check["evidence_sha256"], f"{role} evidence")
         verify_file(*proof)
         proofs.append(proof)
-    if evidence_roles != ROLES.keys():
+    if not REQUIRED_ROLES <= evidence_roles:
         raise ValueError("review must cover each required Oracle authority")
     return min(review_times) + timedelta(hours=24), proofs
 
@@ -210,7 +217,7 @@ def validate_review(review, version, oda, evidence_root, now):
 def reviewed_catalogs(checks, as_of, previous):
     products = {
         product: dict(sources={}, releases=[], patches=[], coverage=[])
-        for product in ("database", "exadata", "supercluster")
+        for product in ("database", "exadata", "oda", "supercluster")
     }
     # A secondary authority can corroborate one package without supplying a
     # new catalog record. Its dated evidence must be reviewed for this product.
@@ -244,6 +251,6 @@ def reviewed_catalogs(checks, as_of, previous):
         update[field].extend(dict(row, source=origin) for row in records)
     return {
         product: catalog(product, as_of, list(update["sources"].values()), update["releases"],
-                         update["patches"], update["coverage"], (previous[product] or {}).get("notes", []))
+                         update["patches"], update["coverage"], (previous.get(product) or {}).get("notes", []))
         for product, update in products.items()
     }

@@ -13,7 +13,14 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urljoin, urlsplit
 from urllib.request import Request, urlopen
 
+from direct_catalog_sources import evidence_time, verify_file
+
 INDEX = "https://docs.oracle.com/en/engineered-systems/oracle-database-appliance/"
+ODA_PATH = urlsplit(INDEX).path
+RELEASE = r"\d+(?:\.\d+)+"
+OLD_RELEASE_LINK = re.compile(rf"(?:Get Started with Oracle Database Appliance )?Release ({RELEASE})(?: \(X10\))?")
+BOOK_PATH = re.compile(rf"{ODA_PATH}({RELEASE})/(?:[a-z][a-z0-9-]*/)?[a-z][a-z0-9-]*\.html")
+MIN_RELEASES = 35
 
 
 class Links(HTMLParser):
@@ -42,6 +49,38 @@ class Links(HTMLParser):
 def is_oracle_docs(url):
     parsed = urlsplit(url)
     return parsed.scheme == "https" and parsed.hostname == "docs.oracle.com"
+
+
+def release_indexes(index_url, page):
+    """Read legacy release links and versioned documentation links on the bookshelf."""
+    indexes = {}
+    for href, title in Links(page).links:
+        url = urljoin(index_url, href)
+        if not is_oracle_docs(url):
+            continue
+        version = OLD_RELEASE_LINK.fullmatch(title)
+        if version and (urlsplit(url).path.startswith(ODA_PATH) or urlsplit(url).path.startswith("/cd/")):
+            indexes[version[1]] = url
+            continue
+        version = BOOK_PATH.fullmatch(urlsplit(url).path)
+        if version:
+            indexes.setdefault(version[1], urljoin(url, f"{ODA_PATH}{version[1]}/index.html"))
+    return indexes
+
+
+def retained_release_indexes(root):
+    """Recover release links from the exact saved index of a complete prior capture."""
+    receipt = json.loads((root / "sources.json").read_bytes())
+    url, digest = receipt["index_url"], receipt["index_sha256"]
+    if not is_oracle_docs(url) or urlsplit(url).path.rstrip("/") != ODA_PATH.rstrip("/"):
+        raise ValueError("unexpected retained ODA index URL")
+    checked_utc = receipt["checked_utc"]
+    evidence_time(checked_utc, "retained ODA index capture")
+    data = verify_file(root / "index.html", digest, "retained ODA index")
+    indexes = release_indexes(url, data)
+    if len(indexes) < MIN_RELEASES:
+        raise ValueError("retained ODA index does not contain the complete historical release list")
+    return indexes, (url, data, checked_utc)
 
 
 def get(url):
@@ -96,22 +135,29 @@ def capture_release(root, release, index_url):
 def main():
     args = argparse.ArgumentParser(description=__doc__)
     args.add_argument("--output-dir", type=Path, required=True)
-    root = args.parse_args().output_dir
+    args.add_argument("--previous-capture", type=Path, help="prior complete ODA capture with its saved index and receipt")
+    options = args.parse_args()
+    root = options.output_dir
     index_url, data = get(INDEX)
-    indexes = {}
-    for url, title in Links(data).links:
-        version = re.fullmatch(r"(?:Get Started with Oracle Database Appliance )?Release (\d+(?:\.\d+)+)(?: \(X10\))?", title)
-        url = urljoin(index_url, url)
-        if version and is_oracle_docs(url):
-            indexes[version[1]] = url
-    if len(indexes) < 35:
-        raise ValueError("ODA documentation index is incomplete or its format has changed")
+    current = release_indexes(index_url, data)
+    if not current:
+        raise ValueError("ODA documentation index contains no recognized current releases")
+    retained, historical = retained_release_indexes(options.previous_capture) if options.previous_capture else ({}, None)
+    indexes = retained | current
+    if len(indexes) < MIN_RELEASES:
+        raise ValueError("ODA documentation index requires --previous-capture to retain historical release discovery")
     root.mkdir(parents=True, exist_ok=False)
     index = save(root, "index.html", index_url, data)
     with ThreadPoolExecutor(max_workers=4) as workers:
         releases = list(workers.map(lambda item: capture_release(root, *item), indexes.items()))
     receipt = dict(index_url=index["url"], index_sha256=index["sha256"],
                    checked_utc=datetime.now(timezone.utc).isoformat(), releases=releases)
+    if historical and retained.keys() - current.keys():
+        url, data, checked_utc = historical
+        receipt["historical_index"] = dict(save(root, "historical-index.html", url, data), checked_utc=checked_utc)
+        for record in releases:
+            if record["release"] not in current:
+                record["historical_index"] = True
     (root / "sources.json").write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
     print(f"{len(releases)} releases, {sum(r['status'] == 'patch_table' for r in releases)} patch tables")
     for record in releases:

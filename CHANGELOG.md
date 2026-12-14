@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Discover versioned Oracle Database Appliance bookshelves while preserving historical catalog provenance.
+
+- Refresh scoped Database, Exadata, Oracle Database Appliance and SuperCluster patch observations. The publication date for Windows x64 bundle 39898799 remains unset.
+
 - Capture selected procedure, function, package body, type specification and type body definitions through the existing read-only application DDL API (#312).
 
 - Read exact table partition and subpartition definitions and ordered partitioning keys separately from statistics and counts (#313).
