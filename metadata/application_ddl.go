@@ -16,16 +16,22 @@ import (
 type ApplicationKind string
 
 const (
-	ApplicationTable      ApplicationKind = "TABLE"
-	ApplicationIndex      ApplicationKind = "INDEX"
-	ApplicationConstraint ApplicationKind = "CONSTRAINT"
-	ApplicationForeignKey ApplicationKind = "REF_CONSTRAINT"
-	ApplicationView       ApplicationKind = "VIEW"
-	ApplicationPackage    ApplicationKind = "PACKAGE_SPEC"
+	ApplicationTable       ApplicationKind = "TABLE"
+	ApplicationIndex       ApplicationKind = "INDEX"
+	ApplicationConstraint  ApplicationKind = "CONSTRAINT"
+	ApplicationForeignKey  ApplicationKind = "REF_CONSTRAINT"
+	ApplicationView        ApplicationKind = "VIEW"
+	ApplicationPackage     ApplicationKind = "PACKAGE_SPEC"
+	ApplicationProcedure   ApplicationKind = "PROCEDURE"
+	ApplicationFunction    ApplicationKind = "FUNCTION"
+	ApplicationPackageBody ApplicationKind = "PACKAGE_BODY"
+	ApplicationType        ApplicationKind = "TYPE_SPEC"
+	ApplicationTypeBody    ApplicationKind = "TYPE_BODY"
 )
 
 // ApplicationOptions selects one caller-approved application object. Owner and
-// name are exact dictionary names. Package capture is specification only.
+// name are exact dictionary names. Package and type specifications have distinct
+// kinds from their bodies. Editioned objects use the caller's connected edition.
 // The returned DDL is private, unredacted evidence, which can include literals
 // or references from the selected object's own definition.
 type ApplicationOptions struct {
@@ -49,7 +55,8 @@ func selectApplication(options ApplicationOptions) (selection, error) {
 		return selection{}, ErrUnsupportedVersion
 	}
 	switch options.Kind {
-	case ApplicationTable, ApplicationIndex, ApplicationConstraint, ApplicationForeignKey, ApplicationView, ApplicationPackage:
+	case ApplicationTable, ApplicationIndex, ApplicationConstraint, ApplicationForeignKey, ApplicationView,
+		ApplicationProcedure, ApplicationFunction, ApplicationPackage, ApplicationPackageBody, ApplicationType, ApplicationTypeBody:
 	default:
 		return selection{}, ErrInvalidRequest
 	}

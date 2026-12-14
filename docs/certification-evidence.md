@@ -4,8 +4,10 @@
 
 The metadata package captures one exact owner, type, and name selected by the
 caller. The supported requests are TABLE, INDEX, CONSTRAINT, REF_CONSTRAINT,
-VIEW, and PACKAGE_SPEC. Use REF_CONSTRAINT for a foreign key. The package
-request reads the specification. Callers admit an ordinary application object
+VIEW, PROCEDURE, FUNCTION, PACKAGE_SPEC, PACKAGE_BODY, TYPE_SPEC, and TYPE_BODY.
+Use REF_CONSTRAINT for a foreign key. Select package and type specifications
+and bodies independently. Editioned definitions resolve in the caller's
+connected edition. Callers admit an ordinary application object
 and keep the returned unredacted definition in private evidence. A selected
 object's text can itself contain literals or references. Capture never executes
 that text, opens a database link, or reads a user or database-link definition.
