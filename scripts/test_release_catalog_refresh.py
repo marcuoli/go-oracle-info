@@ -6,10 +6,96 @@ import tempfile
 import unittest
 from unittest import mock
 
+import capture_oda_release_sources as capture_oda
 import refresh_release_catalog as refresh
-from direct_catalog_sources import MOS_ARTICLES, ROLES, reviewed_catalogs, validate_review
+from direct_catalog_sources import MOS_ARTICLES, ROLES, reviewed_catalogs, validate_records, validate_review
 from refresh_release_catalog import merge_catalog
-from seed_release_catalog import sha, write_catalogs
+from seed_release_catalog import archived_source, oda_catalog, sha, source, write_catalogs
+
+
+class OdaCaptureTests(unittest.TestCase):
+    def test_bookshelf_discovers_current_and_earlier_releases(self):
+        links = b"""
+          <a href="/en/engineered-systems/oracle-database-appliance/19.33/odale/overview.html">Overview</a>
+          <a href="/en/engineered-systems/oracle-database-appliance/19.32/books.html">19.32 Bookshelf</a>
+          <a href="/cd/E66274_01/index.htm">Release 12.1.2.5</a>
+          <a href="/en/engineered-systems/exadata/26.1/index.html">Release 26.1</a>
+          <a href="https://example.com/en/engineered-systems/oracle-database-appliance/19.99/books.html">19.99 Bookshelf</a>
+          <a href="/en/engineered-systems/oracle-database-appliance/19.99/zip/archive.zip">Archive</a>
+        """
+        self.assertEqual(capture_oda.release_indexes(capture_oda.INDEX, links), {
+            "19.33": capture_oda.INDEX + "19.33/index.html",
+            "19.32": capture_oda.INDEX + "19.32/index.html",
+            "12.1.2.5": "https://docs.oracle.com/cd/E66274_01/index.htm",
+        })
+
+    def test_retained_index_requires_original_bytes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            index = b"first capture"
+            (root / "index.html").write_bytes(index + b" changed")
+            (root / "sources.json").write_text(json.dumps({
+                "index_url": capture_oda.INDEX, "index_sha256": sha(index),
+                "checked_utc": "2026-11-18T12:00:00Z",
+            }), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "retained ODA index hash mismatch"):
+                capture_oda.retained_release_indexes(root)
+
+    def test_catalog_keeps_separate_historical_index_provenance(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            current, historical = b"current index", b"historical index"
+            (root / "index.html").write_bytes(current)
+            (root / "historical-index.html").write_bytes(historical)
+            rows = "".join(f"<tr><td>Patch {i}</td><td>{31000000 + i}</td></tr>" for i in range(100))
+            patch_table = ("<table><tr><th>Patch Type</th><th>Patch Number</th></tr>"
+                           + rows + "</table>").encode()
+            (root / "19.33.html").write_bytes(patch_table)
+            (root / "sources.json").write_text(json.dumps({
+                "index_url": capture_oda.INDEX, "index_sha256": sha(current),
+                "checked_utc": "2026-12-14T12:00:00Z",
+                "historical_index": {"url": capture_oda.INDEX, "sha256": sha(historical),
+                                     "checked_utc": "2026-11-18T12:00:00Z", "file": "historical-index.html"},
+                "releases": [
+                    {"release": "19.33", "status": "patch_table", "file": "19.33.html",
+                     "url": capture_oda.INDEX + "19.33/cmtrn/oda-patches.html", "sha256": sha(patch_table)},
+                    {"release": "12.1.2.11", "status": "archive_index_only", "historical_index": True},
+                ],
+            }), encoding="utf-8")
+            result = oda_catalog(root, "2026-12-14")
+            archive_id = archived_source(source("oracle-oda-index", "Oracle Database Appliance Documentation",
+                                                capture_oda.INDEX, checked_utc="2026-11-18T12:00:00Z",
+                                                sha256=sha(historical)))["id"]
+            expected = {"19.33": "oracle-oda-index", "12.1.2.11": archive_id}
+            self.assertEqual({item["line"]: item["source"] for item in result["releases"]}, expected)
+            self.assertEqual({item["line"]: item["source"] for item in result["coverage"]},
+                             {"19.33": "oracle-oda-19.33-patches", "12.1.2.11": archive_id})
+            timestamps = {record["id"]: record["checked_utc"] for record in result["sources"]}
+            self.assertEqual(timestamps["oracle-oda-index"], "2026-12-14T12:00:00Z")
+            self.assertEqual(timestamps[archive_id], "2026-11-18T12:00:00Z")
+            baseline = dict(result,
+                            sources=[record for record in result["sources"] if record["id"] != archive_id],
+                            releases=[dict(item, source="oracle-oda-index") for item in result["releases"]],
+                            coverage=[dict(item, source="oracle-oda-index") if item["source"] == archive_id else item
+                                      for item in result["coverage"]])
+            merged = merge_catalog(baseline, result)
+            self.assertEqual({item["line"]: item["source"] for item in merged["releases"]}, expected)
+            self.assertEqual(len(merged["releases"]), len(expected))
+
+    def test_reviewed_oda_packages_requires_exact_package_scope(self):
+        artifact = {"number": 30403643, "scope": "bare_metal"}
+        check = {"role": "oda_patches", "result": "updated", "identifier": "KB937239",
+                 "title": "ODA packages", "url": "https://support.oracle.com/support/?documentId=KB937239",
+                 "checked_utc": "2026-12-14T12:00:00Z", "evidence_sha256": sha(b"article"),
+                 "records": [{"line": "19.33", "version": "19.33.0.1.0", "kind": "iso_image",
+                              "artifacts": [artifact]}]}
+        validate_records(check, "patches")
+        oda = reviewed_catalogs([check], "2026-12-14", {})["oda"]
+        self.assertEqual(oda["patches"][0]["source"], "KB937239")
+        self.assertEqual(oda["patches"][0]["artifacts"], [artifact])
+        del artifact["scope"]
+        with self.assertRaisesRegex(ValueError, "exact number and scope"):
+            validate_records(check, "patches")
 
 
 def fixture(checked="2026-11-19T12:00:00Z"):

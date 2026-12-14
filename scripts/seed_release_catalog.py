@@ -58,6 +58,16 @@ def oracle_url(url):
     return parsed.scheme == "https" and (host == "oracle.com" or host.endswith(".oracle.com"))
 
 
+def key_json(value):
+    return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+
+
+def archived_source(document):
+    """Keep an exact source snapshot under the same logical Oracle source."""
+    origin = document["id"].split("@", 1)[0]
+    return dict(document, id=f"{origin}@{sha(key_json(document).encode())}")
+
+
 def source(id_, title, url=None, **metadata):
     if url and not oracle_url(url):
         raise ValueError(f"non-Oracle source URL for {id_}")
@@ -447,12 +457,21 @@ def oda_catalog(root, as_of):
     if sha((root / "index.html").read_bytes()) != index["sha256"]:
         raise ValueError("ODA index hash mismatch")
     sources, releases, coverage, patches = [index], [], [], []
+    historical_index = None
+    if historical := receipt.get("historical_index"):
+        verified_html(root, historical)
+        historical_index = archived_source(source(index["id"], index["title"], historical["url"],
+                                                   checked_utc=historical["checked_utc"], sha256=historical["sha256"]))
+        sources.append(historical_index)
     identities = set()
     for entry in receipt["releases"]:
         line = entry["release"]
         if not re.fullmatch(VERSION, line):
             raise ValueError(f"unexpected ODA release line {line}")
-        releases.append(dict(line=line, source=index["id"]))
+        release_index = historical_index if entry.get("historical_index") else index
+        if release_index is None:
+            raise ValueError(f"missing retained ODA index for release {line}")
+        releases.append(dict(line=line, source=release_index["id"]))
         if entry["status"] == "patch_table":
             sid = f"oracle-oda-{line}-patches"
             sources.append(source(sid, f"Oracle Database Appliance {line} Patches", entry["url"],
@@ -509,7 +528,7 @@ def oda_catalog(root, as_of):
                     status = "archive_other_release_references"
                 coverage.append(dict(line=line, source=sid, status=status))
         else:
-            coverage.append(dict(line=line, source=index["id"], status="public_index_only"))
+            coverage.append(dict(line=line, source=release_index["id"], status="public_index_only"))
     indexed = {r["line"] for r in releases}
     for patch in patches:
         version = patch.get("version", "")
