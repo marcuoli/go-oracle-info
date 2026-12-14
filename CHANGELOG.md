@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Read effective default collations for views in explicitly selected schemas.
+
 - Discover versioned Oracle Database Appliance bookshelves while preserving historical catalog provenance.
 
 - Refresh scoped Database, Exadata, Oracle Database Appliance and SuperCluster patch observations. The publication date for Windows x64 bundle 39898799 remains unset.

@@ -5074,6 +5074,20 @@ type TimeZoneColumnsResult struct {
 	Provenance DatasetProvenance
 	Rows       []TimeZoneColumn
 }
+type ViewCollation struct{ Owner, Name, DefaultCollation session.Value }
+type ViewCollationOptions struct {
+	OracleVersion string
+	Owners        []string
+}
+type ViewCollationRequest struct {
+	Options   ViewCollationOptions
+	Reference reference.Reference
+	Limits    rowset.Limits
+}
+type ViewCollationResult struct {
+	Provenance DatasetProvenance
+	Rows       []ViewCollation
+}
 ~~~
 
 ### Functions
@@ -5115,6 +5129,7 @@ func DecodeTableStatistics(result session.Result, options TableStatisticsOptions
 func DecodeTables(result session.Result, options TablesOptions) (TablesResult, error)
 func DecodeTablesStatistics(result session.Result, options TablesStatisticsOptions) (TablesStatisticsResult, error)
 func DecodeTimeZoneColumns(result session.Result, options TimeZoneColumnsOptions) (TimeZoneColumnsResult, error)
+func DecodeViewCollations(result session.Result, options ViewCollationOptions) (ViewCollationResult, error)
 func EncryptedColumnsJSON(ctx context.Context, q rowset.Queryer, options EncryptedColumnsOptions, limits rowset.Limits) (json.RawMessage, error)
 func EncryptedColumnsRows(ctx context.Context, q rowset.Queryer, options EncryptedColumnsOptions) (*sql.Rows, error)
 func EncryptedColumnsStatement(options EncryptedColumnsOptions) (string, error)
@@ -5185,6 +5200,7 @@ func ReadTableStatistics(ctx context.Context, reader Reader, request TableStatis
 func ReadTables(ctx context.Context, reader Reader, request TablesRequest) (TablesResult, error)
 func ReadTablesStatistics(ctx context.Context, reader Reader, request TablesStatisticsRequest) (TablesStatisticsResult, error)
 func ReadTimeZoneColumns(ctx context.Context, reader Reader, request TimeZoneColumnsRequest) (TimeZoneColumnsResult, error)
+func ReadViewCollations(ctx context.Context, reader Reader, request ViewCollationRequest) (ViewCollationResult, error)
 func RecycleBinCountsJSON(ctx context.Context, q rowset.Queryer, options RecycleBinCountsOptions, limits rowset.Limits) (json.RawMessage, error)
 func RecycleBinCountsRows(ctx context.Context, q rowset.Queryer, options RecycleBinCountsOptions) (*sql.Rows, error)
 func RecycleBinCountsStatement(options RecycleBinCountsOptions) (string, error)
@@ -5230,6 +5246,9 @@ func TablesStatisticsStatement(options TablesStatisticsOptions) (string, []any, 
 func TimeZoneColumnsJSON(ctx context.Context, q rowset.Queryer, options TimeZoneColumnsOptions, limits rowset.Limits) (json.RawMessage, error)
 func TimeZoneColumnsRows(ctx context.Context, q rowset.Queryer, options TimeZoneColumnsOptions) (*sql.Rows, error)
 func TimeZoneColumnsStatement(options TimeZoneColumnsOptions) (string, error)
+func ViewCollationJSON(ctx context.Context, q rowset.Queryer, options ViewCollationOptions, limits rowset.Limits) (json.RawMessage, error)
+func ViewCollationRows(ctx context.Context, q rowset.Queryer, options ViewCollationOptions) (*sql.Rows, error)
+func ViewCollationStatement(options ViewCollationOptions) (string, []any, error)
 ~~~
 
 ### Methods
