@@ -239,6 +239,8 @@ func (c *Client) InvalidObjects(ctx context.Context, owners ...string) (*sql.Row
 func (c *Client) InvalidObjectsJSON(ctx context.Context, owners []string, limits ...JSONLimits) (json.RawMessage, error)
 func (c *Client) InvalidObjectsRows(ctx context.Context, owners []string) (*sql.Rows, error)
 func (c *Client) InvalidObjectsRowsJSON(ctx context.Context, owners []string, limits ...JSONLimits) (json.RawMessage, error)
+func (c *Client) LOBOwnership(ctx context.Context, options storage.LOBOwnershipOptions) (*sql.Rows, error)
+func (c *Client) LOBOwnershipJSON(ctx context.Context, options storage.LOBOwnershipOptions, limits ...JSONLimits) (json.RawMessage, error)
 func (c *Client) ListenerNetworks(ctx context.Context) (*sql.Rows, error)
 func (c *Client) ListenerNetworksJSON(ctx context.Context, limits ...JSONLimits) (json.RawMessage, error)
 func (c *Client) LongColumns(ctx context.Context) (*sql.Rows, error)
@@ -354,6 +356,10 @@ func (c *Client) TableMetadata(ctx context.Context, filter DictionaryFilter) (*s
 func (c *Client) TableMetadataJSON(ctx context.Context, filter DictionaryFilter, limits ...JSONLimits) (json.RawMessage, error)
 func (c *Client) TableMetric(ctx context.Context, options objects.TableMetricOptions) (*sql.Rows, error)
 func (c *Client) TableMetricJSON(ctx context.Context, options objects.TableMetricOptions, limits ...JSONLimits) (json.RawMessage, error)
+func (c *Client) TablePartitionDefinitions(ctx context.Context, options objects.TablePartitionOptions) (*sql.Rows, error)
+func (c *Client) TablePartitionDefinitionsJSON(ctx context.Context, options objects.TablePartitionOptions, limits ...JSONLimits) (json.RawMessage, error)
+func (c *Client) TablePartitionKeys(ctx context.Context, options objects.TablePartitionOptions) (*sql.Rows, error)
+func (c *Client) TablePartitionKeysJSON(ctx context.Context, options objects.TablePartitionOptions, limits ...JSONLimits) (json.RawMessage, error)
 func (c *Client) TableSnapshot(ctx context.Context) (*sql.Rows, error)
 func (c *Client) TableSnapshotJSON(ctx context.Context, limits ...JSONLimits) (json.RawMessage, error)
 func (c *Client) Tablespaces(ctx context.Context) (*sql.Rows, error)
@@ -4407,9 +4413,14 @@ func (e *Error) Unwrap() error
 
 - `ApplicationConstraint`
 - `ApplicationForeignKey`
+- `ApplicationFunction`
 - `ApplicationIndex`
 - `ApplicationPackage`
+- `ApplicationPackageBody`
+- `ApplicationProcedure`
 - `ApplicationTable`
+- `ApplicationType`
+- `ApplicationTypeBody`
 - `ApplicationView`
 - `Directory`
 - `Tablespace`
@@ -4951,6 +4962,31 @@ type TableOptions struct {
 	Owner       string
 	Table       string
 }
+type TablePartitionDefinition struct {
+	Owner, Table, Partition, Subpartition   session.Value
+	Position, Partitioning, Subpartitioning session.Value
+	Bound, BoundLength, BoundLengthUnit     *session.Value
+}
+type TablePartitionDefinitionsResult struct {
+	Provenance DatasetProvenance
+	Rows       []TablePartitionDefinition
+}
+type TablePartitionKey struct{ Owner, Table, ColumnName, Position session.Value }
+type TablePartitionKeysResult struct {
+	Provenance DatasetProvenance
+	Rows       []TablePartitionKey
+}
+type TablePartitionLevel string
+type TablePartitionOptions struct {
+	OracleVersion string
+	Owner         string
+	Table         string
+	Level         TablePartitionLevel
+}
+type TablePartitionRequest struct {
+	Options   TablePartitionOptions
+	Reference reference.Reference
+}
 type TableRequest struct {
 	Options   TableOptions
 	Reference reference.Reference
@@ -5072,6 +5108,8 @@ func DecodeTable(result session.Result, options TableOptions) (TableResult, erro
 func DecodeTableAccessStats(result session.Result, options TableAccessStatsOptions) (TableAccessStatsResult, error)
 func DecodeTableCount(result session.Result, options TableCountOptions) (TableCountResult, error)
 func DecodeTableMetric(raw session.Result, options TableMetricOptions) (TableMetricResult, error)
+func DecodeTablePartitionDefinitions(result session.Result, options TablePartitionOptions) (TablePartitionDefinitionsResult, error)
+func DecodeTablePartitionKeys(result session.Result, options TablePartitionOptions) (TablePartitionKeysResult, error)
 func DecodeTableSnapshot(raw session.Result, options TableSnapshotOptions) (TableSnapshot, error)
 func DecodeTableStatistics(result session.Result, options TableStatisticsOptions) (TableStatisticsResult, error)
 func DecodeTables(result session.Result, options TablesOptions) (TablesResult, error)
@@ -5140,6 +5178,8 @@ func ReadTable(ctx context.Context, reader Reader, request TableRequest) (TableR
 func ReadTableAccessStats(ctx context.Context, reader Reader, request TableAccessStatsRequest) (TableAccessStatsResult, error)
 func ReadTableCount(ctx context.Context, reader Reader, request TableCountRequest) (TableCountResult, error)
 func ReadTableMetric(ctx context.Context, reader Reader, request TableMetricRequest) (TableMetricResult, error)
+func ReadTablePartitionDefinitions(ctx context.Context, reader Reader, request TablePartitionRequest) (TablePartitionDefinitionsResult, error)
+func ReadTablePartitionKeys(ctx context.Context, reader Reader, request TablePartitionRequest) (TablePartitionKeysResult, error)
 func ReadTableSnapshot(ctx context.Context, reader Reader, request TableSnapshotRequest) (TableSnapshot, error)
 func ReadTableStatistics(ctx context.Context, reader Reader, request TableStatisticsRequest) (TableStatisticsResult, error)
 func ReadTables(ctx context.Context, reader Reader, request TablesRequest) (TablesResult, error)
@@ -5167,6 +5207,12 @@ func TableJSON(ctx context.Context, q rowset.Queryer, options TableOptions, limi
 func TableMetricJSON(ctx context.Context, q rowset.Queryer, options TableMetricOptions, limits rowset.Limits) (json.RawMessage, error)
 func TableMetricRows(ctx context.Context, q rowset.Queryer, options TableMetricOptions) (*sql.Rows, error)
 func TableMetricStatement(options TableMetricOptions) (string, []any, error)
+func TablePartitionDefinitionsJSON(ctx context.Context, q rowset.Queryer, options TablePartitionOptions, limits rowset.Limits) (json.RawMessage, error)
+func TablePartitionDefinitionsRows(ctx context.Context, q rowset.Queryer, options TablePartitionOptions) (*sql.Rows, error)
+func TablePartitionDefinitionsStatement(options TablePartitionOptions) (string, []any, error)
+func TablePartitionKeysJSON(ctx context.Context, q rowset.Queryer, options TablePartitionOptions, limits rowset.Limits) (json.RawMessage, error)
+func TablePartitionKeysRows(ctx context.Context, q rowset.Queryer, options TablePartitionOptions) (*sql.Rows, error)
+func TablePartitionKeysStatement(options TablePartitionOptions) (string, []any, error)
 func TableRows(ctx context.Context, q rowset.Queryer, options TableOptions) (*sql.Rows, error)
 func TableSnapshotJSON(ctx context.Context, q rowset.Queryer, options TableSnapshotOptions, limits rowset.Limits) (json.RawMessage, error)
 func TableSnapshotRows(ctx context.Context, q rowset.Queryer, options TableSnapshotOptions) (*sql.Rows, error)
@@ -5222,8 +5268,10 @@ func (e *ReadError) Unwrap() error
 - `TableCountMetadataNotRequested`
 - `TableCountMetadataUnknown`
 - `TableCountOptimizer`
+- `TablePartition`
 - `TableSQL`
 - `TableStatisticsSQL`
+- `TableSubpartition`
 - `TablesSQL`
 - `TablesStatisticsSQL`
 - `TimeBuckets`
@@ -7652,6 +7700,29 @@ type FreeExtentsResult struct {
 	Rows       []FreeExtent
 }
 type InstanceFilter struct{ Instances []int64 }
+type LOBOwnership struct {
+	Level                             LOBOwnershipLevel
+	Owner, Table, Column              session.Value
+	Partitioned                       *session.Value
+	TablePartition, TableSubpartition session.Value
+	DataSegment, IndexSegment         session.Value
+	DataMember, IndexMember           session.Value
+	SourceContainer                   *session.Value
+}
+type LOBOwnershipLevel string
+type LOBOwnershipOptions struct {
+	OracleVersion string
+	Owner         string
+	Table         string
+}
+type LOBOwnershipRequest struct {
+	Options   LOBOwnershipOptions
+	Reference reference.Reference
+}
+type LOBOwnershipResult struct {
+	Provenance Provenance
+	Rows       []LOBOwnership
+}
 type LongColumn struct {
 	ReportingInstanceID session.Value
 	Owner               session.Value
@@ -7886,6 +7957,7 @@ func DecodeFileRecovery(result session.Result, options FileHealthOptions) (FileR
 func DecodeFileStatuses(result session.Result, options FileHealthOptions) (FileStatusesResult, error)
 func DecodeFlashbackLogFiles(result session.Result, options PhysicalFileOptions) (FlashbackLogFilesResult, error)
 func DecodeFreeExtents(result session.Result, major int) (FreeExtentsResult, error)
+func DecodeLOBOwnership(result session.Result, options LOBOwnershipOptions) (LOBOwnershipResult, error)
 func DecodeLongColumns(result session.Result, major int) (LongColumnsResult, error)
 func DecodeRecoveryArea(result session.Result, options RecoveryAreaOptions) (RecoveryAreaResult, error)
 func DecodeRecoveryAreaUsage(result session.Result, options RecoveryAreaOptions) (RecoveryAreaUsageResult, error)
@@ -7920,6 +7992,9 @@ func FlashbackLogFilesStatement(options PhysicalFileOptions) (string, error)
 func FreeExtentsJSON(ctx context.Context, q rowset.Queryer, major int, limits rowset.Limits) (json.RawMessage, error)
 func FreeExtentsRows(ctx context.Context, q rowset.Queryer, major int) (*sql.Rows, error)
 func FreeExtentsStatement(major int) (string, error)
+func LOBOwnershipJSON(ctx context.Context, q rowset.Queryer, options LOBOwnershipOptions, limits rowset.Limits) (json.RawMessage, error)
+func LOBOwnershipRows(ctx context.Context, q rowset.Queryer, options LOBOwnershipOptions) (*sql.Rows, error)
+func LOBOwnershipStatement(options LOBOwnershipOptions) (string, []any, error)
 func LongColumnsJSON(ctx context.Context, q rowset.Queryer, major int, limits rowset.Limits) (json.RawMessage, error)
 func LongColumnsRows(ctx context.Context, q rowset.Queryer, major int) (*sql.Rows, error)
 func LongColumnsStatement(major int) (string, error)
@@ -7937,6 +8012,7 @@ func ReadFileRecovery(ctx context.Context, reader Reader, request FileHealthRequ
 func ReadFileStatuses(ctx context.Context, reader Reader, request FileHealthRequest) (FileStatusesResult, error)
 func ReadFlashbackLogFiles(ctx context.Context, reader Reader, request PhysicalFileRequest) (FlashbackLogFilesResult, error)
 func ReadFreeExtents(ctx context.Context, reader Reader, request Request) (FreeExtentsResult, error)
+func ReadLOBOwnership(ctx context.Context, reader Reader, request LOBOwnershipRequest) (LOBOwnershipResult, error)
 func ReadLongColumns(ctx context.Context, reader Reader, request Request) (LongColumnsResult, error)
 func ReadRecoveryArea(ctx context.Context, reader Reader, request RecoveryAreaRequest) (RecoveryAreaResult, error)
 func ReadRecoveryAreaUsage(ctx context.Context, reader Reader, request RecoveryAreaRequest) (RecoveryAreaUsageResult, error)
@@ -7990,6 +8066,9 @@ func (r DatabaseFilesResult) StorageType() session.Value
 - `DatafileSizeSQL`
 - `ExadataAutonomousPDB`
 - `ExadataVisibleCells`
+- `LOBColumn`
+- `LOBPartition`
+- `LOBSubpartition`
 - `PhysicalFileNonCDB`
 - `PhysicalFileRoot`
 - `StorageTypeSQL`

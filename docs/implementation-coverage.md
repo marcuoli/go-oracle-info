@@ -52,7 +52,7 @@ separate from source review and fixture coverage.
 | `memory` | Admitted configured-memory collection, RAC aggregation and observed SGA/PGA allocations | Complete scoped/PDB/RAC source adapters plus unchanged aggregate/property contracts |
 | `metadata` | Explicit object DDL/CLOB capture | Full fact pipeline; shared conversion plus local complete CLOB validation |
 | `networkacl` | ACL dictionary facts | Full fact pipeline; no network probes |
-| `objects` | Invalid details, statistics decoder and compatibility selectors | Complete compatibility-source families plus invalid details |
+| `objects` | Invalid details, structural table partitions and keys, statistics decoder and compatibility selectors | Complete compatibility-source families plus invalid details |
 | `parameters` | Effective/list/system/SPFILE/hidden facts and persistence evaluation | Full pipelines plus opt-in pure comparison; preserve source distinctions |
 | `passwordfile` | Password-file metadata only | Complete observation/native/JSON contract; no users/verifiers/files |
 | `patches` | Patch history facts and pure release-level evaluation | Full pipeline plus pure evaluation; unknown/parity limits preserved |
@@ -65,7 +65,7 @@ separate from source review and fixture coverage.
 | `services` | Registered service details and legacy name selector | Full pipeline; retain name-selector source/filter distinction |
 | `sqlplan` | [SQL performance](sql-performance.md), live and historical plans, SQL profile and baseline metadata | Full fact pipelines and pure AWR comparison |
 | `statistics` | [Optimizer statistics](optimizer-statistics.md) | Versioned preferences, automatic control and bounded history with connected-container provenance |
-| `storage` | Scoped files/allocation/segments/tablespaces and [physical file metadata](physical-file-inventories.md) | Full pipelines plus pure properties; retain exact units and instance/container identity |
+| `storage` | Scoped files/allocation/segments/tablespaces, logical LOB ownership and [physical file metadata](physical-file-inventories.md) | Full pipelines plus pure properties; retain exact units and instance/container identity |
 | `triggers` | Trigger dictionary metadata | Full fact pipeline; no trigger firing or alteration |
 | `users` | Account/table metadata and counts | Full fact pipelines; preserve raw flags and absence |
 | `internal/datetime` | Reviewed static Gregorian DATE SQL expression | Pure SQL-expression helper; unchanged |

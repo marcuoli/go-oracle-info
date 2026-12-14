@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Capture selected procedure, function, package body, type specification and type body definitions through the existing read-only application DDL API (#312).
+
+- Read exact table partition and subpartition definitions and ordered partitioning keys separately from statistics and counts (#313).
+
+- Map physical LOB data and index identities to logical table columns and members through named dictionary facts (#314).
+
 - Resolve Exadata from admitted visible-cell or Autonomous PDB storage evidence and retain its provenance.
 
 - Add opt-in PGA allocation reads for an admitted PDB and preserve shared-CDB and connected-PDB scope (#308).
