@@ -89,15 +89,19 @@ func decodeIndexUsability(result session.Result, p datasetSelection) ([]IndexUsa
 		ownerColumn = "INDEX_OWNER"
 	}
 	return decodeScopedDictionaryOwner(result, p, ownerColumn, func(r []session.Value, col map[string]int) (IndexUsabilityRow, bool) {
-		row := IndexUsabilityRow{Owner: r[col[ownerColumn]], Name: r[col["INDEX_NAME"]], Status: r[col["STATUS"]]}
-		row.Partitioned = optionalDictionaryValue(r, col, "PARTITIONED")
-		row.Partition = optionalDictionaryValue(r, col, "PARTITION_NAME")
-		row.Composite = optionalDictionaryValue(r, col, "COMPOSITE")
-		row.Subpartition = optionalDictionaryValue(r, col, "SUBPARTITION_NAME")
-		return row, dictionaryIdentity(row.Name) &&
-			(row.Partition == nil || dictionaryIdentity(*row.Partition)) &&
-			(row.Subpartition == nil || dictionaryIdentity(*row.Subpartition))
+		return indexUsabilityDictionaryRow(r, col, ownerColumn)
 	})
+}
+
+func indexUsabilityDictionaryRow(r []session.Value, col map[string]int, ownerColumn string) (IndexUsabilityRow, bool) {
+	row := IndexUsabilityRow{Owner: r[col[ownerColumn]], Name: r[col["INDEX_NAME"]], Status: r[col["STATUS"]]}
+	row.Partitioned = optionalDictionaryValue(r, col, "PARTITIONED")
+	row.Partition = optionalDictionaryValue(r, col, "PARTITION_NAME")
+	row.Composite = optionalDictionaryValue(r, col, "COMPOSITE")
+	row.Subpartition = optionalDictionaryValue(r, col, "SUBPARTITION_NAME")
+	return row, dictionaryIdentity(row.Name) &&
+		(row.Partition == nil || dictionaryIdentity(*row.Partition)) &&
+		(row.Subpartition == nil || dictionaryIdentity(*row.Subpartition))
 }
 
 // ReadIndexUsability executes one complete read on the caller's admitted handle.

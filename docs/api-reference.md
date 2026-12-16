@@ -4541,6 +4541,16 @@ type Constraint struct {
 	Status    session.Value
 	Validated session.Value
 }
+type ConstraintNameProvenance struct {
+	Constraint
+	Generated  session.Value
+	IndexOwner session.Value
+	IndexName  session.Value
+}
+type ConstraintNameProvenanceResult struct {
+	Provenance DatasetProvenance
+	Rows       []ConstraintNameProvenance
+}
 type ConstraintsOptions struct {
 	OracleVersion string
 	Owner         string
@@ -4581,6 +4591,26 @@ type EncryptedColumnsRequest struct {
 type EncryptedColumnsResult struct {
 	Provenance DatasetProvenance
 	Rows       []EncryptedColumn
+}
+type IndexNameProvenance struct {
+	IndexUsabilityRow
+	Generated  session.Value
+	TableOwner session.Value
+	Table      session.Value
+	IndexType  session.Value
+	Uniqueness session.Value
+}
+type IndexNameProvenanceOptions struct {
+	OracleVersion string
+	Owner         string
+}
+type IndexNameProvenanceRequest struct {
+	Options   IndexNameProvenanceOptions
+	Reference reference.Reference
+}
+type IndexNameProvenanceResult struct {
+	Provenance DatasetProvenance
+	Rows       []IndexNameProvenance
 }
 type IndexUsabilityLevel string
 type IndexUsabilityOptions struct {
@@ -5093,14 +5123,19 @@ type ViewCollationResult struct {
 ### Functions
 
 ~~~go
+func ConstraintNameProvenanceJSON(ctx context.Context, q rowset.Queryer, options ConstraintsOptions, limits rowset.Limits) (json.RawMessage, error)
+func ConstraintNameProvenanceRows(ctx context.Context, q rowset.Queryer, options ConstraintsOptions) (*sql.Rows, error)
+func ConstraintNameProvenanceStatement(options ConstraintsOptions) (string, []any, error)
 func ConstraintsJSON(ctx context.Context, q rowset.Queryer, options ConstraintsOptions, limits rowset.Limits) (json.RawMessage, error)
 func ConstraintsRows(ctx context.Context, q rowset.Queryer, options ConstraintsOptions) (*sql.Rows, error)
 func ConstraintsStatement(options ConstraintsOptions) (string, []any, error)
 func CountStatement(owner, table string) (string, error)
 func CountStatementWithOptions(owner, table string, options CountOptions) (string, error)
 func CountSubobjectStatement(owner, table, partition, subpartition string, options CountOptions) (string, error)
+func DecodeConstraintNameProvenance(result session.Result, options ConstraintsOptions) (ConstraintNameProvenanceResult, error)
 func DecodeConstraints(result session.Result, options ConstraintsOptions) (ConstraintsResult, error)
 func DecodeEncryptedColumns(result session.Result, options EncryptedColumnsOptions) (EncryptedColumnsResult, error)
+func DecodeIndexNameProvenance(result session.Result, options IndexNameProvenanceOptions) (IndexNameProvenanceResult, error)
 func DecodeIndexUsability(result session.Result, options IndexUsabilityOptions) (IndexUsabilityResult, error)
 func DecodeInvalidDetails(result session.Result, major int, owners ...string) (InvalidDetailsResult, error)
 func DecodeInvalidDetailsWithOptions(result session.Result, options InvalidDetailsOptions) (InvalidDetailsResult, error)
@@ -5133,6 +5168,9 @@ func DecodeViewCollations(result session.Result, options ViewCollationOptions) (
 func EncryptedColumnsJSON(ctx context.Context, q rowset.Queryer, options EncryptedColumnsOptions, limits rowset.Limits) (json.RawMessage, error)
 func EncryptedColumnsRows(ctx context.Context, q rowset.Queryer, options EncryptedColumnsOptions) (*sql.Rows, error)
 func EncryptedColumnsStatement(options EncryptedColumnsOptions) (string, error)
+func IndexNameProvenanceJSON(ctx context.Context, q rowset.Queryer, options IndexNameProvenanceOptions, limits rowset.Limits) (json.RawMessage, error)
+func IndexNameProvenanceRows(ctx context.Context, q rowset.Queryer, options IndexNameProvenanceOptions) (*sql.Rows, error)
+func IndexNameProvenanceStatement(options IndexNameProvenanceOptions) (string, []any, error)
 func IndexUsabilityJSON(ctx context.Context, q rowset.Queryer, options IndexUsabilityOptions, limits rowset.Limits) (json.RawMessage, error)
 func IndexUsabilityRows(ctx context.Context, q rowset.Queryer, options IndexUsabilityOptions) (*sql.Rows, error)
 func IndexUsabilityStatement(options IndexUsabilityOptions) (string, []any, error)
@@ -5172,8 +5210,10 @@ func OldestStatisticsRowsWithOptions(ctx context.Context, q rowset.Queryer, opti
 func OldestStatisticsStatement(options StatisticsOptions, owners ...string) (string, []any, error)
 func OldestStatisticsStatementWithOptions(options OldestStatisticsOptions) (string, []any, error)
 func QuoteIdentifier(value string) (string, error)
+func ReadConstraintNameProvenance(ctx context.Context, reader Reader, request ConstraintsRequest) (ConstraintNameProvenanceResult, error)
 func ReadConstraints(ctx context.Context, reader Reader, request ConstraintsRequest) (ConstraintsResult, error)
 func ReadEncryptedColumns(ctx context.Context, reader Reader, request EncryptedColumnsRequest) (EncryptedColumnsResult, error)
+func ReadIndexNameProvenance(ctx context.Context, reader Reader, request IndexNameProvenanceRequest) (IndexNameProvenanceResult, error)
 func ReadIndexUsability(ctx context.Context, reader Reader, request IndexUsabilityRequest) (IndexUsabilityResult, error)
 func ReadInvalidDetails(ctx context.Context, reader Reader, request InvalidDetailsRequest) (InvalidDetailsResult, error)
 func ReadInvalidObjects(ctx context.Context, reader Reader, request InvalidObjectsRequest) (InvalidObjectsResult, error)

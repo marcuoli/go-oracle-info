@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Expose raw Oracle name provenance and backing-index references through additive constraint and index readers.
+
 - Refresh go-oracle-session to v0.28.2 and update compatible stable dependencies in the selected Go module graph.
 
 - Read effective default collations for views in explicitly selected schemas.
