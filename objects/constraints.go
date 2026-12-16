@@ -66,13 +66,17 @@ func DecodeConstraints(result session.Result, options ConstraintsOptions) (Const
 
 func decodeConstraints(result session.Result, p datasetSelection) ([]Constraint, error) {
 	return decodeScopedDictionary(result, p, func(r []session.Value, col map[string]int) (Constraint, bool) {
-		row := Constraint{
-			Owner: r[col["OWNER"]], Table: r[col["TABLE_NAME"]], Name: r[col["CONSTRAINT_NAME"]],
-			Type: r[col["CONSTRAINT_TYPE"]], Status: r[col["STATUS"]], Validated: r[col["VALIDATED"]],
-		}
-		return row, dictionaryIdentity(row.Table) && dictionaryIdentity(row.Name) &&
-			(p.provenance.Table == "" || row.Table.Text == p.provenance.Table)
+		return constraintDictionaryRow(r, col, p.provenance.Table)
 	})
+}
+
+func constraintDictionaryRow(r []session.Value, col map[string]int, table string) (Constraint, bool) {
+	row := Constraint{
+		Owner: r[col["OWNER"]], Table: r[col["TABLE_NAME"]], Name: r[col["CONSTRAINT_NAME"]],
+		Type: r[col["CONSTRAINT_TYPE"]], Status: r[col["STATUS"]], Validated: r[col["VALIDATED"]],
+	}
+	return row, dictionaryIdentity(row.Table) && dictionaryIdentity(row.Name) &&
+		(table == "" || row.Table.Text == table)
 }
 
 // ReadConstraints executes one complete read on the caller's admitted handle.

@@ -15,6 +15,36 @@ for comparison.
 | Session counts | V$SESSION on the connected member groups all Oracle-visible session types by nullable username, documented service, raw status, type, and documented container. Counts are exact positive decimal text. Root admits Oracle-visible rows and direct PDB and non-CDB reads are limited to their own CON_ID where available. The result carries source container independently. The caller admits and verifies the reporting member and container, including for an empty result. |
 | Declared link validity | DBA_DB_LINKS projects OWNER, DB_LINK and raw VALID. The existing inventory query and shapes stay intact. Oracle documents YES and NO. SQL NULL and unrecognized values remain raw. The dictionary flag supplies no reachability result. The SDK does not open links, read credentials, or query the remote destination. |
 
+## Constraint and index name provenance
+
+`objects.ReadConstraintNameProvenance` takes the existing `ConstraintsRequest`.
+It reads the same exact owner and optional table and returns the existing flags
+alongside raw `DBA_CONSTRAINTS.GENERATED`, `INDEX_OWNER`, and `INDEX_NAME`.
+Oracle documents `GENERATED NAME` and `USER NAME`. For constraints on
+data use case domains, the 26ai flag refers to the dictionary
+`CONSTRAINT_NAME`. Oracle documents the separate `DOMAIN_CONSTRAINT_NAME`
+as the user-specified domain name.
+
+`objects.ReadIndexNameProvenance` reads the exact index owner and returns the
+top-level status and partitioned flag alongside raw `DBA_INDEXES.GENERATED`,
+base object owner and name, index type, and uniqueness. Oracle documents
+`Y` and `N` for the name flag. The base object can be owned by a different
+schema or be a cluster. Partition rows join through index owner and name.
+Subpartition rows also retain the exact parent partition name. The partition
+and subpartition readers retain their existing projections.
+
+Both additions provide Statement, Decode, native Rows, and bounded JSON
+companions. The legacy readers retain their selections and result shapes.
+A projected SQL NULL keeps its Null flag. An unfamiliar non-NULL value keeps
+its raw text. Unsupported versions fail before SQL. An Oracle failure retains
+its diagnostic and supplies no successful result. A completed empty read
+reports complete transport in the selected scope.
+
+The exact backing index reference can link records from the same admitted
+dictionary. Cross-database structural matching needs comparable definitions.
+The [selected-object DDL reader](certification-evidence.md#application-definitions)
+can supply exact application DDL when the account has access.
+
 ## Oracle release selection
 
 The four scoped dictionary selectors use their documented columns across the
@@ -31,6 +61,13 @@ test cases. Native execution and privilege qualification are separate.
 | 18 | Standard dictionary columns | Same as 12c. | Oracle documents VALID from 18c. |
 | 19, 21 | Standard dictionary columns | Same as 12c, with account and member scope. | Oracle documents VALID. |
 | Numeric 23, including 23c/23ai and 23.26 (26ai) | Standard dictionary columns | Same projection in the CDB architecture. | Oracle documents VALID. |
+
+The name provenance selectors use the same numeric admission as the original
+dictionary readers. The projected fields were checked in Oracle's 9.2, 10.1,
+10.2, 11.1, 11.2, 12.1, 12.2, 18c, 19c and 21c references and the current
+26ai reference. Oracle redirects its 23 reference pages to the 26ai reference.
+The selectors are statically checked for numeric 23 releases, including 23.26.
+Numeric version admission is independent of native execution and account grants.
 
 The session reader reports one member. A member the caller did not admit or
 observe supplies no count. Other accounts, closed PDBs, and partial CDB/RAC
@@ -64,3 +101,23 @@ This control covers the querying session. Positive subpartition and remote
 synonym rows, a native dictionary NO flag, older releases, other privilege
 profiles, and full RAC member coverage remain unqualified. Static tests cover
 projected NULLs, remote declarations, dictionary NO, and omitted fields.
+
+## Native qualification of name provenance
+
+The default V2 session driver in go-oracle-session v0.28.2 completed both
+name provenance reads on two direct OPEN READ WRITE PDB profiles. Read-only
+controls in sample application schemas and an Oracle-maintained dictionary
+owner exposed the raw generated and user-named cases.
+
+| Numeric release and account | Generated and user-named constraints | Generated and user-named indexes | Matching generated and user-named backing indexes |
+| --- | ---: | ---: | ---: |
+| 19.3.0.0.0, SYSDBA | 65 and 98 | 313 and 96 | 23 and 29 |
+| 23.26.4.1.0, Autonomous ADMIN | 41 and 94 | 6 and 70 | 1 and 25 |
+
+Both profiles preserved the existing constraint and index projections, returned
+constraints with SQL NULL backing references, and completed empty reads for an
+absent owner. The sampled partition and subpartition reads completed empty.
+The sessions closed with their original account, instance and PDB identity
+verified before and after collection. These runs leave positive child linkage,
+native NULL name flags, other accounts, and other releases unqualified. Tests
+cover a projected SQL NULL name flag and unfamiliar raw values.
