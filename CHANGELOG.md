@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Refresh go-oracle-session to v0.28.2 and update compatible stable dependencies in the selected Go module graph.
+
 - Read effective default collations for views in explicitly selected schemas.
 
 - Discover versioned Oracle Database Appliance bookshelves while preserving historical catalog provenance.
