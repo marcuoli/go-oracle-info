@@ -8431,9 +8431,11 @@ type LegacyPredefinedAccounts struct {
 	SourceURLs []string
 }
 type Options struct {
-	OracleMajor int
-	Owners      []string
-	Names       []string
+	OracleMajor             int
+	OracleVersion           string
+	Owners                  []string
+	Names                   []string
+	IncludePasswordVersions bool
 }
 type PDBAccount struct {
 	Username         session.Value
@@ -8551,6 +8553,7 @@ type User struct {
 	Common                       *session.Value
 	OracleMaintained             *session.Value
 	Inherited                    *session.Value
+	PasswordVersions             *session.Value `json:",omitempty"`
 }
 ~~~
 

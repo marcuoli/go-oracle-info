@@ -5,14 +5,16 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"github.com/marcuoli/go-oracle-info/internal/datetime"
+	"github.com/marcuoli/go-oracle-info/internal/oracleversion"
 	"strings"
 
 	"github.com/marcuoli/go-oracle-session/rowset"
 	"github.com/marcuoli/go-oracle-session/session"
 )
 
-// User retains account metadata only; password hashes, verifiers, external identities and credentials are never projected.
+// User retains account metadata and optional verifier version labels without password material.
 // Numeric fields retain exact decimal text and SQL NULL. Optional pointers mean
 // the release projection omitted a column; nonnil Null means projected SQL NULL.
 type User struct {
@@ -31,6 +33,7 @@ type User struct {
 	Common                       *session.Value
 	OracleMaintained             *session.Value
 	Inherited                    *session.Value
+	PasswordVersions             *session.Value `json:",omitempty"`
 }
 
 // Result is one complete selected dictionary observation, in source order.
@@ -48,6 +51,9 @@ func Statement(options Options) (string, []any, error) {
 func inventoryPlan(options Options) (selection, error) {
 	if err := validate(options); err != nil {
 		return selection{}, err
+	}
+	if options.IncludePasswordVersions && !passwordVersionInventorySupported(options) {
+		return selection{}, fmt.Errorf("password-version inventory needs a supported numeric release with all selected DBA_USERS columns: %w", ErrUnsupportedVersion)
 	}
 	if len(options.Owners) > 0 {
 		return selection{}, ErrInvalidRequest
@@ -92,11 +98,36 @@ func inventoryPlan(options Options) (selection, error) {
 		expressions = append(expressions, "t.INHERITED AS INHERITED")
 		schema = append(schema, rowset.Column{Name: "INHERITED", Kind: rowset.Text})
 	}
+	if options.IncludePasswordVersions {
+		expressions = append(expressions, "t.PASSWORD_VERSIONS AS PASSWORD_VERSIONS")
+		schema = append(schema, rowset.Column{Name: "PASSWORD_VERSIONS", Kind: rowset.Text})
+	}
 	statement := "SELECT " + strings.Join(expressions, ", ") + " FROM " + "DBA_USERS t"
 	args := []any{}
 	statement, args = scopeFilter(statement, args, "t.USERNAME", options.Names)
 	statement += " ORDER BY t.USERNAME"
 	return selection{nameColumn: "USERNAME", ownerColumn: "", sql: statement, args: args, schema: schema, integers: integers, provenance: Provenance{Source: "DBA_USERS", OracleMajor: options.OracleMajor, Scope: "connected_container_dba_dictionary", Owners: append([]string(nil), options.Owners...), Names: append([]string(nil), options.Names...)}}, nil
+}
+
+// The full opt-in inventory needs the existing account columns as well as the
+// verifier labels. 11.1 predates AUTHENTICATION_TYPE, and 12.1.0.1 predates
+// ORACLE_MAINTAINED. The legacy default and the separate histogram keep their
+// own applicability.
+func passwordVersionInventorySupported(options Options) bool {
+	version, ok := oracleversion.Parse(options.OracleVersion)
+	if !ok || version[0] != uint64(options.OracleMajor) {
+		return false
+	}
+	switch version[0] {
+	case 11:
+		return version[1] == 2
+	case 12:
+		return version[1] == 2 || version[1] == 1 && version[2] == 0 && version[3] >= 2
+	case 18, 19, 21, 23:
+		return true
+	default:
+		return false
+	}
 }
 
 // Decode validates every row before publishing any records. It cannot prove
@@ -128,6 +159,10 @@ func decodeInventory(result session.Result, plan selection) (Result, error) {
 		if position, selected := index["INHERITED"]; selected {
 			value := row[position]
 			records[i].Inherited = &value
+		}
+		if position, selected := index["PASSWORD_VERSIONS"]; selected {
+			value := row[position]
+			records[i].PasswordVersions = &value
 		}
 	}
 	return Result{Provenance: plan.provenance, Records: records}, nil

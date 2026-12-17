@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add opt-in stored password verifier version labels to the user inventory while retaining SQL NULL and the default projection.
+
 - Add verified December 2026 Database and Grid Infrastructure patch observations with platform-specific dates and targets. Support separate Windows CSPU with OJVM selection and resolve documented 26ai MRP month ties.
 
 - Classify Oracle database service, hardware family and deployment from admitted database and inventory evidence.
