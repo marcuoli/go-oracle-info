@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Add verified December 2026 Database and Grid Infrastructure patch observations with platform-specific dates and targets. Support separate Windows CSPU with OJVM selection and resolve documented 26ai MRP month ties.
+
+- Classify Oracle database service, hardware family and deployment from admitted database and inventory evidence.
+
 - Read current-PDB force logging, force nologging and minimal supplemental logging independently of database-level facts.
 
 - Refresh go-oracle-session to v0.28.3, which selects Goldmark v1.8.8 in the module graph.

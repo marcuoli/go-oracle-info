@@ -6,7 +6,7 @@ Signatures and public type fields come from the module's production Go source. T
 
 ## Index
 
-35 public packages. The support packages and executable examples are listed below.
+36 public packages. The support packages and executable examples are listed below.
 
 - [oracleinfo](#oracleinfo)
 - [alertlog](#alertlog)
@@ -32,6 +32,7 @@ Signatures and public type fields come from the module's production Go source. T
 - [passwordfile](#passwordfile)
 - [patches](#patches)
 - [performance](#performance)
+- [platform](#platform)
 - [redo](#redo)
 - [registry](#registry)
 - [releases](#releases)
@@ -6396,6 +6397,118 @@ func (err *Error) Unwrap() error
 - `ErrInvalidRequest`
 - `ErrUnsupportedVersion`
 
+## platform
+
+`github.com/marcuoli/go-oracle-info/platform`
+
+### Types
+
+~~~go
+type Claim[T ~string] struct {
+	Value     T      `json:"value"`
+	Source    Source `json:"source"`
+	Reference string `json:"reference"`
+}
+type Classification struct {
+	Service           Finding[Service]     `json:"service"`
+	Hardware          Finding[Hardware]    `json:"hardware"`
+	Deployment        Finding[Deployment]  `json:"deployment"`
+	VisibleCellCount  *session.Value       `json:"visible_cell_count,omitempty"`
+	Discovery         []DiscoveryCoverage  `json:"discovery,omitempty"`
+	ExadataStorage    []StorageEvidence    `json:"exadata_storage,omitempty"`
+	RejectedInventory []InventoryRejection `json:"rejected_inventory,omitempty"`
+}
+type Deployment string
+type DiscoveryCoverage struct {
+	Source         engineeredsystem.Source `json:"source"`
+	State          engineeredsystem.State  `json:"state"`
+	Reason         engineeredsystem.Reason `json:"reason"`
+	View           string                  `json:"view"`
+	InstanceLocal  bool                    `json:"instance_local"`
+	RowsRead       int64                   `json:"rows_read"`
+	RowsRetained   int64                   `json:"rows_retained"`
+	RowsRejected   int64                   `json:"rows_rejected"`
+	OmittedUnknown bool                    `json:"omitted_unknown"`
+}
+type Finding[T ~string] struct {
+	State  State      `json:"state"`
+	Value  T          `json:"value,omitempty"`
+	Claims []Claim[T] `json:"claims,omitempty"`
+}
+type Hardware string
+type InventoryEvidence struct {
+	TargetID  string
+	Source    Source
+	Reference string
+	Kind      InventoryKind
+}
+type InventoryKind string
+type InventoryRejection struct {
+	Index  int    `json:"index"`
+	Reason string `json:"reason"`
+}
+type Observations struct {
+	TargetID        string
+	ContainerID     *uint32
+	CloudIdentity   *identity.CloudIdentityResult
+	CloudService    *identity.CloudServiceResult
+	PDBOpenMode     *identity.PDBOpenModeResult
+	Discovery       *engineeredsystem.Report
+	VisibleCells    *catalog.VisibleCellCountResult
+	DatafileStorage *asm.DatafileStorageHardwareResult
+	Inventory       []InventoryEvidence
+}
+type Service string
+type Source string
+type State string
+type StorageEvidence struct {
+	Source        Source `json:"source"`
+	View          string `json:"view"`
+	InstanceLocal bool   `json:"instance_local"`
+}
+~~~
+
+### Functions
+
+~~~go
+func Classify(observations Observations) Classification
+~~~
+
+### Constants
+
+- `Conflict`
+- `DeploymentCloud`
+- `DeploymentCloudAtCustomer`
+- `DeploymentOnPremises`
+- `HardwareConventional`
+- `HardwareExadata`
+- `HardwareODA`
+- `HardwareSuperCluster`
+- `InventoryAutonomousCloud`
+- `InventoryAutonomousCloudAtCustomer`
+- `InventoryAutonomousDatabase`
+- `InventoryBaseDatabase`
+- `InventoryCloudAtCustomerVMCluster`
+- `InventoryCloudVMCluster`
+- `InventoryExadataMachine`
+- `InventoryODA`
+- `InventoryOnPremisesConventional`
+- `InventoryOnPremisesExadata`
+- `InventorySuperCluster`
+- `Known`
+- `ServiceAutonomous`
+- `ServiceBaseDatabase`
+- `ServiceExadata`
+- `ServiceSelfManaged`
+- `SourceApplianceInventory`
+- `SourceCellType`
+- `SourceCloudIdentity`
+- `SourceCloudService`
+- `SourceDatafileStorage`
+- `SourceOCIInventory`
+- `SourceSiteInventory`
+- `Unknown`
+
 ## redo
 
 `github.com/marcuoli/go-oracle-info/redo`
@@ -6875,6 +6988,8 @@ func (c PatchRecommendationCatalog) Lookup(scope PatchRecommendationScope) (Patc
 - `AutoUpgradeManifestURL`
 - `DataPumpBundle`
 - `Database`
+- `DatabaseCSPU`
+- `DatabaseCSPUWithOJVM`
 - `DatabaseCombo`
 - `DatabaseHome`
 - `DatabaseMRP`
@@ -6883,6 +6998,7 @@ func (c PatchRecommendationCatalog) Lookup(scope PatchRecommendationScope) (Patc
 - `GoldClientHome`
 - `GoldDatabaseHome`
 - `GoldGIHome`
+- `GridInfrastructureCSPU`
 - `GridInfrastructureCombo`
 - `GridInfrastructureHome`
 - `GridInfrastructureMRP`
