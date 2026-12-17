@@ -54,8 +54,11 @@ its release family. Only the tested numeric lab release has native evidence.
 | 23/23ai | D/S | D/S | D/S | Unexecuted |
 | 26ai, observed numeric 23 series | D/S | D/S | D/S | N on 23.26.1.0.0 only |
 
-No source-column transition beyond the 10.2 and 11.1 entry points was found
-for these projections. The 23 reference URLs redirected to the 26 manual
+The opt-in user inventory uses the same documented DBA_USERS.PASSWORD_VERSIONS column as the histogram and retains its per-account version labels and SQL NULL. Oracle 9iR2 and 10g remain unsupported by the owning user inventory selector. The opt-in inventory requires the observed numeric OracleVersion and the existing complete user dictionary layout. It selects no SQL for 11.1, 12.1.0.1, or unresolved numeric releases. Oracle 11.2 adds AUTHENTICATION_TYPE, and 12.1.0.2 adds ORACLE_MAINTAINED. The documented 11.2, 12.1.0.2 and 12.2 families and the 18c, 19c, 21c and numeric 23 series (including 26ai) admit the projection. Report its native verification separately from the earlier histogram tests.
+
+
+For the three queries in the matrix, the review found no selected-column
+transition beyond their 10.2 and 11.1 entry points. The 23 reference URLs redirected to the 26 manual
 during the review. Earlier 23-family static selection remains explicit.
 The compatibility selectors use the observed numeric Oracle version.
 

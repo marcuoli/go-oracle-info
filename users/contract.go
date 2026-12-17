@@ -22,8 +22,12 @@ import (
 // container. It does not establish complete CDB/RAC visibility or authorization.
 type Options struct {
 	OracleMajor int
-	Owners      []string
-	Names       []string
+	// OracleVersion is the observed numeric release, required for the verifier inventory.
+	OracleVersion string
+	Owners        []string
+	Names         []string
+	// IncludePasswordVersions adds the raw DBA_USERS version labels to the user inventory.
+	IncludePasswordVersions bool
 }
 
 // Reader supplies complete, bounded results and retains terminal/close failures.
