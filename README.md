@@ -32,7 +32,7 @@ value, err := memory.Collect(ctx, reader, memory.Request{
 
 Inspect both `err` and `value.State`. A failed effective query can return the valid primary observation alongside an error. The library does not acquire a different scope to make a query succeed. `identity` exposes statement selection and decoding separately so an application keeps its bootstrap/admission sequence.
 
-The module and build toolchain require Go 1.27.5. The selected go-oracle-session v0.28.2 also requires Go 1.27.5. An isolated module file lowered to Go 1.27.4 confirmed that dependency boundary with automatic toolchain selection disabled. Native Oracle qualifications are recorded separately. Public module releases use github.com/marcuoli/go-oracle-info. The private Gitea repository is the source authority.
+The module and build toolchain require Go 1.27.5. The selected go-oracle-session v0.28.3 also requires Go 1.27.5. An isolated module file lowered to Go 1.27.4 confirmed that dependency boundary with automatic toolchain selection disabled. Native Oracle qualifications are recorded separately. Public module releases use github.com/marcuoli/go-oracle-info. The private Gitea repository is the source authority.
 
 ## Engineered-system facts
 
