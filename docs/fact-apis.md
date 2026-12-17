@@ -99,7 +99,8 @@ lists both forms and preserves the exact filter, version, and reference types.
 - [`engineeredsystem`](api-reference.md#engineeredsystem) models and decodes
   database-visible payloads. Its query operations are in `engineeredsystem/catalog`.
 - [`platform.Classify`](database-platform-classification.md) resolves database
-  service, hardware family and deployment from admitted evidence.
+  service, hardware family, deployment and management independently. Generic
+  indicates no positive claim. Conflicts retain the source claims.
 - [`releases`](api-reference.md#releases) loads offline release catalogs and
   decodes reviewed patch metadata. The account and role lookups in `users` and
   `grants`, parameter persistence, patch consistency and redo time calculations

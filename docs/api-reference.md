@@ -6413,6 +6413,7 @@ type Classification struct {
 	Service           Finding[Service]     `json:"service"`
 	Hardware          Finding[Hardware]    `json:"hardware"`
 	Deployment        Finding[Deployment]  `json:"deployment"`
+	Management        Finding[Management]  `json:"management,omitzero"`
 	VisibleCellCount  *session.Value       `json:"visible_cell_count,omitempty"`
 	Discovery         []DiscoveryCoverage  `json:"discovery,omitempty"`
 	ExadataStorage    []StorageEvidence    `json:"exadata_storage,omitempty"`
@@ -6447,6 +6448,7 @@ type InventoryRejection struct {
 	Index  int    `json:"index"`
 	Reason string `json:"reason"`
 }
+type Management string
 type Observations struct {
 	TargetID        string
 	ContainerID     *uint32
@@ -6480,6 +6482,7 @@ func Classify(observations Observations) Classification
 - `DeploymentCloud`
 - `DeploymentCloudAtCustomer`
 - `DeploymentOnPremises`
+- `Generic`
 - `HardwareConventional`
 - `HardwareExadata`
 - `HardwareODA`
@@ -6488,6 +6491,8 @@ func Classify(observations Observations) Classification
 - `InventoryAutonomousCloudAtCustomer`
 - `InventoryAutonomousDatabase`
 - `InventoryBaseDatabase`
+- `InventoryBaseDatabaseCloud`
+- `InventoryBaseDatabaseCloudAtCustomer`
 - `InventoryCloudAtCustomerVMCluster`
 - `InventoryCloudVMCluster`
 - `InventoryExadataMachine`
@@ -6496,6 +6501,9 @@ func Classify(observations Observations) Classification
 - `InventoryOnPremisesExadata`
 - `InventorySuperCluster`
 - `Known`
+- `ManagementCoManaged`
+- `ManagementCustomer`
+- `ManagementOracle`
 - `ServiceAutonomous`
 - `ServiceBaseDatabase`
 - `ServiceExadata`

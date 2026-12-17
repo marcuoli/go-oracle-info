@@ -1,11 +1,33 @@
 # Oracle database platform classification
 
-`platform.Classify` combines already admitted Oracle observations and
-source-bound inventory. It returns independent findings for database
-service, hardware family and deployment. Each finding is known, unknown, or
-in conflict. A conflict keeps the positive values and their source references
-and leaves that finding's value unset. Confirmed Autonomous Database service
-supports Exadata hardware family. The classifier resolves deployment separately.
+`platform.Classify` resolves four questions for a single admitted database
+endpoint. **Service** identifies the database offering. **Hardware** identifies
+the database system family. **Deployment** identifies the infrastructure
+placement. **Management** describes who operates the database service.
+Each answer needs evidence for that question.
+
+| Finding state | Value | How to use the result |
+| --- | --- | --- |
+| `known` | Specific classification | Inspect the supporting claims and their references. |
+| `generic` | `generic` | No accepted claim for this dimension. Display **Generic**. |
+| `conflict` | Omitted | Keep the contradictory claims for review. |
+
+Generic alone establishes neither conventional hardware nor customer
+management. For example, SQL NULL for the session cloud marker and zero
+visible cells, with no inventory, produce **Generic** for all four fields.
+An OPEN Autonomous PDB with a verified workload can identify service, family
+and management while deployment remains **Generic**.
+
+```go
+c := platform.Classify(observations)
+customerManaged := c.Management.State == platform.Known &&
+    c.Management.Value == platform.ManagementCustomer
+```
+
+A management finding describes the operating model. Callers separately
+verify account privileges, container scope, feature availability and who
+performs a specific task. A co-managed service can give customers control
+of database software maintenance while Oracle manages physical infrastructure.
 
 Use an opaque target ID for the exact database endpoint or connected container.
 The application admits the target, verifies freshness and correlates the live or
@@ -17,24 +39,56 @@ supplies no target classification.
 
 ## Positive inventory evidence
 
-| Verified inventory and kind | Service | Hardware family | Deployment |
-| --- | --- | --- | --- |
-| Site inventory explicitly verifies self-managed on-premises Exadata | Self-managed database | Exadata | On premises |
-| Site inventory explicitly verifies a self-managed on-premises conventional system | Self-managed database | Conventional | On premises |
-| OCI database home and linked `CloudVmCluster` and cloud Exadata infrastructure | Exadata Database Service | Exadata | Cloud |
-| OCI database home and linked `VmCluster` and Exadata infrastructure | Exadata Database Service | Exadata | Cloud@Customer |
-| OCI identifies the database as a Base Database Service resource | Base Database Service | Unknown | Cloud |
-| Oracle appliance management or authoritative site inventory identifies an Exadata Database Machine, ODA or SuperCluster | Unknown | Exact documented machine family | Unknown |
-| OCI `AutonomousDatabase` with `infrastructure_type=CLOUD` or `CLOUD_AT_CUSTOMER` | Autonomous Database | Exadata | Cloud or Cloud@Customer, respectively |
-| OCI verifies `AutonomousDatabase` with absent or unrecognized infrastructure type | Autonomous Database | Exadata | Unknown |
+| Verified input bound to this database | Service | Hardware | Deployment | Management |
+| --- | --- | --- | --- | --- |
+| Site attests to customer operation on conventional equipment | Generic | Conventional | On premises | Customer-managed |
+| Site attests to customer operation on Exadata | Generic | Exadata | On premises | Customer-managed |
+| Appliance or site identifies an Exadata Database Machine, ODA or SuperCluster only | Generic | Identified family | Generic | Generic |
+| OCI database home linked to a cloud Exadata VM cluster | Exadata Database Service | Exadata | Cloud | Co-managed |
+| OCI database home linked to a Cloud@Customer Exadata VM cluster | Exadata Database Service | Exadata | Cloud@Customer | Co-managed |
+| OCI Base Database Service resource alone | Base Database Service | Generic | Generic | Co-managed |
+| Base Database Service with independently verified placement | Base Database Service | Generic | Cloud or Cloud@Customer as verified | Co-managed |
+| Verified Autonomous Database workload or resource alone | Autonomous Database | Exadata | Generic | Oracle-managed |
+| Autonomous Database with verified infrastructure type | Autonomous Database | Exadata | Cloud or Cloud@Customer as verified | Oracle-managed |
+
+For Base Database Service, use `InventoryBaseDatabase` when only the service
+is verified. Use `InventoryBaseDatabaseCloud` or
+`InventoryBaseDatabaseCloudAtCustomer` only after checking placement.
+For Autonomous Database, use `InventoryAutonomousDatabase` when the
+infrastructure type is absent or unrecognized. Use `InventoryAutonomousCloud`
+or `InventoryAutonomousCloudAtCustomer` for the corresponding verified type.
+A site record identifying the operator requires a separate attestation.
+An appliance record alone supplies no such attestation.
 
 `InventoryEvidence.Kind` is a normalized discriminator for the verified
 record. The classifier checks its pairing with the source and retains rejection
 reasons by input index. An arbitrary `DbSystem`, product display name, model
 string, host OS, or equipment location alone leaves the affected findings
-unknown. A rack in a customer data center can belong to Cloud@Customer.
+at Generic. A rack in a customer data center can belong to Cloud@Customer.
 An ADB inventory's deployment is independent of service workload,
 serverless or dedicated configuration, and region.
+
+## Management and compatibility
+
+`oracle_managed`, `co_managed` and `customer_managed` are the SDK's
+categories for service operations. Management carries the reference of each
+admitted source. Two service claims can disagree over the offering but agree
+on co-management. Conflicting management claims never give a positive answer.
+
+Oracle sources reviewed on 2026-12-17 include the following.
+
+- [Autonomous Database operations](https://docs.oracle.com/en/cloud/paas/autonomous-database/serverless/adbsb/autonomous-intro-adb.html) include provisioning, backup, patching and upgrades.
+- [Exadata Database Service on Dedicated Infrastructure](https://docs.oracle.com/en-us/iaas/exadatacloud/doc/exa-service-desc.html) divides infrastructure and guest software maintenance.
+- [Exadata Cloud@Customer responsibilities](https://docs.oracle.com/en/engineered-systems/exadata-cloud-at-customer/ecccm/ecc-secguide.html) distinguish the jointly managed service from a site-owned appliance.
+- [Base Database Service](https://www.oracle.com/database/base-database-service/) provides lifecycle automation in multiple placements. The [database update guide](https://docs.oracle.com/en/cloud/paas/base-database/guide/db-update.html) describes customer control over updates.
+
+When upgrading from v0.85.1, handle the new `management` field and use keyed
+struct literals. Earlier records can have state `unknown` and no management
+field. Preserve those records as captured. `Unknown` and `ServiceSelfManaged`
+remain available for decoding historical data. New classifications use Generic
+for missing claims and report a site attestation under management. A bare Base
+Database Service record no longer assigns Cloud automatically. Clients must
+check `State == Known` before using a finding as proof.
 
 ## Database evidence
 
@@ -74,7 +128,7 @@ the connected instance and a disk group referenced by datafiles. These
 observations leave the system family and cloud deployment independent.
 SuperCluster M7/M8 also uses Exadata Storage Servers. Generic XML, a positive
 or zero cell count alone, and ASM file placement leave the system family
-unknown. [Oracle CELL_TYPE reference](https://docs.oracle.com/en/engineered-systems/exadata-database-machine/sagug/using-v-cell-gv-cell-views-display-oracle-exadata-storage-server-identification.html) · [SuperCluster storage documentation](https://docs.oracle.com/cd/E58626_01/html/E58630/z40000fa165586.html) · [ASM source contract](redo-storage-asm.md)
+at Generic. [Oracle CELL_TYPE reference](https://docs.oracle.com/en/engineered-systems/exadata-database-machine/sagug/using-v-cell-gv-cell-views-display-oracle-exadata-storage-server-identification.html) · [SuperCluster storage documentation](https://docs.oracle.com/cd/E58626_01/html/E58630/z40000fa165586.html) · [ASM source contract](redo-storage-asm.md)
 
 ## Existing source applicability
 
@@ -95,10 +149,21 @@ keep the documented view and visibility established during collection.
 | 23c/23ai | Only numeric 23.26 for CloudIdentity | Existing numeric-23 selectors | Existing capability-selected APIs | Existing non-CDB/root selector |
 | 26ai (numeric 23.26) | Existing OPEN ADB selector | Existing numeric-23 selectors | Existing capability-selected APIs | Existing non-CDB/root selector |
 
-Focused tests use synthetic results shaped by the existing SDK contracts.
-Native access, privileges, query behavior and Oracle release coverage remain
-those in the source contracts. Inventory evidence remains usable across
-release families when its same-target binding is verified.
+### Qualification scope
+
+Read-only checks on 2026-12-17 used authenticated, OPEN sessions with
+independently matched database and container identities. Autonomous PDBs on
+19.33.0.1.0 and 23.26.4.1.0 returned Autonomous Database, Exadata, Generic
+deployment and Oracle-managed. The service and Cloud Identity observations
+agreed. A 19.3.0.0.0 PDB, a 19.3.0.0.0 primary root and a 19.33.0.0.0
+physical standby root (READ ONLY WITH APPLY) returned Generic on all four
+dimensions. Each had a SQL NULL cloud marker and no external inventory.
+All six session observations had zero visible cells.
+
+These checks qualify the observed paths only. Unit tests cover explicit
+site, appliance and OCI resource bindings, conflicting sources and legacy JSON.
+The inventory mappings have no dependency on a particular database release.
+They require a verified link to the same target.
 
 Oracle references were checked on 2026-12-17. OCI Python SDK 2.195.0
 documents positive cluster/resource kinds and `DbHome.vm_cluster_id`.

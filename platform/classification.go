@@ -1,5 +1,5 @@
-// Package platform classifies Oracle database service, hardware and deployment
-// from evidence already admitted by the caller.
+// Package platform classifies Oracle database service, hardware family,
+// deployment and management from caller-admitted evidence.
 package platform
 
 import (
@@ -20,6 +20,8 @@ import (
 type Service string
 
 const (
+	// Deprecated: retained for historical findings. Use ManagementCustomer
+	// for verified customer operation. Management alone names no service.
 	ServiceSelfManaged  Service = "self_managed_database"
 	ServiceExadata      Service = "exadata_database_service"
 	ServiceAutonomous   Service = "autonomous_database"
@@ -36,7 +38,7 @@ const (
 	HardwareSuperCluster Hardware = "oracle_supercluster"
 )
 
-// Deployment describes the operating model without assigning a cloud region.
+// Deployment identifies infrastructure placement without assigning a cloud region.
 type Deployment string
 
 const (
@@ -45,11 +47,24 @@ const (
 	DeploymentCloudAtCustomer Deployment = "cloud_at_customer"
 )
 
-// State records whether evidence supports one value, no value or conflicting values.
+// Management describes responsibility for database service operations.
+// It does not establish the privileges or duties of an individual account.
+type Management string
+
+const (
+	ManagementOracle    Management = "oracle_managed"
+	ManagementCustomer  Management = "customer_managed"
+	ManagementCoManaged Management = "co_managed"
+)
+
+// State distinguishes positive evidence, a generic fallback and disagreement.
 type State string
 
 const (
+	// Deprecated: Unknown is the historical wire state for absent claims.
+	// Classify returns Generic for new findings without positive evidence.
 	Unknown  State = "unknown"
+	Generic  State = "generic"
 	Known    State = "known"
 	Conflict State = "conflict"
 )
@@ -75,7 +90,9 @@ type Claim[T ~string] struct {
 	Reference string `json:"reference"`
 }
 
-// Finding carries a value only in the Known state. Conflicts keep all positive claims.
+// Finding carries a supported value when Known. Generic carries the literal
+// "generic" without claims. A Conflict keeps the claims and has no value.
+// Only Known can attest to a specific platform characteristic.
 type Finding[T ~string] struct {
 	State  State      `json:"state"`
 	Value  T          `json:"value,omitempty"`
@@ -86,17 +103,19 @@ type Finding[T ~string] struct {
 type InventoryKind string
 
 const (
-	InventoryCloudVMCluster            InventoryKind = "cloud_vm_cluster"
-	InventoryCloudAtCustomerVMCluster  InventoryKind = "cloud_at_customer_vm_cluster"
-	InventoryAutonomousCloud           InventoryKind = "autonomous_cloud"
-	InventoryAutonomousDatabase        InventoryKind = "autonomous_database"
-	InventoryBaseDatabase              InventoryKind = "base_database_service"
-	InventoryAutonomousCloudAtCustomer InventoryKind = "autonomous_cloud_at_customer"
-	InventoryExadataMachine            InventoryKind = "exadata_database_machine"
-	InventoryOnPremisesExadata         InventoryKind = "self_managed_on_premises_exadata"
-	InventoryOnPremisesConventional    InventoryKind = "self_managed_on_premises_conventional"
-	InventoryODA                       InventoryKind = "oracle_database_appliance"
-	InventorySuperCluster              InventoryKind = "oracle_supercluster"
+	InventoryCloudVMCluster              InventoryKind = "cloud_vm_cluster"
+	InventoryCloudAtCustomerVMCluster    InventoryKind = "cloud_at_customer_vm_cluster"
+	InventoryAutonomousCloud             InventoryKind = "autonomous_cloud"
+	InventoryAutonomousDatabase          InventoryKind = "autonomous_database"
+	InventoryBaseDatabase                InventoryKind = "base_database_service"
+	InventoryBaseDatabaseCloud           InventoryKind = "base_database_service_cloud"
+	InventoryBaseDatabaseCloudAtCustomer InventoryKind = "base_database_service_cloud_at_customer"
+	InventoryAutonomousCloudAtCustomer   InventoryKind = "autonomous_cloud_at_customer"
+	InventoryExadataMachine              InventoryKind = "exadata_database_machine"
+	InventoryOnPremisesExadata           InventoryKind = "self_managed_on_premises_exadata"
+	InventoryOnPremisesConventional      InventoryKind = "self_managed_on_premises_conventional"
+	InventoryODA                         InventoryKind = "oracle_database_appliance"
+	InventorySuperCluster                InventoryKind = "oracle_supercluster"
 )
 
 // InventoryEvidence is a caller-verified record tied to the same target by
@@ -153,13 +172,15 @@ type StorageEvidence struct {
 	InstanceLocal bool   `json:"instance_local"`
 }
 
-// Classification reports service, hardware family and deployment separately.
+// Classification reports service, hardware family, deployment and management
+// independently. A Generic finding makes no claim about any other dimension.
 // VisibleCellCount contains a complete exact count when available. A positive
 // count alone leaves the cell technology unknown.
 type Classification struct {
 	Service           Finding[Service]     `json:"service"`
 	Hardware          Finding[Hardware]    `json:"hardware"`
 	Deployment        Finding[Deployment]  `json:"deployment"`
+	Management        Finding[Management]  `json:"management,omitzero"`
 	VisibleCellCount  *session.Value       `json:"visible_cell_count,omitempty"`
 	Discovery         []DiscoveryCoverage  `json:"discovery,omitempty"`
 	ExadataStorage    []StorageEvidence    `json:"exadata_storage,omitempty"`
@@ -173,6 +194,7 @@ func Classify(observations Observations) Classification {
 	var services []Claim[Service]
 	var hardware []Claim[Hardware]
 	var deployments []Claim[Deployment]
+	var management []Claim[Management]
 	var result Classification
 
 	if validBinding(observations.TargetID) {
@@ -199,6 +221,11 @@ func Classify(observations Observations) Classification {
 			result.RejectedInventory = append(result.RejectedInventory, InventoryRejection{Index: i, Reason: reason})
 			continue
 		}
+		// Only a validated site record for this target explicitly attests
+		// to customer operation. Appliance ownership alone is insufficient.
+		if record.Kind == InventoryOnPremisesExadata || record.Kind == InventoryOnPremisesConventional {
+			management = append(management, Claim[Management]{Value: ManagementCustomer, Source: record.Source, Reference: record.Reference})
+		}
 		if service != "" {
 			services = append(services, Claim[Service]{Value: service, Source: record.Source, Reference: record.Reference})
 		}
@@ -209,6 +236,21 @@ func Classify(observations Observations) Classification {
 			deployments = append(deployments, Claim[Deployment]{Value: deployment, Source: record.Source, Reference: record.Reference})
 		}
 	}
+	// Resolve responsibilities from each admitted service claim. Two
+	// services can agree on the operating model even if their names differ.
+	for _, claim := range services {
+		var owner Management
+		switch claim.Value {
+		case ServiceAutonomous:
+			owner = ManagementOracle
+		case ServiceBaseDatabase, ServiceExadata:
+			owner = ManagementCoManaged
+		default:
+			continue
+		}
+		management = append(management, Claim[Management]{Value: owner, Source: claim.Source, Reference: claim.Reference})
+	}
+	result.Management = resolve(management)
 	result.Service = resolve(services)
 	// Confirmed Autonomous Database service supports the Exadata family even
 	// when the database exposes no cells. Keep any direct hardware claims so
@@ -227,7 +269,7 @@ func Classify(observations Observations) Classification {
 
 func resolve[T ~string](claims []Claim[T]) Finding[T] {
 	if len(claims) == 0 {
-		return Finding[T]{State: Unknown}
+		return Finding[T]{State: Generic, Value: T(Generic)}
 	}
 	first := claims[0].Value
 	for _, claim := range claims[1:] {
@@ -257,7 +299,12 @@ func inventoryValues(target string, record InventoryEvidence) (Service, Hardware
 		case InventoryCloudAtCustomerVMCluster:
 			return ServiceExadata, HardwareExadata, DeploymentCloudAtCustomer, ""
 		case InventoryBaseDatabase:
+			// A Base Database Service resource alone does not locate its infrastructure.
+			return ServiceBaseDatabase, "", "", ""
+		case InventoryBaseDatabaseCloud:
 			return ServiceBaseDatabase, "", DeploymentCloud, ""
+		case InventoryBaseDatabaseCloudAtCustomer:
+			return ServiceBaseDatabase, "", DeploymentCloudAtCustomer, ""
 		case InventoryAutonomousDatabase:
 			return ServiceAutonomous, "", "", ""
 		case InventoryAutonomousCloud:
@@ -271,11 +318,11 @@ func inventoryValues(target string, record InventoryEvidence) (Service, Hardware
 			return "", HardwareExadata, "", ""
 		case InventoryOnPremisesExadata:
 			if record.Source == SourceSiteInventory {
-				return ServiceSelfManaged, HardwareExadata, DeploymentOnPremises, ""
+				return "", HardwareExadata, DeploymentOnPremises, ""
 			}
 		case InventoryOnPremisesConventional:
 			if record.Source == SourceSiteInventory {
-				return ServiceSelfManaged, HardwareConventional, DeploymentOnPremises, ""
+				return "", HardwareConventional, DeploymentOnPremises, ""
 			}
 		case InventoryODA:
 			return "", HardwareODA, "", ""

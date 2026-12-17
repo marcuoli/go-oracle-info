@@ -35,8 +35,10 @@ native NUMBER. Integer member columns retain numeric JSON meaning.
 
 The documented cloud-service values identify Autonomous services; an unknown
 non-NULL value is also unqualified. A NULL value alone does **not** establish that
-the database is self-managed. The caller must supply positive deployment admission
-for `SelfManaged`, retain its proof and leave uncertain services unknown. Neither
+the customer manages the database. The caller must supply positive evidence
+for `SelfManaged` and retain its proof. With the [platform classifier](database-platform-classification.md),
+require known customer management and verify the scope of the operation.
+Generic or conflicting management cannot qualify the check. Neither
 wallet/service-name absence nor a default Boolean provides that admission.
 Collecting `SESSION_USER`/`ISDBA` does not grant privileges or itself certify every
 managed-service boundary.
@@ -80,13 +82,16 @@ member rows are not widened to another container. Coverage is qualified visibili
 and caller admission, never proof that every configured RAC member is reachable.
 
 `At` must be nonzero and `MaxAge` positive. Complete/fresh source evidence,
-qualified version/source/precision, actual scope admission, self-managed deployment
-admission and OPEN member state are required. Denied/missing/partial/stale/future,
-mounted, managed/unverified, NULL full-version and unsupported evidence remain
-`unknown`. The reviewed evaluator admits numeric18/19/21/23 metadata layouts;
-this is source selection, not native qualification of all those releases.
-11g/12c retain raw inventories but cannot establish this modern RU comparison.
-Oracle26ai uses actual internal numeric23 (`23.26.x`), not a fabricated major26.
+qualified version, source and precision, actual scope admission, verified
+customer management and OPEN member state are required. An incomplete,
+unverified or unsupported comparison can still return the patch outcome
+`unknown`. That outcome is separate from the platform fallback `generic`.
+A mounted database or SQL NULL full version also prevents a verdict.
+
+The evaluator selects numeric 18, 19, 21 and 23 metadata layouts. Each needs
+separate native qualification. Releases 11g and 12c retain raw inventories
+without establishing this modern RU comparison. Oracle 26ai uses its observed
+numeric 23 version (`23.26.x`).
 
 The evaluator resolves each patch ID/UID independently within each container,
 using the source-local civil `ACTION_TIME`. IDs and `INSTALL_ID` are not chronology.
