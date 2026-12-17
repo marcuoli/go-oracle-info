@@ -4,8 +4,8 @@
 source-bound inventory. It returns independent findings for database
 service, hardware family and deployment. Each finding is known, unknown, or
 in conflict. A conflict keeps the positive values and their source references
-and leaves that finding's value unset. Agreement and conflicts on one finding
-leave the other findings independent.
+and leaves that finding's value unset. Confirmed Autonomous Database service
+supports Exadata hardware family. The classifier resolves deployment separately.
 
 Use an opaque target ID for the exact database endpoint or connected container.
 The application admits the target, verifies freshness and correlates the live or
@@ -25,8 +25,8 @@ supplies no target classification.
 | OCI database home and linked `VmCluster` and Exadata infrastructure | Exadata Database Service | Exadata | Cloud@Customer |
 | OCI identifies the database as a Base Database Service resource | Base Database Service | Unknown | Cloud |
 | Oracle appliance management or authoritative site inventory identifies an Exadata Database Machine, ODA or SuperCluster | Unknown | Exact documented machine family | Unknown |
-| OCI `AutonomousDatabase` with `infrastructure_type=CLOUD` or `CLOUD_AT_CUSTOMER` | Autonomous Database | Unknown | Cloud or Cloud@Customer, respectively |
-| OCI verifies `AutonomousDatabase` with absent or unrecognized infrastructure type | Autonomous Database | Unknown | Unknown |
+| OCI `AutonomousDatabase` with `infrastructure_type=CLOUD` or `CLOUD_AT_CUSTOMER` | Autonomous Database | Exadata | Cloud or Cloud@Customer, respectively |
+| OCI verifies `AutonomousDatabase` with absent or unrecognized infrastructure type | Autonomous Database | Exadata | Unknown |
 
 `InventoryEvidence.Kind` is a normalized discriminator for the verified
 record. The classifier checks its pairing with the source and retains rejection
@@ -44,10 +44,18 @@ the bound current user-PDB ID, an OPEN read mode and a documented raw
 `identity.CloudServiceResult` with the same admitted lease's complete
 `identity.PDBOpenModeResult` establishes the same service when the richer
 identity is unavailable. The caller supplies the verified current container ID
-for that lease. Both procedures keep hardware and deployment unknown.
+for that lease.
 `DWCS`, `OLTP` and `JDCS` are the admitted raw values. An empty result,
 unsupported selection, SQL NULL, incomplete read, unrecognized value or
 different container supplies no positive claim. [Cloud identity contract](autonomous-cloud-identity.md)
+
+Each source that supports a confirmed Autonomous Database service also supplies
+an Exadata family claim with the same source and reference, including when the
+visible-cell count is zero. A service conflict supplies no derived hardware
+claim. Direct hardware evidence remains eligible and can yield a hardware
+conflict. Exact hardware model, deployment, cell visibility and per-file
+storage placement each require their own evidence.
+[Oracle Autonomous AI Database product and deployment options](https://www.oracle.com/autonomous-database/) · [Autonomous AI Database on Exadata Cloud@Customer](https://www.oracle.com/autonomous-database/autonomous-database-on-exadata-cloud-at-customer/)
 
 Use the existing engineered-system metadata and capability selectors. Preserve
 the selected `GV$` or instance-local `V$` scope and collect cell identity,

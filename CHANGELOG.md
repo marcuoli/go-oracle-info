@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Classify confirmed Autonomous Database service as Exadata hardware family, with traceable evidence and independent deployment and storage findings.
+
 - Add opt-in stored password verifier version labels to the user inventory while retaining SQL NULL and the default projection.
 
 - Add verified December 2026 Database and Grid Infrastructure patch observations with platform-specific dates and targets. Support separate Windows CSPU with OJVM selection and resolve documented 26ai MRP month ties.

@@ -25,14 +25,14 @@ func TestInventoryMapsOnlyDocumentedDimensions(t *testing.T) {
 		{platform.SourceSiteInventory, platform.InventoryOnPremisesExadata, platform.ServiceSelfManaged, platform.HardwareExadata, platform.DeploymentOnPremises},
 		{platform.SourceSiteInventory, platform.InventoryOnPremisesConventional, platform.ServiceSelfManaged, platform.HardwareConventional, platform.DeploymentOnPremises},
 		{platform.SourceOCIInventory, platform.InventoryBaseDatabase, platform.ServiceBaseDatabase, "", platform.DeploymentCloud},
-		{platform.SourceOCIInventory, platform.InventoryAutonomousDatabase, platform.ServiceAutonomous, "", ""},
+		{platform.SourceOCIInventory, platform.InventoryAutonomousDatabase, platform.ServiceAutonomous, platform.HardwareExadata, ""},
 		{platform.SourceOCIInventory, platform.InventoryCloudAtCustomerVMCluster, platform.ServiceExadata, platform.HardwareExadata, platform.DeploymentCloudAtCustomer},
 		{platform.SourceOCIInventory, platform.InventoryCloudVMCluster, platform.ServiceExadata, platform.HardwareExadata, platform.DeploymentCloud},
 		{platform.SourceApplianceInventory, platform.InventoryODA, "", platform.HardwareODA, ""},
 		{platform.SourceApplianceInventory, platform.InventorySuperCluster, "", platform.HardwareSuperCluster, ""},
 		{platform.SourceApplianceInventory, platform.InventoryExadataMachine, "", platform.HardwareExadata, ""},
-		{platform.SourceOCIInventory, platform.InventoryAutonomousCloud, platform.ServiceAutonomous, "", platform.DeploymentCloud},
-		{platform.SourceOCIInventory, platform.InventoryAutonomousCloudAtCustomer, platform.ServiceAutonomous, "", platform.DeploymentCloudAtCustomer},
+		{platform.SourceOCIInventory, platform.InventoryAutonomousCloud, platform.ServiceAutonomous, platform.HardwareExadata, platform.DeploymentCloud},
+		{platform.SourceOCIInventory, platform.InventoryAutonomousCloudAtCustomer, platform.ServiceAutonomous, platform.HardwareExadata, platform.DeploymentCloudAtCustomer},
 	} {
 		t.Run(string(tc.kind), func(t *testing.T) {
 			record := inventory(tc.source, tc.kind, "inventory-record")
@@ -125,13 +125,24 @@ func TestAutonomousEvidenceSourcesAreIndependent(t *testing.T) {
 	}
 	modeResult.Provenance.Complete = true
 
-	observations := platform.Observations{TargetID: target, ContainerID: &container, CloudIdentity: &identityResult}
+	visible, err := catalog.DecodeVisibleCellCount(session.Result{
+		Columns: []string{"VALUE"}, Rows: [][]session.Value{{{Text: "0"}}},
+	}, catalog.VisibleCellCountOptions{OracleMajor: 23})
+	if err != nil {
+		t.Fatal(err)
+	}
+	visible.Provenance.Complete = true
+	observations := platform.Observations{
+		TargetID: target, ContainerID: &container, CloudIdentity: &identityResult, VisibleCells: &visible,
+	}
 	got := platform.Classify(observations)
 	if got.Service.State != platform.Known || got.Service.Value != platform.ServiceAutonomous ||
 		len(got.Service.Claims) != 1 || got.Service.Claims[0].Source != platform.SourceCloudIdentity ||
-		got.Hardware.State != platform.Unknown || got.Deployment.State != platform.Unknown {
+		got.Deployment.State != platform.Unknown || len(got.ExadataStorage) != 0 ||
+		got.VisibleCellCount == nil || got.VisibleCellCount.Null || got.VisibleCellCount.Text != "0" {
 		t.Fatalf("rich ADB identity = %+v", got)
 	}
+	checkAutonomousHardwareClaims(t, got)
 
 	// An independently completed singleton source still proves service when
 	// the richer view was denied, incomplete or empty.
@@ -140,13 +151,15 @@ func TestAutonomousEvidenceSourcesAreIndependent(t *testing.T) {
 	if len(got.Service.Claims) != 2 || got.Service.Claims[1].Source != platform.SourceCloudService {
 		t.Fatalf("sibling completion lost a source: %+v", got.Service)
 	}
+	checkAutonomousHardwareClaims(t, got)
 	identityResult.Provenance.Complete = false
 	got = platform.Classify(observations)
 	if got.Service.State != platform.Known || got.Service.Value != platform.ServiceAutonomous ||
 		len(got.Service.Claims) != 1 || got.Service.Claims[0].Source != platform.SourceCloudService ||
-		got.Hardware.State != platform.Unknown || got.Deployment.State != platform.Unknown {
+		got.Deployment.State != platform.Unknown {
 		t.Fatalf("independent ADB evidence = %+v", got)
 	}
+	checkAutonomousHardwareClaims(t, got)
 
 	for _, tc := range []struct {
 		name string
@@ -179,8 +192,8 @@ func TestAutonomousEvidenceSourcesAreIndependent(t *testing.T) {
 			o, s, m := observations, serviceResult, modeResult
 			o.CloudService, o.PDBOpenMode = &s, &m
 			tc.edit(&o, &s, &m)
-			if got := platform.Classify(o); got.Service.State != platform.Unknown {
-				t.Fatalf("unqualified ADB evidence became known: %+v", got.Service)
+			if got := platform.Classify(o); got.Service.State != platform.Unknown || got.Hardware.State != platform.Unknown {
+				t.Fatalf("unqualified ADB evidence became known: %+v", got)
 			}
 		})
 	}
@@ -188,8 +201,43 @@ func TestAutonomousEvidenceSourcesAreIndependent(t *testing.T) {
 	identityResult.Provenance.Complete = true
 	wrongContainer := uint32(78)
 	observations.ContainerID = &wrongContainer
-	if got := platform.Classify(observations); got.Service.State != platform.Unknown {
-		t.Fatalf("foreign CloudIdentity container became known: %+v", got.Service)
+	if got := platform.Classify(observations); got.Service.State != platform.Unknown || got.Hardware.State != platform.Unknown {
+		t.Fatalf("foreign CloudIdentity container became known: %+v", got)
+	}
+}
+
+func checkAutonomousHardwareClaims(t *testing.T, got platform.Classification) {
+	t.Helper()
+	if got.Hardware.State != platform.Known || got.Hardware.Value != platform.HardwareExadata ||
+		len(got.Hardware.Claims) != len(got.Service.Claims) {
+		t.Fatalf("missing hardware claims for Autonomous service: %+v", got.Hardware)
+	}
+	for i, claim := range got.Service.Claims {
+		want := platform.Claim[platform.Hardware]{Value: platform.HardwareExadata, Source: claim.Source, Reference: claim.Reference}
+		if got.Hardware.Claims[i] != want {
+			t.Fatalf("hardware claim %d = %+v, want %+v", i, got.Hardware.Claims[i], want)
+		}
+	}
+}
+
+func TestAutonomousHardwarePreservesConflicts(t *testing.T) {
+	adb := inventory(platform.SourceOCIInventory, platform.InventoryAutonomousDatabase, "adb-resource")
+	appliance := inventory(platform.SourceApplianceInventory, platform.InventoryODA, "appliance-record")
+	got := platform.Classify(platform.Observations{TargetID: target, Inventory: []platform.InventoryEvidence{adb, appliance}})
+	want := []platform.Claim[platform.Hardware]{
+		{Value: platform.HardwareODA, Source: appliance.Source, Reference: appliance.Reference},
+		{Value: platform.HardwareExadata, Source: adb.Source, Reference: adb.Reference},
+	}
+	if got.Service.State != platform.Known || got.Hardware.State != platform.Conflict ||
+		got.Hardware.Value != "" || !slices.Equal(got.Hardware.Claims, want) || got.Deployment.State != platform.Unknown {
+		t.Fatalf("contradictory hardware evidence = %+v", got)
+	}
+
+	base := inventory(platform.SourceOCIInventory, platform.InventoryBaseDatabase, "base-resource")
+	got = platform.Classify(platform.Observations{TargetID: target, Inventory: []platform.InventoryEvidence{adb, base}})
+	if got.Service.State != platform.Conflict || got.Hardware.State != platform.Unknown ||
+		got.Hardware.Value != "" || len(got.Hardware.Claims) != 0 {
+		t.Fatalf("conflicted service should supply no derived hardware claim: %+v", got)
 	}
 }
 
