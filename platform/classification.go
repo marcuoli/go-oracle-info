@@ -153,7 +153,7 @@ type StorageEvidence struct {
 	InstanceLocal bool   `json:"instance_local"`
 }
 
-// Classification keeps service, hardware and deployment independent.
+// Classification reports service, hardware family and deployment separately.
 // VisibleCellCount contains a complete exact count when available. A positive
 // count alone leaves the cell technology unknown.
 type Classification struct {
@@ -210,6 +210,16 @@ func Classify(observations Observations) Classification {
 		}
 	}
 	result.Service = resolve(services)
+	// Confirmed Autonomous Database service supports the Exadata family even
+	// when the database exposes no cells. Keep any direct hardware claims so
+	// that contradictory inventory remains visible.
+	if result.Service.State == Known && result.Service.Value == ServiceAutonomous {
+		for _, claim := range result.Service.Claims {
+			hardware = append(hardware, Claim[Hardware]{
+				Value: HardwareExadata, Source: claim.Source, Reference: claim.Reference,
+			})
+		}
+	}
 	result.Hardware = resolve(hardware)
 	result.Deployment = resolve(deployments)
 	return result
