@@ -45,6 +45,60 @@ dictionary. Cross-database structural matching needs comparable definitions.
 The [selected-object DDL reader](certification-evidence.md#application-definitions)
 can supply exact application DDL when the account has access.
 
+## PUBLIC synonym maintenance
+
+Use the additive `objects.ReadPublicSynonymMaintenance` on the caller's
+admitted OPEN connection with SELECT visibility on SYS.DBA_SYNONYMS and SYS.DBA_OBJECTS.
+It reads the exact PUBLIC declaration and independent visible metadata for
+the synonym object and its immediate local target. An optional exact
+`TargetOwner` restricts the declaration's target owner. The existing synonym
+inventory and projections stay available.
+
+The declaration retains its owner, name, target owner and name, DB_LINK, and
+ORIGIN_CON_ID when projected. ORIGIN_CON_ID belongs to the declaration. The
+target evidence describes what is visible in the executing connection's
+dictionary. The selector skips the object lookup for remote or incomplete
+targets and preserves their declarations. It never opens a link or follows a
+synonym chain. Subobjects and package/type bodies do not count as target
+matches.
+
+For each lookup, a zero match count means no matching object is visible.
+A count greater than one is ambiguous. Only a unique match supplies an
+object type and raw maintenance flag. A skipped target carries a SQL NULL
+count. Both maintenance flags and declaration origin are optional projected
+columns. SQL NULL and unfamiliar non-NULL flags keep their source values.
+A completed empty result is distinct from an unsupported selector or
+a failed Oracle read. The bounded JSON reader publishes only complete
+results. Native Rows returns the caller's actual cursor.
+
+| Numeric Oracle family | PUBLIC synonym selection |
+| --- | --- |
+| 9.2 | Declaration and visible object identity/type/count |
+| 10.1 and 10.2 | Same legacy fields |
+| 11.1 and 11.2 | Same legacy fields |
+| 12.1 with no confirmed patch set or 12.1.0.1 | Same legacy fields |
+| 12.1.0.2 and later 12.1 patch sets | Adds declaration origin and both maintenance flags |
+| 12.2, 18c, 19c and 21c | Same expanded fields |
+| Numeric 23c, 23ai and 26ai (23.26.x) | Same expanded fields |
+| Other numeric families or unparsed version | Unsupported before SQL |
+
+The matrix records dictionary applicability and selector coverage. Qualify
+actual account visibility and execution separately. Oracle documents the DBA
+layouts through ALL_SYNONYMS and ALL_OBJECTS.
+
+- [Oracle 9.2 synonyms](https://docs.oracle.com/cd/B10501_01/server.920/a96536/ch2141.htm) and [objects](https://docs.oracle.com/cd/B10501_01/server.920/a96536/ch290.htm).
+- [Oracle 12.1 synonyms](https://docs.oracle.com/database/121/REFRN/GUID-DCDB52FF-8339-4EDE-B36A-2E12AFE25D33.htm) and [objects](https://docs.oracle.com/database/121/REFRN/GUID-AA6DEF8B-F04F-482A-8440-DBCB18F6C976.htm).
+- [Oracle 26ai synonyms](https://docs.oracle.com/en/database/oracle/oracle-database/26/refrn/ALL_SYNONYMS.html), [objects](https://docs.oracle.com/en/database/oracle/oracle-database/26/refrn/ALL_OBJECTS.html) and [valid synonym target types](https://docs.oracle.com/en/database/oracle/oracle-database/26/sqlrf/CREATE-SYNONYM.html).
+
+Read-only Go SDK qualification on Oracle 19.3.0.0.0 and Autonomous
+23.26.4.1.0 used OPEN READ WRITE direct PDB sessions. Each complete
+declaration inventory and its visible immediate object evidence matched
+independent dictionary reads on the same session. The comparison included
+declarations without a visible object, an exact bounded target owner, and a
+complete empty owner selection. Both sessions closed and the collection
+opened no database links. Native evidence covers those two connection
+profiles.
+
 ## Oracle release selection
 
 The four scoped dictionary selectors use their documented columns across the

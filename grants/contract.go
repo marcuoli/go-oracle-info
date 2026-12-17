@@ -72,11 +72,12 @@ func (e *Error) Error() string { return "Oracle dictionary " + e.Operation + " f
 func (e *Error) Unwrap() error { return e.cause }
 
 type selection struct {
-	ownerColumn       string
-	nameColumn        string
-	classifiedGrantee bool
-	publicGrantee     bool
-	autonomousGrants  bool
+	ownerColumn               string
+	nameColumn                string
+	classifiedGrantee         bool
+	publicGrantee             bool
+	autonomousGrants          bool
+	originalAutonomousCatalog bool
 
 	sql        string
 	args       []any
@@ -152,7 +153,7 @@ func columns(result session.Result, plan selection) (map[string]int, error) {
 				return nil, ErrInvalidEvidence
 			}
 		}
-		if plan.autonomousGrants && !validAutonomousGrantCandidate(row, index) {
+		if plan.autonomousGrants && !validAutonomousGrantCandidate(row, index, plan.originalAutonomousCatalog) {
 			return nil, ErrInvalidEvidence
 		}
 		if i, projected := index["GRANTED_ROLE_ORACLE_MAINTAINED"]; projected && plan.provenance.Scope == applicationPublicScope {

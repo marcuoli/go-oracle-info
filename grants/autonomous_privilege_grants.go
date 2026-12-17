@@ -13,62 +13,6 @@ import (
 	"github.com/marcuoli/go-sqltemplate/reference"
 )
 
-// AutonomousPrincipalClass describes one participant in an admitted Autonomous
-// Database dictionary observation.
-type AutonomousPrincipalClass string
-
-const (
-	AutonomousPrincipalUnknown     AutonomousPrincipalClass = "unknown"
-	AutonomousPrincipalApplication AutonomousPrincipalClass = "application"
-	AutonomousPrincipalPlatform    AutonomousPrincipalClass = "platform"
-	AutonomousPrincipalPublic      AutonomousPrincipalClass = "public"
-)
-
-var autonomousPlatformPrincipals = [...]struct {
-	kind string
-	name string
-}{
-	{"USER", "ADB_APP_STORE"},
-	{"USER", "ADBSNMP"},
-	{"USER", "ADMIN"},
-	{"USER", "DATA_ACCESS_COMMON"},
-	{"USER", "DCAT_ADMIN"},
-	{"USER", "DS$ADMIN"},
-	{"USER", "GGADMIN"},
-	{"USER", "RMAN$CATALOG"},
-	{"ROLE", "DS$ASSESSMENT_ROLE"},
-}
-
-// ClassifyAutonomousPrincipal classifies an exact name and kind within a
-// caller-admitted Autonomous Database scope. Raw dictionary flags
-// remain the caller's evidence and must describe the same principal. The
-// function does not admit a database or infer how a grant was made.
-func ClassifyAutonomousPrincipal(kind string, name, oracleMaintained session.Value) AutonomousPrincipalClass {
-	if name.Null || name.Text == "" {
-		return AutonomousPrincipalUnknown
-	}
-	if kind == "PUBLIC" && name.Text == "PUBLIC" {
-		return AutonomousPrincipalPublic
-	}
-	if kind != "USER" && kind != "ROLE" || name.Text == "PUBLIC" {
-		return AutonomousPrincipalUnknown
-	}
-	for _, principal := range autonomousPlatformPrincipals {
-		if kind == principal.kind && name.Text == principal.name {
-			return AutonomousPrincipalPlatform
-		}
-	}
-	if !oracleMaintained.Null {
-		switch oracleMaintained.Text {
-		case "Y":
-			return AutonomousPrincipalPlatform
-		case "N":
-			return AutonomousPrincipalApplication
-		}
-	}
-	return AutonomousPrincipalUnknown
-}
-
 // RetainAutonomousGrant selects rows involving an application or unresolved
 // participant. A named grant is classified by recorded grantor and grantee.
 // A PUBLIC grant is classified by owner and recorded grantor.
@@ -200,7 +144,11 @@ func selectAutonomousGrantCandidates(options AutonomousGrantOptions, source, tab
 	}
 }
 
-func autonomousGrantPrincipals(row []session.Value, index map[string]int) AutonomousGrantPrincipals {
+func autonomousGrantPrincipals(row []session.Value, index map[string]int, originalCatalog bool) AutonomousGrantPrincipals {
+	classify := ClassifyAutonomousPrincipal
+	if originalCatalog {
+		classify = ClassifyAutonomousPrincipalV1
+	}
 	owner := row[index["OWNER_ORACLE_MAINTAINED"]]
 	grantor := row[index["GRANTOR_ORACLE_MAINTAINED"]]
 	grantee := row[index["GRANTEE_ORACLE_MAINTAINED"]]
@@ -208,15 +156,15 @@ func autonomousGrantPrincipals(row []session.Value, index map[string]int) Autono
 		OwnerOracleMaintained:   owner,
 		GrantorOracleMaintained: grantor,
 		GranteeOracleMaintained: grantee,
-		OwnerClass:              ClassifyAutonomousPrincipal("USER", row[index["OWNER"]], owner),
-		GrantorClass:            ClassifyAutonomousPrincipal("USER", row[index["GRANTOR"]], grantor),
-		GranteeClass:            ClassifyAutonomousPrincipal(row[index["GRANTEE_KIND"]].Text, row[index["GRANTEE"]], grantee),
+		OwnerClass:              classify("USER", row[index["OWNER"]], owner),
+		GrantorClass:            classify("USER", row[index["GRANTOR"]], grantor),
+		GranteeClass:            classify(row[index["GRANTEE_KIND"]].Text, row[index["GRANTEE"]], grantee),
 	}
 }
 
-func validAutonomousGrantCandidate(row []session.Value, index map[string]int) bool {
+func validAutonomousGrantCandidate(row []session.Value, index map[string]int, originalCatalog bool) bool {
 	kind := row[index["GRANTEE_KIND"]].Text
-	p := autonomousGrantPrincipals(row, index)
+	p := autonomousGrantPrincipals(row, index, originalCatalog)
 	if (kind == "PUBLIC" || kind == "UNKNOWN") && !p.GranteeOracleMaintained.Null {
 		return false
 	}
@@ -259,6 +207,17 @@ func DecodeAutonomousObjectPrivilegeGrants(result session.Result, options Autono
 	return decodeAutonomousObjectPrivilegeGrants(result, plan)
 }
 
+// DecodeAutonomousObjectPrivilegeGrantsV1 decodes a saved selection using
+// the original Autonomous principal catalog, without executing a statement.
+func DecodeAutonomousObjectPrivilegeGrantsV1(result session.Result, options AutonomousGrantOptions) (AutonomousObjectPrivilegeGrantsResult, error) {
+	plan, err := autonomousObjectPrivilegeGrantsPlan(options)
+	if err != nil {
+		return AutonomousObjectPrivilegeGrantsResult{}, err
+	}
+	plan.originalAutonomousCatalog = true
+	return decodeAutonomousObjectPrivilegeGrants(result, plan)
+}
+
 func decodeAutonomousObjectPrivilegeGrants(result session.Result, plan selection) (AutonomousObjectPrivilegeGrantsResult, error) {
 	index, err := columns(result, plan)
 	if err != nil {
@@ -268,7 +227,7 @@ func decodeAutonomousObjectPrivilegeGrants(result session.Result, plan selection
 	for i, row := range result.Rows {
 		records[i] = AutonomousObjectPrivilegeGrant{
 			ObjectPrivilegeGrant: decodeObjectPrivilegeGrant(row, index),
-			Principals:           autonomousGrantPrincipals(row, index),
+			Principals:           autonomousGrantPrincipals(row, index, plan.originalAutonomousCatalog),
 		}
 	}
 	return AutonomousObjectPrivilegeGrantsResult{Provenance: plan.provenance, Records: records}, nil
@@ -337,6 +296,17 @@ func DecodeAutonomousColumnPrivilegeGrants(result session.Result, options Autono
 	return decodeAutonomousColumnPrivilegeGrants(result, plan)
 }
 
+// DecodeAutonomousColumnPrivilegeGrantsV1 decodes a saved selection using
+// the original Autonomous principal catalog, without executing a statement.
+func DecodeAutonomousColumnPrivilegeGrantsV1(result session.Result, options AutonomousGrantOptions) (AutonomousColumnPrivilegeGrantsResult, error) {
+	plan, err := autonomousColumnPrivilegeGrantsPlan(options)
+	if err != nil {
+		return AutonomousColumnPrivilegeGrantsResult{}, err
+	}
+	plan.originalAutonomousCatalog = true
+	return decodeAutonomousColumnPrivilegeGrants(result, plan)
+}
+
 func decodeAutonomousColumnPrivilegeGrants(result session.Result, plan selection) (AutonomousColumnPrivilegeGrantsResult, error) {
 	index, err := columns(result, plan)
 	if err != nil {
@@ -346,7 +316,7 @@ func decodeAutonomousColumnPrivilegeGrants(result session.Result, plan selection
 	for i, row := range result.Rows {
 		records[i] = AutonomousColumnPrivilegeGrant{
 			ColumnPrivilegeGrant: decodeColumnPrivilegeGrant(row, index),
-			Principals:           autonomousGrantPrincipals(row, index),
+			Principals:           autonomousGrantPrincipals(row, index, plan.originalAutonomousCatalog),
 		}
 	}
 	return AutonomousColumnPrivilegeGrantsResult{Provenance: plan.provenance, Records: records}, nil

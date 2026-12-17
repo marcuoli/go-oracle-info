@@ -2969,6 +2969,10 @@ type Options struct {
 	Owners      []string
 	Names       []string
 }
+type PrincipalClassificationOptions struct {
+	OracleVersion string
+	Autonomous    bool
+}
 type Provenance struct {
 	Source      string   `json:"source"`
 	OracleMajor int      `json:"oracle_major"`
@@ -3044,11 +3048,15 @@ func AutonomousObjectPrivilegeGrantsJSON(ctx context.Context, q rowset.Queryer, 
 func AutonomousObjectPrivilegeGrantsRows(ctx context.Context, q rowset.Queryer, options AutonomousGrantOptions) (*sql.Rows, error)
 func AutonomousObjectPrivilegeGrantsStatement(options AutonomousGrantOptions) (string, []any, error)
 func ClassifyAutonomousPrincipal(kind string, name, oracleMaintained session.Value) AutonomousPrincipalClass
+func ClassifyAutonomousPrincipalV1(kind string, name, oracleMaintained session.Value) AutonomousPrincipalClass
+func ClassifyPrincipal(kind string, name, oracleMaintained session.Value, options PrincipalClassificationOptions) AutonomousPrincipalClass
 func ColumnPrivilegeGrantsJSON(ctx context.Context, q rowset.Queryer, options ClassifiedOptions, limits rowset.Limits) (json.RawMessage, error)
 func ColumnPrivilegeGrantsRows(ctx context.Context, q rowset.Queryer, options ClassifiedOptions) (*sql.Rows, error)
 func ColumnPrivilegeGrantsStatement(options ClassifiedOptions) (string, []any, error)
 func DecodeAutonomousColumnPrivilegeGrants(result session.Result, options AutonomousGrantOptions) (AutonomousColumnPrivilegeGrantsResult, error)
+func DecodeAutonomousColumnPrivilegeGrantsV1(result session.Result, options AutonomousGrantOptions) (AutonomousColumnPrivilegeGrantsResult, error)
 func DecodeAutonomousObjectPrivilegeGrants(result session.Result, options AutonomousGrantOptions) (AutonomousObjectPrivilegeGrantsResult, error)
+func DecodeAutonomousObjectPrivilegeGrantsV1(result session.Result, options AutonomousGrantOptions) (AutonomousObjectPrivilegeGrantsResult, error)
 func DecodeColumnPrivilegeGrants(result session.Result, options ClassifiedOptions) (ColumnPrivilegeGrantsResult, error)
 func DecodeDirect(result session.Result, options Options) (DirectResult, error)
 func DecodeDirectColumn(result session.Result, options Options) (DirectColumnResult, error)
@@ -4821,6 +4829,24 @@ type Provenance struct {
 	OracleMajor int      `json:"oracle_major"`
 	Owners      []string `json:"owners,omitempty"`
 }
+type PublicSynonymMaintenance struct {
+	Synonym
+	OriginContainerID *session.Value
+	SynonymObject     SynonymObjectMaintenance
+	TargetObject      SynonymObjectMaintenance
+}
+type PublicSynonymMaintenanceOptions struct {
+	OracleVersion string
+	TargetOwner   string
+}
+type PublicSynonymMaintenanceRequest struct {
+	Options   PublicSynonymMaintenanceOptions
+	Reference reference.Reference
+}
+type PublicSynonymMaintenanceResult struct {
+	Provenance DatasetProvenance
+	Rows       []PublicSynonymMaintenance
+}
 type ReadError struct {
 
 }// contains filtered or unexported fields
@@ -4897,6 +4923,11 @@ type Synonym struct {
 	TargetOwner session.Value
 	TargetName  session.Value
 	DBLink      session.Value
+}
+type SynonymObjectMaintenance struct {
+	MatchCount       session.Value
+	Type             session.Value
+	OracleMaintained *session.Value
 }
 type SynonymsOptions struct {
 	OracleVersion string
@@ -5148,6 +5179,7 @@ func DecodeObjectStatusDetails(result session.Result, options ObjectStatusDetail
 func DecodeObjectTotals(result session.Result, options ObjectTotalsOptions) (ObjectTotalsResult, error)
 func DecodeOldestStatistics(result session.Result, options StatisticsOptions, owners ...string) (OldestStatisticsResult, error)
 func DecodeOldestStatisticsWithOptions(result session.Result, options OldestStatisticsOptions) (OldestStatisticsResult, error)
+func DecodePublicSynonymMaintenance(result session.Result, options PublicSynonymMaintenanceOptions) (PublicSynonymMaintenanceResult, error)
 func DecodeRecycleBinCounts(result session.Result, options RecycleBinCountsOptions) (RecycleBinCountsResult, error)
 func DecodeSchema(result session.Result, options SchemaOptions) (SchemaResult, error)
 func DecodeStatistics(result session.Result, major, limit int) ([]Statistics, error)
@@ -5209,6 +5241,9 @@ func OldestStatisticsRows(ctx context.Context, q rowset.Queryer, options Statist
 func OldestStatisticsRowsWithOptions(ctx context.Context, q rowset.Queryer, options OldestStatisticsOptions) (*sql.Rows, error)
 func OldestStatisticsStatement(options StatisticsOptions, owners ...string) (string, []any, error)
 func OldestStatisticsStatementWithOptions(options OldestStatisticsOptions) (string, []any, error)
+func PublicSynonymMaintenanceJSON(ctx context.Context, q rowset.Queryer, options PublicSynonymMaintenanceOptions, limits rowset.Limits) (json.RawMessage, error)
+func PublicSynonymMaintenanceRows(ctx context.Context, q rowset.Queryer, options PublicSynonymMaintenanceOptions) (*sql.Rows, error)
+func PublicSynonymMaintenanceStatement(options PublicSynonymMaintenanceOptions) (string, []any, error)
 func QuoteIdentifier(value string) (string, error)
 func ReadConstraintNameProvenance(ctx context.Context, reader Reader, request ConstraintsRequest) (ConstraintNameProvenanceResult, error)
 func ReadConstraints(ctx context.Context, reader Reader, request ConstraintsRequest) (ConstraintsResult, error)
@@ -5225,6 +5260,7 @@ func ReadObjectStatusDetails(ctx context.Context, reader Reader, request ObjectS
 func ReadObjectTotals(ctx context.Context, reader Reader, request ObjectTotalsRequest) (ObjectTotalsResult, error)
 func ReadOldestStatistics(ctx context.Context, reader Reader, request OldestStatisticsRequest) (OldestStatisticsResult, error)
 func ReadOptimizedTableCount(ctx context.Context, reader Reader, request OptimizedTableCountRequest) (OptimizedTableCountResult, error)
+func ReadPublicSynonymMaintenance(ctx context.Context, reader Reader, request PublicSynonymMaintenanceRequest) (PublicSynonymMaintenanceResult, error)
 func ReadRecycleBinCounts(ctx context.Context, reader Reader, request RecycleBinCountsRequest) (RecycleBinCountsResult, error)
 func ReadSchema(ctx context.Context, reader Reader, request SchemaRequest) (SchemaResult, error)
 func ReadSubobjectStatistics(ctx context.Context, reader Reader, request SubobjectStatisticsRequest) (SubobjectStatisticsResult, error)

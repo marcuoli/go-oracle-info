@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Share principal maintenance classification across dictionary consumers, recognize six additional Autonomous Database users, and preserve the original rules for historical replay.
+
+- Read PUBLIC synonym and immediate local target maintenance evidence with explicit visibility and ambiguity.
+
 - Expose raw Oracle name provenance and backing-index references through additive constraint and index readers.
 
 - Refresh go-oracle-session to v0.28.2 and update compatible stable dependencies in the selected Go module graph.
