@@ -3466,6 +3466,25 @@ type OracleHomeRequest struct {
 	Reference   reference.Reference
 }
 type OracleHomeSource string
+type PDBForceLoggingResult struct {
+	Provenance DatasetProvenance
+	Rows       []PDBForceLoggingRow
+}
+type PDBForceLoggingRow struct {
+	ContainerID    uint32
+	ContainerName  string
+	ForceLogging   session.Value
+	ForceNoLogging session.Value
+}
+type PDBLoggingOptions struct {
+	OracleVersion string
+	ContainerID   uint32
+	ContainerName string
+}
+type PDBLoggingRequest struct {
+	Options   PDBLoggingOptions
+	Reference reference.Reference
+}
 type PDBOpenModeOptions struct{ OracleMajor int }
 type PDBOpenModeRequest struct {
 	Options   PDBOpenModeOptions
@@ -3476,6 +3495,15 @@ type PDBOpenModeResult struct {
 	Rows       []PDBOpenModeRow
 }
 type PDBOpenModeRow struct{ OpenMode session.Value }
+type PDBSupplementalLoggingResult struct {
+	Provenance DatasetProvenance
+	Rows       []PDBSupplementalLoggingRow
+}
+type PDBSupplementalLoggingRow struct {
+	ContainerID   uint32
+	ContainerName string
+	Minimal       session.Value
+}
 type PlatformSource string
 type PropertyAttempt struct {
 	Source PropertySource
@@ -3685,7 +3713,9 @@ func DecodeNameSource(result session.Result, options NameSourceOptions) (NameSou
 func DecodeOCIDatabaseName(result session.Result, options OCIDatabaseNameOptions) (OCIDatabaseNameResult, error)
 func DecodeOracleHome(result session.Result, major int) (OracleHomeObservation, error)
 func DecodeOracleHomeSource(result session.Result, major int, source OracleHomeSource) (OracleHomeObservation, error)
+func DecodePDBForceLogging(result session.Result, options PDBLoggingOptions) (PDBForceLoggingResult, error)
 func DecodePDBOpenMode(result session.Result, options PDBOpenModeOptions) (PDBOpenModeResult, error)
+func DecodePDBSupplementalLogging(result session.Result, options PDBLoggingOptions) (PDBSupplementalLoggingResult, error)
 func DecodeRole(result session.Result) (Text, error)
 func DecodeRoleSource(result session.Result, options RoleSourceOptions) (RoleSourceResult, error)
 func DecodeSessionAuthentication(result session.Result, options SessionAuthenticationOptions) (SessionAuthenticationResult, error)
@@ -3732,9 +3762,15 @@ func OracleHomeJSON(ctx context.Context, q rowset.Queryer, major int, limits row
 func OracleHomeRows(ctx context.Context, q rowset.Queryer, major int) (*sql.Rows, error)
 func OracleHomeRowsJSON(ctx context.Context, q rowset.Queryer, major int, limits rowset.Limits) (json.RawMessage, error)
 func OracleHomeStatement(major int) (string, error)
+func PDBForceLoggingJSON(ctx context.Context, q rowset.Queryer, options PDBLoggingOptions, limits rowset.Limits) (json.RawMessage, error)
+func PDBForceLoggingRows(ctx context.Context, q rowset.Queryer, options PDBLoggingOptions) (*sql.Rows, error)
+func PDBForceLoggingStatement(options PDBLoggingOptions) (string, []any, error)
 func PDBOpenModeJSON(ctx context.Context, q rowset.Queryer, options PDBOpenModeOptions, limits rowset.Limits) (json.RawMessage, error)
 func PDBOpenModeRows(ctx context.Context, q rowset.Queryer, options PDBOpenModeOptions) (*sql.Rows, error)
 func PDBOpenModeStatement(options PDBOpenModeOptions) (string, []any, error)
+func PDBSupplementalLoggingJSON(ctx context.Context, q rowset.Queryer, options PDBLoggingOptions, limits rowset.Limits) (json.RawMessage, error)
+func PDBSupplementalLoggingRows(ctx context.Context, q rowset.Queryer, options PDBLoggingOptions) (*sql.Rows, error)
+func PDBSupplementalLoggingStatement(options PDBLoggingOptions) (string, []any, error)
 func ReadArchitecture(ctx context.Context, reader Reader, refs ArchitectureReferences) (ArchitectureObservation, error)
 func ReadBannersSource(ctx context.Context, reader Reader, request BannersSourceRequest) (BannersSourceResult, error)
 func ReadBorrowedSampleIdentity(ctx context.Context, conn *sql.Conn) (BorrowedSampleIdentity, error)
@@ -3754,7 +3790,9 @@ func ReadLogicalDatabase(ctx context.Context, reader Reader, request LogicalData
 func ReadNameSource(ctx context.Context, reader Reader, request NameSourceRequest) (NameSourceResult, error)
 func ReadOCIDatabaseName(ctx context.Context, reader Reader, request OCIDatabaseNameRequest) (OCIDatabaseNameResult, error)
 func ReadOracleHome(ctx context.Context, reader Reader, request OracleHomeRequest) (OracleHomeObservation, error)
+func ReadPDBForceLogging(ctx context.Context, reader Reader, request PDBLoggingRequest) (PDBForceLoggingResult, error)
 func ReadPDBOpenMode(ctx context.Context, reader Reader, request PDBOpenModeRequest) (PDBOpenModeResult, error)
+func ReadPDBSupplementalLogging(ctx context.Context, reader Reader, request PDBLoggingRequest) (PDBSupplementalLoggingResult, error)
 func ReadRoleSource(ctx context.Context, reader Reader, request RoleSourceRequest) (RoleSourceResult, error)
 func ReadSessionAuthentication(ctx context.Context, reader Reader, request SessionAuthenticationRequest) (SessionAuthenticationResult, error)
 func ReadSessionAuthenticationWithVersion(ctx context.Context, reader Reader, oracleVersion string, ref reference.Reference) (SessionAuthenticationResult, error)

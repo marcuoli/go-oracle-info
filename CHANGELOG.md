@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Read current-PDB force logging, force nologging and minimal supplemental logging independently of database-level facts.
+
 - Refresh go-oracle-session to v0.28.3, which selects Goldmark v1.8.8 in the module graph.
 
 - Share principal maintenance classification across dictionary consumers, recognize six additional Autonomous Database users, and preserve the original rules for historical replay.
