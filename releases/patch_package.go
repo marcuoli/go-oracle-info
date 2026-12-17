@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/marcuoli/go-oracle-info/internal/oracleversion"
 )
@@ -20,6 +21,9 @@ const (
 	WindowsDatabaseBundle   PatchFamily = "windows_database_bundle"
 	DatabaseCombo           PatchFamily = "database_combo"
 	GridInfrastructureCombo PatchFamily = "grid_infrastructure_combo"
+	DatabaseCSPU            PatchFamily = "database_cspu"
+	DatabaseCSPUWithOJVM    PatchFamily = "database_cspu_with_ojvm"
+	GridInfrastructureCSPU  PatchFamily = "grid_infrastructure_cspu"
 	DatabaseMRP             PatchFamily = "database_mrp"
 	GridInfrastructureMRP   PatchFamily = "grid_infrastructure_mrp"
 	OJVM                    PatchFamily = "ojvm"
@@ -157,6 +161,9 @@ var packageFamilies = map[PatchFamily]patchClassification{
 	WindowsDatabaseBundle:   {"bundle", "BP", "RDBMS"},
 	DatabaseCombo:           {"bundle", "DB_COMBO", "RDBMS"},
 	GridInfrastructureCombo: {"bundle", "GI_COMBO", "GI"},
+	DatabaseCSPU:            {"CSPU", "CSPU", "RDBMS"},
+	DatabaseCSPUWithOJVM:    {"CSPU", "CSPU", "RDBMS"},
+	GridInfrastructureCSPU:  {"CSPU", "CSPU", "GI"},
 	DatabaseMRP:             {"MRP", "MRP", "RDBMS"},
 	GridInfrastructureMRP:   {"MRP", "MRP", "GI"},
 	OJVM:                    {"bundle", "OJVM", "RDBMS"},
@@ -208,6 +215,9 @@ func (c Catalog) patchPackage(filter PatchPackageFilter, requested patchVersion)
 	if len(best) == 0 {
 		return PatchPackage{}, ErrPatchPackageUnavailable
 	}
+	if len(best) > 1 && filter.Line == "26" && family.kind == "MRP" {
+		best = latestMRPMonth(best)
+	}
 	selected := best[0]
 	for _, other := range best[1:] {
 		if other.artifact.Number != selected.artifact.Number {
@@ -218,6 +228,30 @@ func (c Catalog) patchPackage(filter PatchPackageFilter, requested patchVersion)
 		Filter: filter, Version: selected.versionText, Train: selected.version.trainText(),
 		AsOf: c.AsOf, Artifact: clonePackageArtifact(selected.artifact), Sources: c.packageSources(best),
 	}, nil
+}
+
+// 26ai MRPs can share the same full version across months. Use the latest
+// release month only when each package has a consistent, day-precise date.
+// Missing dates and competing numbers within that month remain ambiguous.
+func latestMRPMonth(rows []packageObservation) []packageObservation {
+	months := make(map[int]string)
+	var latest string
+	for _, row := range rows {
+		a := row.artifact
+		date, err := time.Parse(time.DateOnly, a.ReleaseDate)
+		if err != nil {
+			return rows
+		}
+		month := date.Format("2006-01")
+		if previous, ok := months[a.Number]; ok && previous != month {
+			return rows
+		}
+		months[a.Number] = month
+		latest = max(latest, month)
+	}
+	return slices.DeleteFunc(rows, func(row packageObservation) bool {
+		return months[row.artifact.Number] != latest
+	})
 }
 
 func (c Catalog) patchObservations(filter PatchPackageFilter, family patchClassification, requested patchVersion) ([]packageObservation, map[packageIdentity]bool) {
@@ -236,6 +270,13 @@ func (c Catalog) patchObservations(filter PatchPackageFilter, family patchClassi
 				(artifact.PlatformID != nil && *artifact.PlatformID == 0) ||
 				(artifact.Component != "" && artifact.Component != patch.Component) {
 				continue
+			}
+			if family.kind == "CSPU" {
+				// Older observations carry this qualifier on the artifact instead.
+				withOJVM := patch.SourceSubtype == "ojvm_included" || artifact.Scope == "ojvm_included"
+				if withOJVM != (filter.Family == DatabaseCSPUWithOJVM) {
+					continue
+				}
 			}
 			version, versionText := groupVersion, patch.Version
 			if artifact.Version != "" {

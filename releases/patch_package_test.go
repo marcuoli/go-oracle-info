@@ -3,6 +3,7 @@ package releases
 import (
 	"errors"
 	"slices"
+	"strconv"
 	"testing"
 )
 
@@ -24,8 +25,8 @@ func TestBundledPatchPackageSelection(t *testing.T) {
 		{"19c Linux Data Pump", "19", DataPumpBundle, LinuxX8664, "19.33", "19.33.0", "KB107134", "KB107134", "2026-10-20", 40057600, 13},
 		{"18c DB combo", "18", DatabaseCombo, LinuxX8664, "18.17", "18.17.0.0.220118", "KB910370", "KB910370", "2022-01-18", 33567275, 13},
 		{"18c GI combo", "18", GridInfrastructureCombo, LinuxX8664, "18.17", "18.17.0.0.220118", "KB910370", "KB910370", "2022-01-18", 33567276, 13},
-		{"19c DB MRP", "19", DatabaseMRP, LinuxX8664, "19.33", "19.33.0.0.261117", "KB111276", "", "2026-11-17", 40196156, 0},
-		{"19c GI MRP", "19", GridInfrastructureMRP, LinuxX8664, "19.33", "19.33.0.0.261117", "KB111276", "", "2026-11-17", 40196150, 0},
+		{"19c DB MRP", "19", DatabaseMRP, LinuxX8664, "19.33", "19.33.0.0.261215", "40384939", "", "2026-12-03", 40384939, 0},
+		{"19c GI MRP", "19", GridInfrastructureMRP, LinuxX8664, "19.33", "19.33.0.0.261215", "40384948", "", "2026-12-03", 40384948, 0},
 		{"19c OJVM", "19", OJVM, LinuxX8664, "19.33", "19.33.0.0.261020", "KB111276", "KB111276", "2026-10-20", 39803650, 13},
 		{"19c JDK", "19", JDK, LinuxX8664, "19.33", "19.33.0.0.261030", "KB111276", "KB111276", "2026-10-30", 40192005, 13},
 		{"21c JDK", "21", JDK, LinuxX8664, "21.24", "21.24.0.0.261030", "KB117472", "KB117472", "2026-10-30", 40192133, 13},
@@ -110,6 +111,104 @@ func TestExactPatchPackageDoesNotWidenOrSubstitute(t *testing.T) {
 	exact, err = catalog.ExactPatchPackage(filter, "19.32")
 	if err != nil || exact.Artifact.Number != 39791916 || exact.Version != "19.32.0.0.260818" {
 		t.Fatalf("highest JDK in 19.32 = %+v, %v", exact, err)
+	}
+}
+
+func TestCPU465PatchPackages(t *testing.T) {
+	catalog, err := Load(Database)
+	if err != nil {
+		t.Fatal(err)
+	}
+	unix := []string{"IBM AIX on POWER Systems (64-bit)", "IBM: Linux on System z", "Linux ARM 64-bit", "Oracle Solaris on SPARC (64-bit)", "Oracle Solaris on x86-64 (64-bit)"}
+	linux, windows := []string{LinuxX8664}, []string{WindowsX64}
+	for _, tc := range []struct {
+		version   string
+		family    PatchFamily
+		platforms []string
+		number    int
+		day       string
+		target    string
+	}{
+		{"23.26.4.0.0", DatabaseMRP, linux, 40384919, "03", "23.26.4.0.0 DBRU"},
+		{"23.26.4.0.0", GridInfrastructureMRP, linux, 40384925, "03", "23.26.4.0.0 DBRU"},
+		{"23.26.3.0.0", DatabaseMRP, linux, 40384914, "04", "23.26.3.0.0 DBRU"},
+		{"23.26.3.0.0", GridInfrastructureMRP, linux, 40384916, "04", "23.26.3.0.0 DBRU"},
+		{"21.24.0.0.261215", DatabaseCSPU, linux, 40375086, "10", "21.24.0.0.0 DBRU"},
+		{"21.24.0.0.261215", DatabaseCSPU, windows, 40375086, "09", "21.24.0.0.261020 WINDBBP"},
+		{"21.24.0.0.261215", GridInfrastructureCSPU, linux, 40375102, "10", "21.24.0.0.0 DBRU"},
+		{"21.23.0.0.261215", DatabaseCSPU, linux, 40375112, "10", "21.23.0.0.0 DBRU"},
+		{"21.23.0.0.261215", GridInfrastructureCSPU, linux, 40375124, "10", "21.23.0.0.0 DBRU"},
+		{"19.33.0.0.261215", DatabaseMRP, linux, 40384939, "03", "19.33.0.0.0 DBRU"},
+		{"19.33.0.0.261215", GridInfrastructureMRP, linux, 40384948, "03", "19.33.0.0.0 DBRU"},
+		{"19.32.0.0.261215", DatabaseMRP, linux, 40384928, "03", "19.32.0.0.0 DBRU"},
+		{"19.32.0.0.261215", GridInfrastructureMRP, linux, 40384931, "03", "19.32.0.0.0 DBRU"},
+		{"19.28.0.0.261215", DatabaseMRP, linux, 40384958, "06", "19.28.0.0.0 DBRU"},
+		{"19.28.0.0.261215", GridInfrastructureMRP, linux, 40384965, "07", "19.28.0.0.0 DBRU"},
+		{"19.33.0.0.261215", DatabaseCSPU, unix, 40375152, "09", "19.33.0.0.0 DBRU"},
+		{"19.33.0.0.261215", DatabaseCSPU, windows, 40375152, "10", "19.33.0.0.261020 WINDBBP"},
+		{"19.33.0.0.261215", DatabaseCSPUWithOJVM, windows, 40375216, "10", "19.33.0.0.261020 WINDBBP"},
+		{"19.33.0.0.261215", GridInfrastructureCSPU, unix, 40375165, "09", "19.33.0.0.0 DBRU"},
+		{"19.32.0.0.261215", DatabaseCSPU, unix, 40375186, "09", "19.32.0.0.0 DBRU"},
+		{"19.32.0.0.261215", DatabaseCSPU, windows, 40375186, "11", "19.32.0.0.260721 WINDBBP"},
+		{"19.32.0.0.261215", DatabaseCSPUWithOJVM, windows, 40375230, "14", "19.32.0.0.260721 WINDBBP"},
+		{"19.32.0.0.261215", GridInfrastructureCSPU, unix, 40375203, "09", "19.32.0.0.0 DBRU"},
+	} {
+		line, err := PatchReleaseLine(tc.version)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, platform := range tc.platforms {
+			filter := PatchPackageFilter{Line: line, Family: tc.family, Platform: platform}
+			got, err := catalog.ExactPatchPackage(filter, tc.version)
+			a := got.Artifact
+			if err != nil || a.Number != tc.number || a.ReleaseDate != "2026-12-"+tc.day || a.Scope != "Oracle Database "+tc.target || a.MOSPlatform != platform || got.Version != tc.version {
+				t.Errorf("exact %v %s = %+v, %v", filter, tc.version, got, err)
+			}
+			if len(got.Sources) != 2 || got.Sources[0].ID != strconv.Itoa(tc.number) || got.Sources[1].ID != "CPU465" || len(got.Sources[0].SHA256) != 64 || len(got.Sources[1].SHA256) != 64 {
+				t.Errorf("unexpected sources for %d: %+v", tc.number, got.Sources)
+			}
+		}
+	}
+	for _, f := range []PatchPackageFilter{
+		{"19", GridInfrastructureCSPU, WindowsX64}, {"19", DatabaseCSPU, LinuxX8664},
+		{"21", GridInfrastructureCSPU, WindowsX64}, {"21", DatabaseCSPUWithOJVM, WindowsX64},
+		{"26", DatabaseMRP, WindowsX64},
+	} {
+		if _, err := catalog.LatestPatchPackage(f); !errors.Is(err, ErrPatchPackageUnavailable) {
+			t.Errorf("%v returned %v", f, err)
+		}
+	}
+	for _, tc := range []struct {
+		version string
+		number  int
+	}{
+		{"19.33.0.0.261117", 40196156}, {"19.33.0.0.261215", 40384939},
+	} {
+		got, err := catalog.ExactPatchPackage(PatchPackageFilter{"19", DatabaseMRP, LinuxX8664}, tc.version)
+		if err != nil || got.Artifact.Number != tc.number {
+			t.Fatalf("MRP %s = %+v, %v", tc.version, got, err)
+		}
+	}
+}
+
+func Test26aiMonthlyPatchConflict(t *testing.T) {
+	filter := PatchPackageFilter{"26", DatabaseMRP, LinuxX8664}
+	p := Patch{Line: "26", Version: "23.26.4.0.0", Kind: "MRP", SourceKind: "MRP", Component: "RDBMS", Artifacts: []Artifact{
+		{Number: 1, MOSPlatform: LinuxX8664, ReleaseDate: "2026-11-17"}, {Number: 2, MOSPlatform: LinuxX8664, ReleaseDate: "2026-12-03"},
+	}}
+	catalog := Catalog{Product: Database, Patches: []Patch{p}}
+	for range 2 {
+		pkg, err := catalog.LatestPatchPackage(filter)
+		if err != nil || pkg.Artifact.Number != 2 {
+			t.Fatalf("latest month = %+v, %v", pkg, err)
+		}
+		slices.Reverse(p.Artifacts)
+	}
+	for _, date := range []string{"", "2026-11", "2026-11-31", "2026-12-02"} {
+		p.Artifacts[0].ReleaseDate = date
+		if _, err := catalog.LatestPatchPackage(filter); !errors.Is(err, ErrAmbiguousPatchPackage) {
+			t.Errorf("competing month %q = %v", date, err)
+		}
 	}
 }
 

@@ -45,6 +45,7 @@ separate from source review and fixture coverage.
 | `directories` | Directory dictionary inventory | Full fact pipeline; no filesystem access |
 | `engineeredsystem` | Payload model, complete-result decoders, XML normalization | Pure model/decoder; preserve independent valid facts and rejected payload evidence |
 | `engineeredsystem/catalog` | Capability-selected SQL/schema catalog | Complete capability-selected datasets; no automatic discovery/collection |
+| `platform` | Service, hardware and deployment classification | Pure evidence classifier over admitted observations and verified target-bound inventory |
 | `goldengate` | Capture/apply/administrator facts and database properties | Full fact pipeline; configured GGSCHEMA remains explicitly unavailable from admitted DB source |
 | `grants` | Direct/object/column/role grants, [Autonomous grant candidates](autonomous-grant-candidates.md) and standalone role maintenance catalog | Full fact pipeline; raw grants do not imply effective access |
 | `identity` | Scalar/bootstrap properties and complete database/session datasets | Complete source datasets plus preserved bootstrap/property contracts |

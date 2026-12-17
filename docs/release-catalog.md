@@ -108,6 +108,27 @@ inventory, release availability on a live system, or patch eligibility.
 
 
 
+### December 2026 Database security patches
+
+[CPU465](https://support.oracle.com/support/?documentId=CPU465) sections 2.1.1
+through 2.1.3 identify 20 patch numbers. Their individual MOS listings supply
+39 platform observations. Each group cites the numbered patch as its source,
+and each artifact cites CPU465 in `corroborated_by`. The artifact's `scope`
+preserves the applicable DBRU or Windows bundle label. Its `release_date`
+comes from the platform row's MOS release timestamp, without a timezone
+conversion. The [December 15 advisory](https://www.oracle.com/security-alerts/cspudec2026.html)
+and the MOS last-update timestamps serve different purposes.
+
+- Linux x86-64 MRPs cover 19.28, 19.32, 19.33, 23.26.3 and 23.26.4.
+  The 19.28 DB and GI listings have separate December 6 and 7 release dates.
+- Linux x86-64 CSPUs cover 21.23 and 21.24 for both DB and GI. Only the
+  21.24 DB CSPU also lists Windows x64. For example, [40375086](https://support.oracle.com/support/?patchId=40375086)
+  targets the October Windows bundle on Windows and the 21.24 DBRU on Linux.
+- The 19.32 and 19.33 CSPUs cover Linux ARM 64-bit, IBM Linux on System z,
+  AIX on POWER and Solaris SPARC and x86-64 (64-bit). DB also lists Windows
+  x64, including a separate package with OJVM for each release. Use the
+  Windows bundle label in `scope` to identify the target base.
+
 ## Select a patch package by release and platform
 
 See [Gold Images and AutoUpgrade](patch-tools.md) for exact platform alias resolution, Oracle Gold Image references, and AutoUpgrade manifest and archive metadata.
@@ -160,11 +181,19 @@ satisfy a named-platform lookup.
 | Family | Snapshot evidence and scope |
 | --- | --- |
 | `DatabaseRU`, `GridInfrastructureRU` | Explicit modern RU rows. Database RU selection is for Unix-like platforms. |
-| `WindowsDatabaseBundle` | Dedicated Windows x64 DB Bundle Patch rows. The 19c snapshot ends at 19.32 for this family. |
+| `WindowsDatabaseBundle` | Dedicated Windows x64 DB Bundle Patch rows. The 19.33 bundle has no verified publication date. |
 | `DatabaseCombo`, `GridInfrastructureCombo` | Explicit source combo bundles, including 18c. |
-| `DatabaseMRP`, `GridInfrastructureMRP` | Historical 19c Linux x86-64 records through 19.20. The retained current proactive article does not establish newer or Windows MRP coverage. |
+| `DatabaseMRP`, `GridInfrastructureMRP` | Linux x86-64 MRPs, including December 2026 for 19c and 26ai. |
+| `DatabaseCSPU`, `GridInfrastructureCSPU` | DB and GI security updates for each listed platform. |
+| `DatabaseCSPUWithOJVM` | Windows x64 DB security updates explicitly marked with OJVM, separate from standalone OJVM packages. |
 | `OJVM`, `JDK` | Exact source component rows on named platforms. JDK has 19c and 21c entries. |
 | `DataPumpBundle` | Exact Data Pump rows, including 19c Linux and Windows with distinct package numbers. The 23ai and 26ai observations include Linux x86-64 and do not establish Windows coverage. |
+
+26ai MRPs from different months can have the same full numeric version.
+For those ties, both exact and latest lookups use the newest MOS release
+month when every competing number has a consistent month backed by exact
+release dates. Undated conflicts and competing numbers in that month remain
+ambiguous. Use `Catalog.Patches` to inspect earlier months and their sources.
 
 Disabled or restricted observations are ineligible. A negative observation
 also excludes an otherwise matching observation of the same version and
