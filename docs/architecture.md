@@ -23,6 +23,7 @@ All implementations follow the [common Oracle fact pattern](implementation-patte
 | `objects`, `metadata`, `registry` | Object and statistics inventories, separately admitted DDL, and registered components. |
 | `users`, `grants`, `passwordfile`, `networkacl` | Account metadata, privilege evidence, password-file metadata and ACLs. |
 | `alertlog`, `scheduler`, `dblinks`, `directories`, `sequences`, `services`, `triggers` | Their distinct operational and dictionary facts. |
+| [`platform`](database-platform-classification.md) | Pure classification of database service, hardware family, deployment and management from admitted observations. |
 | `engineeredsystem`, `engineeredsystem/catalog` | Cell evidence models and decoders, and capability-selected SQL. |
 | `patches`, `releases` | Database-observed patch evidence and offline Oracle release/package catalogs, respectively. |
 

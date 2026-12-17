@@ -8,6 +8,8 @@ Public packages select reviewed SQL and validate exact results from a caller-own
 
 The initial memory contract preserves non-CDB, CDB-root and PDB scope, inherited versus effective targets, the guarded ADB fallback, and validated RAC membership/totals. Scalar observations retain the source's rounded three-decimal GiB text. RAC observations retain raw member bytes and round only after byte aggregation. SQL NULL, no row and known zero remain distinct. Missing or invalid evidence never becomes an assumed zero.
 
+[Database platform classification](docs/database-platform-classification.md) separates service, hardware family, deployment and management. Generic means no accepted claim for that dimension. Conflicts retain all supporting claims.
+
 Oracle platform names are not complete operating-system distribution/vendor/release evidence. Native release/platform qualification must be recorded by each consumer; synthetic tests do not certify a database deployment.
 
 Generic query, borrowed native-row and JSON dataset mechanics belong to `go-oracle-session/rowset`. This module delegates there and owns Oracle SQL selection, fact filters/schema/provenance and decoding. The misplaced `go-oracle-info/rowset` package is removed without compatibility wrappers; update generic consumer imports directly. Owned `Session.Stream` leases remain in the session module.
