@@ -64,12 +64,16 @@ func DecodeSynonyms(result session.Result, options SynonymsOptions) (SynonymsRes
 
 func decodeSynonyms(result session.Result, p datasetSelection) ([]Synonym, error) {
 	return decodeScopedDictionary(result, p, func(r []session.Value, col map[string]int) (Synonym, bool) {
-		row := Synonym{
-			Owner: r[col["OWNER"]], Name: r[col["SYNONYM_NAME"]],
-			TargetOwner: r[col["TABLE_OWNER"]], TargetName: r[col["TABLE_NAME"]], DBLink: r[col["DB_LINK"]],
-		}
+		row := synonymDictionaryRow(r, col)
 		return row, dictionaryIdentity(row.Name)
 	})
+}
+
+func synonymDictionaryRow(r []session.Value, col map[string]int) Synonym {
+	return Synonym{
+		Owner: r[col["OWNER"]], Name: r[col["SYNONYM_NAME"]],
+		TargetOwner: r[col["TABLE_OWNER"]], TargetName: r[col["TABLE_NAME"]], DBLink: r[col["DB_LINK"]],
+	}
 }
 
 // ReadSynonyms executes one complete read on the caller's admitted handle.

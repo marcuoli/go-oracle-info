@@ -155,3 +155,42 @@ func TestAutonomousGrantDecodesUnknownAndDoesNotAdmitNamedOwner(t *testing.T) {
 		t.Fatalf("column JSON lost scope, finalization or raw flags: %q, %v", payload, err)
 	}
 }
+
+func TestAutonomousGrantV1DecodesSavedCandidates(t *testing.T) {
+	options := adbGrantOptions("WMSYS")
+	row := map[string]string{
+		"OWNER": "SYS", "GRANTOR": "SYS", "GRANTEE": "WMSYS", "GRANTEE_KIND": "USER",
+		"OWNER_ORACLE_MAINTAINED": "Y", "GRANTOR_ORACLE_MAINTAINED": "Y", "GRANTEE_ORACLE_MAINTAINED": "N",
+	}
+	objectPlan, err := autonomousObjectPrivilegeGrantsPlan(options)
+	if err != nil {
+		t.Fatal(err)
+	}
+	objects := classifiedFixture(objectPlan, row)
+	v1Objects, err := DecodeAutonomousObjectPrivilegeGrantsV1(objects, options)
+	if err != nil || v1Objects.Provenance.Scope != autonomousGrantScope || len(v1Objects.Records) != 1 ||
+		v1Objects.Records[0].Principals.GranteeClass != AutonomousPrincipalApplication ||
+		v1Objects.Records[0].Principals.GranteeOracleMaintained.Text != "N" {
+		t.Fatalf("saved object grant: %+v, %v", v1Objects, err)
+	}
+	currentObjects, err := DecodeAutonomousObjectPrivilegeGrants(objects, options)
+	if !errors.Is(err, ErrInvalidEvidence) || currentObjects.Records != nil {
+		t.Fatalf("current object selection admitted a platform-only row: %+v, %v", currentObjects, err)
+	}
+
+	columnPlan, err := autonomousColumnPrivilegeGrantsPlan(options)
+	if err != nil {
+		t.Fatal(err)
+	}
+	columns := classifiedFixture(columnPlan, row)
+	v1Columns, err := DecodeAutonomousColumnPrivilegeGrantsV1(columns, options)
+	if err != nil || v1Columns.Provenance.Scope != autonomousGrantScope || len(v1Columns.Records) != 1 ||
+		v1Columns.Records[0].Principals.GranteeClass != AutonomousPrincipalApplication ||
+		v1Columns.Records[0].Principals.GranteeOracleMaintained.Text != "N" {
+		t.Fatalf("saved column grant: %+v, %v", v1Columns, err)
+	}
+	currentColumns, err := DecodeAutonomousColumnPrivilegeGrants(columns, options)
+	if !errors.Is(err, ErrInvalidEvidence) || currentColumns.Records != nil {
+		t.Fatalf("current column selection admitted a platform-only row: %+v, %v", currentColumns, err)
+	}
+}

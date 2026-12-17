@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "product": "oda",
-  "as_of": "2026-12-16",
+  "as_of": "2026-12-17",
   "sources": [
     {"id": "KB937239", "title": "Oracle Database Appliance Release 19.33.0.1.0", "url": "https://support.oracle.com/support/?documentId=KB937239", "revision": "2026-12-08", "checked_utc": "2026-12-14T17:43:28+00:00", "sha256": "2ee9f8ebb7fb44cd5b3043bff0e8aacb6a96a5a7f16794e23249eb4c6eff6685"},
     {"id": "oracle-oda-12.1.2.10-archive-1", "title": "Oracle Database Appliance 12.1.2.10 archived release notes", "url": "https://docs.oracle.com/cd/E83239_01/doc.121/e83195/toc.htm", "checked_utc": "2026-12-14T18:12:52.974992+00:00", "sha256": "6d4ca3c7b6273658245bff59b0b076de21c991b69304dc260c1b0c2bd788531c"},

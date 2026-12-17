@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "product": "database",
-  "as_of": "2026-12-16",
+  "as_of": "2026-12-17",
   "sources": [
     {"id": "39898799", "title": "Patch 39898799: WINDOWS DATABASE BUNDLE PATCH 19.33.0.0.261020", "url": "https://support.oracle.com/support/?patchId=39898799", "revision": "2026-10-28", "checked_utc": "2026-12-14T18:35:45Z", "sha256": "4b0aa946b3653d2bca03b2d7342dbcd676aef2527de4a0c3db9676529ea68d7b"},
     {"id": "CPU359", "title": "Oracle Critical Patch Update (CPU) Oct 2026 for Oracle Database Products", "url": "https://support.oracle.com/support/?documentId=CPU359", "revision": "2026-12-11", "checked_utc": "2026-12-14T18:35:46Z", "sha256": "ee3280ccaa056479e9f4b3b4fc0c4502177bfe3eed0ebf20e55692829c0850ef"},

@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "product": "supercluster",
-  "as_of": "2026-12-16",
+  "as_of": "2026-12-17",
   "sources": [
     {"id": "38658593", "title": "Quarterly Full Stack Download Patch for SuperCluster (Q1.2026)", "url": "https://support.oracle.com/support/?patchId=38658593", "revision": "2026-03-13", "checked_utc": "2026-12-14T17:44:24+00:00", "sha256": "f7f18d79adf99968894a00aed484ca8e7a83268154df4d6c8c67a4ca1b94d10f"},
     {"id": "KB106910", "title": "Database 12.1.0.2 Proactive Patch Information", "url": "https://support.oracle.com/support/?anchorId=&documentId=KB106910&page=sptemplate&sptemplate=km-article", "old_doc_id": "2285558.1", "checked_utc": "2026-11-24T16:58:01.063363+00:00", "revision": "Nov 20, 2026", "sha256": "10460c6c1921781f656324449989a1344864fbaa9b36b8dd8923b5537e4ca0ba"},

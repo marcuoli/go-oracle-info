@@ -25,19 +25,33 @@ the object owner as GRANTOR. The dictionary cannot identify the executor in
 that case.
 
 The recorded raw OWNER_ORACLE_MAINTAINED, GRANTOR_ORACLE_MAINTAINED and
-GRANTEE_ORACLE_MAINTAINED flags remain nullable and unchanged. Positive raw
-Y marks a known user or role as platform. The documented provider-provisioned
-identities USER ADMIN, USER GGADMIN, and ROLE DS$ASSESSMENT_ROLE also classify
-as platform when the raw flag is N or NULL. Data Safe provisions its role on
-registration. The exact kind and case are required. Other known users or
-roles with N classify as application. NULL, missing identities, and unfamiliar
-flags remain unknown when no positive identity rule applies.
+GRANTEE_ORACLE_MAINTAINED flags stay nullable and unchanged. The current
+Autonomous classifier and SQL candidate filters share the same exact
+exceptions. The user list includes ADB_APP_STORE, ADBSNMP, ADMIN,
+DATA_ACCESS_COMMON, DCAT_ADMIN, DS$ADMIN, GGADMIN, RMAN$CATALOG, WMSYS,
+OLAPSYS, OADC_CATALOG_USER, OML$METADATA, OML$MODELS and RMAN$VPC.
+DS$ASSESSMENT_ROLE is the role exception. These exact Autonomous names and
+kinds classify as platform independently of their recorded flag. For other
+users or roles, Y classifies as platform and N as application. Missing
+identities and unrecognized or NULL flags remain unknown.
 
-Use ClassifyAutonomousPrincipal and RetainAutonomousGrant for sealed evidence.
-Supply the exact principal kind and name with its observed flag. Keep the
-original dictionaries and role edges for other analyses. DBA_ROLE_PRIVS has no
-grantor column. The classifier does not infer one, filter the role graph,
-evaluate transitive or effective permissions, or classify readiness.
+Use ClassifyAutonomousPrincipal for current evidence and
+ClassifyAutonomousPrincipalV1 for replay of evidence evaluated with the
+original eight-user and one-role catalog. Pair either with RetainAutonomousGrant
+according to the saved evaluation's version. The
+DecodeAutonomousObjectPrivilegeGrantsV1 and DecodeAutonomousColumnPrivilegeGrantsV1
+entry points validate saved result rows with the original catalog. The regular
+decoders, queries and JSON readers use the current catalog. For a shared
+classifier across platforms, ClassifyPrincipal accepts USER, SCHEMA, ROLE or
+literal PUBLIC.
+SCHEMA uses the user namespace. Enable the Autonomous option only for an
+admitted Autonomous Database. Conventional releases use the exact Oracle
+flag and the existing documented legacy account and role catalogs when the
+flag is unavailable or unrecognized. The classifier leaves raw flags intact.
+
+Keep the original dictionary rows and role edges for other analyses.
+DBA_ROLE_PRIVS has no grantor column. Principal classification has no grant
+graph traversal or readiness policy.
 
 The statement, decoder, owned Read, native Rows and bounded JSON entry points
 use the same scope, connected_container_dba_autonomous_grant_candidates.
