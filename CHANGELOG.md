@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Preserve SQL NULL object IDs and report safe typed diagnostics for malformed object identities.
+
 - Read scoped Oracle table column lengths with an optional STANDARD byte-ceiling filter.
 
 - Add independent database management findings and explicit Generic platform fallback. Require positive placement evidence for Base Database Service and preserve historical classification records.

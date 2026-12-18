@@ -50,6 +50,19 @@ func TestAssessmentIdentityReleaseMatrix(t *testing.T) {
 					strings.Contains(obj, " AS SOURCE_CON_ID") != tc.container {
 					t.Fatalf("object projection %q args=%v err=%v", obj, args, err)
 				}
+				columns := []string{"OWNER", "OBJECT_NAME", "SUBOBJECT_NAME", "OBJECT_TYPE", "OBJECT_ID"}
+				row := []session.Value{{Text: "SYS"}, {Text: "ExampleLink"}, {Null: true}, {Text: "DATABASE LINK"}, {Null: true}}
+				if tc.edition {
+					columns, row = append(columns, "EDITION_NAME"), append(row, session.Value{Null: true})
+				}
+				if tc.container {
+					columns, row = append(columns, "SOURCE_CON_ID"), append(row, session.Value{Text: "3"})
+				}
+				nullID, err := objects.DecodeObjectIdentities(session.Result{Columns: columns, Rows: [][]session.Value{row}},
+					objects.ObjectIdentitiesOptions{OracleVersion: tc.release, Owners: []string{"SYS", "SYSTEM"}})
+				if err != nil || len(nullID.Rows) != 1 || !nullID.Rows[0].ObjectID.Null {
+					t.Fatalf("projected NULL for %s: %+v %v", tc.release, nullID, err)
+				}
 			} else if obj != "" || !errors.Is(err, objects.ErrUnsupportedVersion) {
 				t.Fatalf("unsupported object version selected SQL: %q %v", obj, err)
 			}
@@ -201,11 +214,94 @@ func TestObjectIdentitiesDocumentedIdentifierConstraints(t *testing.T) {
 			{Text: "SYS"}, {Text: "X"}, {Null: true}, {Text: "TABLE"}, {Null: true}, {Null: true}, {Text: "1"},
 		}},
 	}
-	if facts, err := objects.DecodeObjectIdentities(result, options); facts.Rows != nil || !errors.Is(err, objects.ErrInvalidEvidence) {
-		t.Errorf("legacy documented object number admitted NULL: %+v %v", facts, err)
+	if facts, err := objects.DecodeObjectIdentities(result, options); err != nil || len(facts.Rows) != 1 || !facts.Rows[0].ObjectID.Null {
+		t.Errorf("legacy projected NULL was lost: %+v %v", facts, err)
 	}
 	options.OracleVersion = "23.26.1.0.0"
 	if facts, err := objects.DecodeObjectIdentities(result, options); err != nil || len(facts.Rows) != 1 || !facts.Rows[0].ObjectID.Null {
 		t.Errorf("modern projected NULL was lost: %+v %v", facts, err)
+	}
+}
+
+func TestObjectIdentitiesValidationDiagnostic(t *testing.T) {
+	options := objects.ObjectIdentitiesOptions{OracleVersion: "19.3.0.0.0", Owners: []string{"SYS", "SYSTEM"}}
+	columns := []string{"OWNER", "OBJECT_NAME", "SUBOBJECT_NAME", "OBJECT_TYPE", "OBJECT_ID", "EDITION_NAME", "SOURCE_CON_ID"}
+	text := func(s string) session.Value { return session.Value{Text: s} }
+	null := session.Value{Null: true}
+	good := []session.Value{text("SYS"), text("PRIVATE_OBJECT"), null, text("DATABASE LINK"), null, null, text("3")}
+	ref, _ := reference.NewReference("go-oracle-info", "tests", "object-identities", 1)
+
+	for _, tc := range []struct {
+		field, reason string
+		position      int
+		value         session.Value
+	}{
+		{"OWNER", "out_of_scope", 0, text("PRIVATE_OWNER")},
+		{"OBJECT_NAME", "missing_value", 1, null},
+		{"OBJECT_TYPE", "invalid_value", 3, session.Value{Text: "PRIVATE_TYPE", Null: true}},
+		{"OBJECT_ID", "invalid_number", 4, text("PRIVATE_ID")},
+		{"OBJECT_ID", "invalid_number", 4, text("")},
+		{"OBJECT_ID", "invalid_number", 4, text("-123")},
+		{"OBJECT_ID", "invalid_value", 4, session.Value{Text: "PRIVATE_ID", Null: true}},
+		{"SOURCE_CON_ID", "invalid_number", 6, text("-1")},
+		{"SOURCE_CON_ID", "missing_value", 6, null},
+		{"", "row_shape", -1, null},
+	} {
+		t.Run(tc.field+"/"+tc.reason+"/"+tc.value.Text, func(t *testing.T) {
+			bad := append([]session.Value(nil), good...)
+			if tc.position < 0 {
+				bad = bad[:len(bad)-1]
+			} else {
+				bad[tc.position] = tc.value
+			}
+			result := session.Result{Columns: columns, Rows: [][]session.Value{good, bad}}
+			reader := runtimeDictionaryReader(func(context.Context, session.Statement) (session.Result, error) { return result, nil })
+			got, err := objects.ReadObjectIdentities(t.Context(), reader, objects.ObjectIdentitiesRequest{Options: options, Reference: ref})
+			var issue *objects.ObjectIdentityValidationError
+			if got.Rows != nil || got.Provenance.Complete || !errors.Is(err, objects.ErrInvalidEvidence) ||
+				!errors.As(err, &issue) || issue.Field != tc.field || issue.Reason != tc.reason || issue.RowNumber != 2 ||
+				strings.Contains(err.Error(), "PRIVATE_") || strings.Contains(issue.Error(), "PRIVATE_") {
+				t.Fatalf("unsafe, partial, or imprecise decode: rows=%d diagnostic=%+v err=%v", len(got.Rows), issue, err)
+			}
+		})
+	}
+	_, err := objects.DecodeObjectIdentities(session.Result{Columns: columns[:len(columns)-1]}, options)
+	var issue *objects.ObjectIdentityValidationError
+	if !errors.Is(err, objects.ErrInvalidEvidence) || !errors.As(err, &issue) ||
+		issue.Field != "" || issue.Reason != "projection" || issue.RowNumber != 0 {
+		t.Fatalf("wrong projection error: %+v %v", issue, err)
+	}
+}
+
+func TestObjectIdentitiesNullAndMalformedJSON(t *testing.T) {
+	options := objects.ObjectIdentitiesOptions{OracleVersion: "19.3.0.0.0", Owners: []string{"SYS"}}
+	statement, _, err := objects.ObjectIdentitiesStatement(options)
+	if err != nil {
+		t.Fatal(err)
+	}
+	columns := []string{"OWNER", "OBJECT_NAME", "SUBOBJECT_NAME", "OBJECT_TYPE", "OBJECT_ID", "EDITION_NAME", "SOURCE_CON_ID"}
+	step := testsql.Step{SQL: statement, Columns: columns, Values: [][]driver.Value{
+		{"SYS", "ExampleObject", nil, "TABLE", "9007199254740993999", nil, int64(3)},
+		{"SYS", "ExampleLink", nil, "DATABASE LINK", nil, nil, int64(3)},
+	}}
+	db, spy := testsql.New(t, step)
+	payload, err := objects.ObjectIdentitiesJSON(t.Context(), db, options, rowset.Limits{})
+	var document struct {
+		Provenance objects.DatasetProvenance
+		Data       struct{ Rows [][]json.RawMessage }
+	}
+	if err != nil || json.Unmarshal(payload, &document) != nil || !document.Provenance.Complete ||
+		len(document.Data.Rows) != 2 || len(document.Data.Rows[0]) != len(columns) || len(document.Data.Rows[1]) != len(columns) ||
+		string(document.Data.Rows[0][4]) != `"9007199254740993999"` || string(document.Data.Rows[1][4]) != "null" || spy.Closed() != 1 {
+		t.Fatalf("incorrect exact IDs or cursor completion: %s %v", payload, err)
+	}
+	step.Values = append(step.Values, []driver.Value{"SYS", "PRIVATE_LINK", nil, "DATABASE LINK", "PRIVATE_ID", nil, int64(3)})
+	db, spy = testsql.New(t, step)
+	payload, err = objects.ObjectIdentitiesJSON(t.Context(), db, options, rowset.Limits{})
+	var issue *objects.ObjectIdentityValidationError
+	if payload != nil || !errors.Is(err, objects.ErrInvalidEvidence) || !errors.As(err, &issue) ||
+		issue.Field != "OBJECT_ID" || issue.Reason != "invalid_number" || issue.RowNumber != 3 ||
+		strings.Contains(err.Error(), "PRIVATE_") || spy.Closed() != 1 {
+		t.Fatalf("malformed late ID published data or unsafe diagnostics: %s %v %+v", payload, err, issue)
 	}
 }

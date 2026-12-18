@@ -32,11 +32,30 @@ type ObjectIdentitiesRequest struct {
 }
 
 // ObjectIdentity is one visible dictionary row. EditionName and SourceContainerID
-// are nil on releases that do not project them.
+// are nil on releases that do not project them. ObjectID preserves SQL NULL.
 type ObjectIdentity struct {
 	Owner, Name, SubobjectName, ObjectType, ObjectID session.Value
 	EditionName, SourceContainerID                   *session.Value
 }
+
+// ObjectIdentityValidationError identifies rejected evidence using a projected
+// alias, a fixed reason and the one-based row number when available. The row
+// number is relative to the supplied result. Projection errors have row number
+// zero. Field is empty for projection and row_shape, where no cell is identified.
+// Reasons are projection, row_shape, invalid_value, out_of_scope, missing_value
+// and invalid_number. Neither the fields nor Error include Oracle cell values.
+type ObjectIdentityValidationError struct {
+	Field     string
+	Reason    string
+	RowNumber int
+}
+
+func (*ObjectIdentityValidationError) Error() string {
+	return "invalid Oracle object identity evidence"
+}
+
+// Unwrap supports errors.Is with ErrInvalidEvidence.
+func (*ObjectIdentityValidationError) Unwrap() error { return ErrInvalidEvidence }
 
 // ObjectIdentitiesResult retains selected rows and source provenance.
 type ObjectIdentitiesResult struct {
@@ -104,9 +123,13 @@ func DecodeObjectIdentities(result session.Result, options ObjectIdentitiesOptio
 }
 
 func decodeObjectIdentities(result session.Result, p datasetSelection) (ObjectIdentitiesResult, error) {
-	index, err := datasetColumns(result, p, "OBJECT_ID")
-	if err != nil {
-		return ObjectIdentitiesResult{}, err
+	names := make([]string, len(p.schema))
+	for i, column := range p.schema {
+		names[i] = column.Name
+	}
+	index, ok := projection.Columns(session.Result{Columns: result.Columns}, names...)
+	if !ok {
+		return ObjectIdentitiesResult{}, &ObjectIdentityValidationError{Reason: "projection"}
 	}
 	owners := make(map[string]bool, len(p.provenance.Owners))
 	for _, owner := range p.provenance.Owners {
@@ -114,17 +137,29 @@ func decodeObjectIdentities(result session.Result, p datasetSelection) (ObjectId
 	}
 	rows := make([]ObjectIdentity, len(result.Rows))
 	for i, row := range result.Rows {
+		rowNumber := i + 1
+		if len(row) != len(p.schema) {
+			return ObjectIdentitiesResult{}, &ObjectIdentityValidationError{Reason: "row_shape", RowNumber: rowNumber}
+		}
+		for _, column := range p.schema {
+			if !projection.ValidValue(row[index[column.Name]], column.Kind) {
+				return ObjectIdentitiesResult{}, &ObjectIdentityValidationError{Field: column.Name, Reason: "invalid_value", RowNumber: rowNumber}
+			}
+		}
 		item := ObjectIdentity{
 			Owner: row[index["OWNER"]], Name: row[index["OBJECT_NAME"]],
 			SubobjectName: row[index["SUBOBJECT_NAME"]], ObjectType: row[index["OBJECT_TYPE"]], ObjectID: row[index["OBJECT_ID"]],
 		}
-		if !owners[item.Owner.Text] || item.Name.Text == "" {
-			return ObjectIdentitiesResult{}, ErrInvalidEvidence
+		if !owners[item.Owner.Text] {
+			return ObjectIdentitiesResult{}, &ObjectIdentityValidationError{Field: "OWNER", Reason: "out_of_scope", RowNumber: rowNumber}
 		}
-		// Oracle marks OBJECT_ID required through 21c. The numeric 23
-		// series reference describes the column without that guarantee.
-		if p.provenance.OracleMajor < 23 && item.ObjectID.Null {
-			return ObjectIdentitiesResult{}, ErrInvalidEvidence
+		if item.Name.Text == "" {
+			return ObjectIdentitiesResult{}, &ObjectIdentityValidationError{Field: "OBJECT_NAME", Reason: "missing_value", RowNumber: rowNumber}
+		}
+		// Earlier dictionaries can return a NULL object ID, including for
+		// database links. Validate a number only when one was projected.
+		if !item.ObjectID.Null && !numeric.IsUnsignedInteger(item.ObjectID.Text) {
+			return ObjectIdentitiesResult{}, &ObjectIdentityValidationError{Field: "OBJECT_ID", Reason: "invalid_number", RowNumber: rowNumber}
 		}
 		if j, ok := index["EDITION_NAME"]; ok {
 			v := row[j]
@@ -132,8 +167,11 @@ func decodeObjectIdentities(result session.Result, p datasetSelection) (ObjectId
 		}
 		if j, ok := index["SOURCE_CON_ID"]; ok {
 			v := row[j]
-			if v.Null || !numeric.IsUnsignedInteger(v.Text) {
-				return ObjectIdentitiesResult{}, ErrInvalidEvidence
+			if v.Null {
+				return ObjectIdentitiesResult{}, &ObjectIdentityValidationError{Field: "SOURCE_CON_ID", Reason: "missing_value", RowNumber: rowNumber}
+			}
+			if !numeric.IsUnsignedInteger(v.Text) {
+				return ObjectIdentitiesResult{}, &ObjectIdentityValidationError{Field: "SOURCE_CON_ID", Reason: "invalid_number", RowNumber: rowNumber}
 			}
 			item.SourceContainerID = &v
 		}
