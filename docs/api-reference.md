@@ -4767,6 +4767,11 @@ type ObjectIdentity struct {
 	Owner, Name, SubobjectName, ObjectType, ObjectID session.Value
 	EditionName, SourceContainerID                   *session.Value
 }
+type ObjectIdentityValidationError struct {
+	Field     string
+	Reason    string
+	RowNumber int
+}
 type ObjectInventoryOptions struct {
 	OracleMajor int
 	Owners      []string
@@ -5393,6 +5398,8 @@ func ViewCollationStatement(options ViewCollationOptions) (string, []any, error)
 ### Methods
 
 ~~~go
+func (*ObjectIdentityValidationError) Error() string
+func (*ObjectIdentityValidationError) Unwrap() error
 func (e *DatasetError) Error() string
 func (e *DatasetError) Unwrap() error
 func (e *ReadError) Error() string

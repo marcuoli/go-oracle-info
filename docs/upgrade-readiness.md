@@ -368,7 +368,7 @@ only what its selected source returns.
 
 | Family | Source and interpretation |
 | --- | --- |
-| `objects.ObjectIdentities` | `SYS.DBA_OBJECTS` rows for a required list of exact owners, such as `SYS` and `SYSTEM`. Owner names use binary comparisons and bind values. Preserve object name, nullable subobject, type, exact dictionary object number and, when selected, the actual edition. The dictionary exposes the connection's current edition. Comparing names, classifying duplicates and deciding exceptions belong to the caller. |
+| `objects.ObjectIdentities` | `SYS.DBA_OBJECTS` rows for a required list of exact owners, such as `SYS` and `SYSTEM`. Owner names use binary comparisons and bind values. Preserve object name, nullable subobject, type, exact nullable dictionary object number and, when selected, the actual edition. The dictionary exposes the connection's current edition. Comparing names, classifying duplicates and deciding exceptions belong to the caller. |
 | `redo.Threads` | `V$THREAD` keeps thread number, raw status and enabled flag, Oracle's optional instance name, and the numeric connected instance separately. It requires an observed `PRIMARY` role. Oracle documents that the view does not return meaningful results on a physical standby. Other roles and an absent role return `redo.ErrUnsupportedScope` before the view is queried. |
 | `services.ActiveServices` | `GV$ACTIVE_SERVICES` preserves reporting `INST_ID`, actual service name and network name, including internal names and SQL NULL. It complements the existing configured service definitions. A visible active service does not establish listener or client reachability, and visibility depends on the admitted instance and `CONTAINER_DATA` scope. |
 
@@ -385,8 +385,17 @@ means the projection omitted it. A selected SQL NULL, a successful empty
 result, an unsupported selection, and an Oracle error remain distinct.
 
 Object owners accept up to 128 Unicode characters. The caller supplies names
-from the admitted database. Oracle documents OBJECT_ID as required through 21c.
-A projected NULL is preserved for the numeric 23 series.
+from the admitted database. Oracle's earlier reference tables list OBJECT_ID
+as NOT NULL, and a live 19.3 dictionary observation returned SQL NULL for a
+database-link row in each of two OPEN scopes. The reader preserves SQL NULL
+for every admitted projection. Non-NULL IDs remain unsigned decimal text.
+A missing ID carries no numeric identity claim.
+
+Failed validation exposes an ObjectIdentityValidationError compatible with
+ErrInvalidEvidence. Its metadata contains a fixed projection alias and reason,
+and a one-based row number relative to the supplied result when available.
+The diagnostic carries no dictionary row values. Validation still withholds the
+entire result on malformed evidence.
 
 The object list has no SQL row limit. Use explicit adequate bounds for its
 buffered reader or JSON envelope. When the SDK's default 10,000 rows are
