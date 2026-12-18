@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Read scoped Oracle table column lengths with an optional STANDARD byte-ceiling filter.
+
 - Add independent database management findings and explicit Generic platform fallback. Require positive placement evidence for Base Database Service and preserve historical classification records.
 
 - Classify confirmed Autonomous Database service as Exadata hardware family, with traceable evidence and independent deployment and storage findings.
