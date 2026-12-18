@@ -4580,6 +4580,25 @@ func (e *Error) Unwrap() error
 ### Types
 
 ~~~go
+type ColumnLength struct {
+	Owner, TableName, ColumnName, DataType, DataTypeOwner session.Value
+	DataLength, CharLength, CharUsed                      session.Value
+	SourceContainerID                                     *session.Value
+}
+type ColumnLengthsOptions struct {
+	OracleVersion     string
+	Owner, Table      string
+	AboveStandardOnly bool
+}
+type ColumnLengthsRequest struct {
+	Options   ColumnLengthsOptions
+	Reference reference.Reference
+	Limits    rowset.Limits
+}
+type ColumnLengthsResult struct {
+	Provenance DatasetProvenance
+	Rows       []ColumnLength
+}
 type Constraint struct {
 	Owner     session.Value
 	Table     session.Value
@@ -5193,6 +5212,9 @@ type ViewCollationResult struct {
 ### Functions
 
 ~~~go
+func ColumnLengthsJSON(ctx context.Context, q rowset.Queryer, options ColumnLengthsOptions, limits rowset.Limits) (json.RawMessage, error)
+func ColumnLengthsRows(ctx context.Context, q rowset.Queryer, options ColumnLengthsOptions) (*sql.Rows, error)
+func ColumnLengthsStatement(options ColumnLengthsOptions) (string, []any, error)
 func ConstraintNameProvenanceJSON(ctx context.Context, q rowset.Queryer, options ConstraintsOptions, limits rowset.Limits) (json.RawMessage, error)
 func ConstraintNameProvenanceRows(ctx context.Context, q rowset.Queryer, options ConstraintsOptions) (*sql.Rows, error)
 func ConstraintNameProvenanceStatement(options ConstraintsOptions) (string, []any, error)
@@ -5202,6 +5224,7 @@ func ConstraintsStatement(options ConstraintsOptions) (string, []any, error)
 func CountStatement(owner, table string) (string, error)
 func CountStatementWithOptions(owner, table string, options CountOptions) (string, error)
 func CountSubobjectStatement(owner, table, partition, subpartition string, options CountOptions) (string, error)
+func DecodeColumnLengths(result session.Result, options ColumnLengthsOptions) (ColumnLengthsResult, error)
 func DecodeConstraintNameProvenance(result session.Result, options ConstraintsOptions) (ConstraintNameProvenanceResult, error)
 func DecodeConstraints(result session.Result, options ConstraintsOptions) (ConstraintsResult, error)
 func DecodeEncryptedColumns(result session.Result, options EncryptedColumnsOptions) (EncryptedColumnsResult, error)
@@ -5284,6 +5307,7 @@ func PublicSynonymMaintenanceJSON(ctx context.Context, q rowset.Queryer, options
 func PublicSynonymMaintenanceRows(ctx context.Context, q rowset.Queryer, options PublicSynonymMaintenanceOptions) (*sql.Rows, error)
 func PublicSynonymMaintenanceStatement(options PublicSynonymMaintenanceOptions) (string, []any, error)
 func QuoteIdentifier(value string) (string, error)
+func ReadColumnLengths(ctx context.Context, reader Reader, request ColumnLengthsRequest) (ColumnLengthsResult, error)
 func ReadConstraintNameProvenance(ctx context.Context, reader Reader, request ConstraintsRequest) (ConstraintNameProvenanceResult, error)
 func ReadConstraints(ctx context.Context, reader Reader, request ConstraintsRequest) (ConstraintsResult, error)
 func ReadEncryptedColumns(ctx context.Context, reader Reader, request EncryptedColumnsRequest) (EncryptedColumnsResult, error)
