@@ -1524,6 +1524,15 @@ type TDERequest struct {
 	Reference reference.Reference
 }
 type TDEScope string
+type TablespaceNameRow struct {
+	TDEIdentity
+	TablespaceID session.Value
+	Name         session.Value
+}
+type TablespaceNamesResult struct {
+	Provenance DatasetProvenance
+	Rows       []TablespaceNameRow
+}
 type TimeZoneFile struct {
 	Version                                  session.Value
 	Filename, ContainerID, SourceContainerID *session.Value
@@ -1589,6 +1598,7 @@ func DecodeSessionParametersWithDefaults(result session.Result, options SessionP
 func DecodeStandardBlockSize(result session.Result, options StandardBlockSizeOptions) (StandardBlockSizeResult, error)
 func DecodeStorage(result session.Result, options StorageOptions) (StorageResult, error)
 func DecodeTDEActivation(result session.Result, options TDEOptions) (TDEActivationResult, error)
+func DecodeTablespaceNames(result session.Result, options TDEOptions) (TablespaceNamesResult, error)
 func DecodeTimeZone(result session.Result, options TimeZoneOptions) (TimeZoneResult, error)
 func DecodeTimeZoneFiles(result session.Result, options TimeZoneFilesOptions) (TimeZoneFilesResult, error)
 func EncryptedTablespacesJSON(ctx context.Context, q rowset.Queryer, options TDEOptions, limits rowset.Limits) (json.RawMessage, error)
@@ -1649,6 +1659,7 @@ func ReadSessionParametersWithDefaults(ctx context.Context, reader Reader, reque
 func ReadStandardBlockSize(ctx context.Context, reader Reader, request StandardBlockSizeRequest) (StandardBlockSizeResult, error)
 func ReadStorage(ctx context.Context, reader Reader, request StorageRequest) (StorageResult, error)
 func ReadTDEActivation(ctx context.Context, reader Reader, request TDERequest) (TDEActivationResult, error)
+func ReadTablespaceNames(ctx context.Context, reader Reader, request TDERequest) (TablespaceNamesResult, error)
 func ReadTimeZone(ctx context.Context, reader Reader, request TimeZoneRequest) (TimeZoneResult, error)
 func ReadTimeZoneFiles(ctx context.Context, reader Reader, request TimeZoneFilesRequest) (TimeZoneFilesResult, error)
 func SGAAllocatedJSON(ctx context.Context, q rowset.Queryer, options SGAAllocatedOptions, limits rowset.Limits) (json.RawMessage, error)
@@ -1672,6 +1683,9 @@ func StorageStatement(options StorageOptions) (string, []any, error)
 func TDEActivationJSON(ctx context.Context, q rowset.Queryer, options TDEOptions, limits rowset.Limits) (json.RawMessage, error)
 func TDEActivationRows(ctx context.Context, q rowset.Queryer, options TDEOptions) (*sql.Rows, error)
 func TDEActivationStatement(options TDEOptions) (string, error)
+func TablespaceNamesJSON(ctx context.Context, q rowset.Queryer, options TDEOptions, limits rowset.Limits) (json.RawMessage, error)
+func TablespaceNamesRows(ctx context.Context, q rowset.Queryer, options TDEOptions) (*sql.Rows, error)
+func TablespaceNamesStatement(options TDEOptions) (string, error)
 func TimeZoneFilesJSON(ctx context.Context, q rowset.Queryer, options TimeZoneFilesOptions, limits rowset.Limits) (json.RawMessage, error)
 func TimeZoneFilesRows(ctx context.Context, q rowset.Queryer, options TimeZoneFilesOptions) (*sql.Rows, error)
 func TimeZoneFilesStatement(options TimeZoneFilesOptions) (string, error)
