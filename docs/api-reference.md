@@ -4640,6 +4640,7 @@ type DatasetProvenance struct {
 	OracleMaintainedFilter bool     `json:"oracle_maintained_filter,omitempty"`
 	Owners                 []string `json:"owners,omitempty"`
 	Table                  string   `json:"table,omitempty"`
+	Index                  string   `json:"index,omitempty"`
 	Source                 string   `json:"source"`
 	OracleMajor            int      `json:"oracle_major"`
 	Scope                  string   `json:"scope"`
@@ -4961,6 +4962,29 @@ type StatisticsOptions struct {
 	Limit                     int
 	OracleMaintainedAvailable bool
 }
+type StorageScope string
+type StorageSetting struct {
+	Owner, Object                                                  session.Value
+	Column, Partition, Subpartition, LOBPartition                  *session.Value
+	Partitioned, Composite, Compression, CompressFor, PrefixLength *session.Value
+	InRow, SecureFile, Deduplication, Cache, Logging               *session.Value
+	Encrypt, Chunk, Retention, PctVersion, Tablespace              *session.Value
+	SourceContainerID                                              *session.Value
+}
+type StorageSettingsOptions struct {
+	OracleVersion string
+	Scope         StorageScope
+	Owner, Object string
+}
+type StorageSettingsRequest struct {
+	Options   StorageSettingsOptions
+	Reference reference.Reference
+	Limits    rowset.Limits
+}
+type StorageSettingsResult struct {
+	Provenance DatasetProvenance
+	Rows       []StorageSetting
+}
 type SubobjectStatisticsOptions struct {
 	OracleMajor int
 	Owner       string
@@ -5250,6 +5274,7 @@ func DecodePublicSynonymMaintenance(result session.Result, options PublicSynonym
 func DecodeRecycleBinCounts(result session.Result, options RecycleBinCountsOptions) (RecycleBinCountsResult, error)
 func DecodeSchema(result session.Result, options SchemaOptions) (SchemaResult, error)
 func DecodeStatistics(result session.Result, major, limit int) ([]Statistics, error)
+func DecodeStorageSettings(result session.Result, options StorageSettingsOptions) (StorageSettingsResult, error)
 func DecodeSubobjectStatistics(result session.Result, options SubobjectStatisticsOptions) (SubobjectStatisticsResult, error)
 func DecodeSynonyms(result session.Result, options SynonymsOptions) (SynonymsResult, error)
 func DecodeTable(result session.Result, options TableOptions) (TableResult, error)
@@ -5331,6 +5356,7 @@ func ReadOptimizedTableCount(ctx context.Context, reader Reader, request Optimiz
 func ReadPublicSynonymMaintenance(ctx context.Context, reader Reader, request PublicSynonymMaintenanceRequest) (PublicSynonymMaintenanceResult, error)
 func ReadRecycleBinCounts(ctx context.Context, reader Reader, request RecycleBinCountsRequest) (RecycleBinCountsResult, error)
 func ReadSchema(ctx context.Context, reader Reader, request SchemaRequest) (SchemaResult, error)
+func ReadStorageSettings(ctx context.Context, reader Reader, request StorageSettingsRequest) (StorageSettingsResult, error)
 func ReadSubobjectStatistics(ctx context.Context, reader Reader, request SubobjectStatisticsRequest) (SubobjectStatisticsResult, error)
 func ReadSynonyms(ctx context.Context, reader Reader, request SynonymsRequest) (SynonymsResult, error)
 func ReadTable(ctx context.Context, reader Reader, request TableRequest) (TableResult, error)
@@ -5351,6 +5377,9 @@ func RecycleBinCountsStatement(options RecycleBinCountsOptions) (string, error)
 func SchemaJSON(ctx context.Context, q rowset.Queryer, options SchemaOptions, limits rowset.Limits) (json.RawMessage, error)
 func SchemaRows(ctx context.Context, q rowset.Queryer, options SchemaOptions) (*sql.Rows, error)
 func SchemaStatement(options SchemaOptions) (string, []any, error)
+func StorageSettingsJSON(ctx context.Context, q rowset.Queryer, options StorageSettingsOptions, limits rowset.Limits) (json.RawMessage, error)
+func StorageSettingsRows(ctx context.Context, q rowset.Queryer, options StorageSettingsOptions) (*sql.Rows, error)
+func StorageSettingsStatement(options StorageSettingsOptions) (string, []any, error)
 func SubobjectStatisticsJSON(ctx context.Context, q rowset.Queryer, options SubobjectStatisticsOptions, limits rowset.Limits) (json.RawMessage, error)
 func SubobjectStatisticsRows(ctx context.Context, q rowset.Queryer, options SubobjectStatisticsOptions) (*sql.Rows, error)
 func SubobjectStatisticsStatement(options SubobjectStatisticsOptions) (string, []any, error)
@@ -5414,7 +5443,14 @@ func (e *ReadError) Unwrap() error
 - `DuplicateKeys`
 - `IndexLevel`
 - `IndexPartitionLevel`
+- `IndexStorage`
+- `IndexStoragePartition`
+- `IndexStorageSubpart`
 - `IndexSubpartitionLevel`
+- `LOBStorage`
+- `LOBStorageDefault`
+- `LOBStoragePartition`
+- `LOBStorageSubpart`
 - `MaxObjectStatusKeys`
 - `MaxParallelDegree`
 - `MaxStatisticsOwners`
@@ -5436,6 +5472,10 @@ func (e *ReadError) Unwrap() error
 - `TablePartition`
 - `TableSQL`
 - `TableStatisticsSQL`
+- `TableStorage`
+- `TableStorageDefault`
+- `TableStoragePartition`
+- `TableStorageSubpart`
 - `TableSubpartition`
 - `TablesSQL`
 - `TablesStatisticsSQL`
@@ -7778,6 +7818,7 @@ func DecodeTablePreferences(result session.Result, options TablePreferencesOptio
 func GlobalPreferencesJSON(ctx context.Context, q rowset.Queryer, options GlobalPreferencesOptions, limits rowset.Limits) (json.RawMessage, error)
 func GlobalPreferencesRows(ctx context.Context, q rowset.Queryer, options GlobalPreferencesOptions) (*sql.Rows, error)
 func GlobalPreferencesStatement(options GlobalPreferencesOptions) (string, []any, error)
+func HighFrequencyPreferenceNames() []string
 func HighFrequencyPreferencesJSON(ctx context.Context, q rowset.Queryer, options HighFrequencyPreferencesOptions, limits rowset.Limits) (json.RawMessage, error)
 func HighFrequencyPreferencesRows(ctx context.Context, q rowset.Queryer, options HighFrequencyPreferencesOptions) (*sql.Rows, error)
 func HighFrequencyPreferencesStatement(options HighFrequencyPreferencesOptions) (string, []any, error)
@@ -7803,6 +7844,7 @@ func (e *Error) Unwrap() error
 - `HighFrequencyAutomaticExecution`
 - `HighFrequencyAutonomous`
 - `HighFrequencyExadata`
+- `HighFrequencyObservationOnly`
 - `StandardAutomaticExecution`
 
 ### Variables
