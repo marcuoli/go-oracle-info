@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Allow explicit read-only observation of high-frequency optimizer preferences without a deployment claim. Preserve strict admission by default.
+
 - Preserve SQL NULL object IDs and report safe typed diagnostics for malformed object identities.
 
 - Read scoped Oracle table column lengths with an optional STANDARD byte-ceiling filter.

@@ -9,15 +9,24 @@ import (
 	"github.com/marcuoli/go-oracle-session/session"
 )
 
-// HighFrequencyDeployment is a caller-verified deployment capability.
+// HighFrequencyDeployment records the caller’s verified deployment or explicit observation mode.
 type HighFrequencyDeployment string
 
 const (
 	HighFrequencyExadata    HighFrequencyDeployment = "exadata"
 	HighFrequencyAutonomous HighFrequencyDeployment = "autonomous"
+	// HighFrequencyObservationOnly admits GET_PREFS without asserting feature
+	// availability. A returned default does not identify the database system.
+	HighFrequencyObservationOnly HighFrequencyDeployment = "observation_only"
 )
 
-// HighFrequencyPreferencesOptions requires separate deployment admission.
+// HighFrequencyPreferenceNames returns the supported names in the existing
+// bind order. Select one at a time to isolate an unavailable preference.
+func HighFrequencyPreferenceNames() []string {
+	return []string{"AUTO_TASK_STATUS", "AUTO_TASK_INTERVAL", "AUTO_TASK_MAX_RUN_TIME"}
+}
+
+// HighFrequencyPreferencesOptions requires an explicit deployment or observation mode.
 // A database version or empty execution history does not establish capability.
 type HighFrequencyPreferencesOptions struct {
 	OracleVersion string
@@ -30,10 +39,12 @@ func highFrequencyPreferencesPlan(o HighFrequencyPreferencesOptions) (plan[Prefe
 	if err != nil {
 		return plan[Preference]{}, err
 	}
-	if o.Deployment != HighFrequencyExadata && o.Deployment != HighFrequencyAutonomous {
+	switch o.Deployment {
+	case HighFrequencyExadata, HighFrequencyAutonomous, HighFrequencyObservationOnly:
+	default:
 		return plan[Preference]{}, ErrUnsupportedScope
 	}
-	names := []string{"AUTO_TASK_STATUS", "AUTO_TASK_INTERVAL", "AUTO_TASK_MAX_RUN_TIME"}
+	names := HighFrequencyPreferenceNames()
 	p, err := preferencesPlan(o.OracleVersion, major, "GET_PREFS", "connected_high_frequency_preferences", o.Names, names)
 	p.provenance.Deployment = o.Deployment
 	return p, err
