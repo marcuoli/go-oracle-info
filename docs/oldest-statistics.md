@@ -1,5 +1,7 @@
 # Oldest recorded optimizer statistics
 
+The opt-in [classified statistics selector](classification-compatibility.md) applies release, service and component evidence before sampling. The compatibility selector below keeps its original admission.
+
 Checked against Oracle documentation on 2026-11-14. This connection-free API
 selects table, partition and subpartition statistics in the caller-admitted
 current database/container. It neither gathers statistics nor changes sessions,

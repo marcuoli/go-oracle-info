@@ -123,10 +123,11 @@ func (e *DatasetError) Error() string { return "Oracle objects fact read failed 
 func (e *DatasetError) Unwrap() error { return e.cause }
 
 type datasetSelection struct {
-	sql        string
-	args       []any
-	schema     []rowset.Column
-	provenance DatasetProvenance
+	excludedOwners []string
+	sql            string
+	args           []any
+	schema         []rowset.Column
+	provenance     DatasetProvenance
 }
 
 // New fact projections admit the independently reviewed numeric release families.

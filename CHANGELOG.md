@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Classify accounts, roles and objects by release and service, and optionally filter internal objects before counting, listing invalid objects or sampling statistics.
+
 - Identify the Autonomous model, workload and observed region alongside the existing platform classification, with a public OCI region catalog for offline lookups.
 
 - Add a scoped read-only tablespace-name inventory alongside the encryption metadata readers.

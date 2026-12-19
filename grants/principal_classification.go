@@ -3,6 +3,7 @@ package grants
 import (
 	"slices"
 
+	"github.com/marcuoli/go-oracle-info/internal/principals"
 	"github.com/marcuoli/go-oracle-info/users"
 	"github.com/marcuoli/go-oracle-session/session"
 )
@@ -23,28 +24,6 @@ const (
 type PrincipalClassificationOptions struct {
 	OracleVersion string
 	Autonomous    bool
-}
-
-var autonomousPlatformPrincipals = [...]struct {
-	kind         string
-	name         string
-	addedAfterV1 bool
-}{
-	{"USER", "ADB_APP_STORE", false},
-	{"USER", "ADBSNMP", false},
-	{"USER", "ADMIN", false},
-	{"USER", "DATA_ACCESS_COMMON", false},
-	{"USER", "DCAT_ADMIN", false},
-	{"USER", "DS$ADMIN", false},
-	{"USER", "GGADMIN", false},
-	{"USER", "RMAN$CATALOG", false},
-	{"ROLE", "DS$ASSESSMENT_ROLE", false},
-	{"USER", "WMSYS", true},
-	{"USER", "OLAPSYS", true},
-	{"USER", "OADC_CATALOG_USER", true},
-	{"USER", "OML$METADATA", true},
-	{"USER", "OML$MODELS", true},
-	{"USER", "RMAN$VPC", true},
 }
 
 // ClassifyPrincipal uses exact kind, case and the caller's dictionary flag.
@@ -81,9 +60,9 @@ func classifyPrincipal(kind string, name, oracleMaintained session.Value, option
 		return AutonomousPrincipalUnknown
 	}
 	if options.Autonomous {
-		for _, principal := range autonomousPlatformPrincipals {
-			if kind == principal.kind && name.Text == principal.name &&
-				(!originalAutonomousCatalog || !principal.addedAfterV1) {
+		for principal := range principals.Autonomous() {
+			if kind == principal.Kind && name.Text == principal.Name &&
+				(!originalAutonomousCatalog || !principal.AddedAfterV1) {
 				return AutonomousPrincipalPlatform
 			}
 		}

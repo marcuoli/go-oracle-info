@@ -4,7 +4,9 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"slices"
 
+	"github.com/marcuoli/go-oracle-info/classification"
 	"github.com/marcuoli/go-oracle-info/internal/oracleversion"
 	"github.com/marcuoli/go-oracle-session/rowset"
 	"github.com/marcuoli/go-oracle-session/session"
@@ -89,6 +91,10 @@ func DecodeObjectStatusDetails(result session.Result, options ObjectStatusDetail
 	if err != nil {
 		return ObjectStatusDetailsResult{}, err
 	}
+	return decodeDatasetObjectStatusDetails(result, p)
+}
+
+func decodeDatasetObjectStatusDetails(result session.Result, p datasetSelection) (ObjectStatusDetailsResult, error) {
 	rows, err := decodeObjectStatusDetails(result, p)
 	if err != nil {
 		return ObjectStatusDetailsResult{}, err
@@ -108,7 +114,7 @@ func decodeObjectStatusDetails(result session.Result, p datasetSelection) ([]Obj
 			SubobjectName: row[index["SUBOBJECT_NAME"]], Status: row[index["STATUS"]],
 			Created: row[index["CREATED"]], LastDDLTime: row[index["LAST_DDL_TIME"]],
 		}
-		if detail.Owner.Null || detail.Owner.Text != p.provenance.Owner ||
+		if slices.Contains(p.excludedOwners, detail.Owner.Text) || detail.Owner.Null || detail.Owner.Text != p.provenance.Owner ||
 			!objectStatusDetailIdentifier(detail.ObjectType) || !objectStatusDetailIdentifier(detail.ObjectName) ||
 			(!detail.SubobjectName.Null && !objectStatusDetailIdentifier(detail.SubobjectName)) ||
 			detail.Status.Null || (detail.Status.Text != "INVALID" && detail.Status.Text != "N/A") {
@@ -130,13 +136,18 @@ func ReadObjectStatusDetails(ctx context.Context, reader Reader, request ObjectS
 	if err != nil {
 		return ObjectStatusDetailsResult{}, err
 	}
-	if !validDatasetReader(reader) || request.Reference.Validate() != nil {
+	return readObjectStatusDetails(ctx, reader, request.Reference, p)
+}
+
+func readObjectStatusDetails(ctx context.Context, reader Reader, ref reference.Reference, p datasetSelection) (ObjectStatusDetailsResult, error) {
+	var err error
+	if !validDatasetReader(reader) || ref.Validate() != nil {
 		return ObjectStatusDetailsResult{}, ErrInvalidRequest
 	}
 	if err = datasetReadError(ctx, p, nil); err != nil {
 		return ObjectStatusDetailsResult{}, err
 	}
-	result, err := reader.Query(ctx, session.Statement{Text: p.sql, Args: p.args, Reference: request.Reference})
+	result, err := reader.Query(ctx, session.Statement{Text: p.sql, Args: p.args, Reference: ref})
 	if err = datasetReadError(ctx, p, err); err != nil {
 		return ObjectStatusDetailsResult{}, err
 	}
@@ -171,4 +182,70 @@ func ObjectStatusDetailsJSON(ctx context.Context, q rowset.Queryer, options Obje
 		_, err := decodeObjectStatusDetails(result, p)
 		return err
 	})
+}
+
+// ClassifiedObjectStatusDetailsOptions restricts the admitted selection before aggregation
+// or sampling. Preserve the context with the observation for later replay.
+type ClassifiedObjectStatusDetailsOptions struct {
+	Context classification.Context
+	Owner   string
+}
+
+type ClassifiedObjectStatusDetailsRequest struct {
+	Options   ClassifiedObjectStatusDetailsOptions
+	Reference reference.Reference
+}
+
+func classifiedObjectStatusDetailsPlan(o ClassifiedObjectStatusDetailsOptions) (datasetSelection, error) {
+	c, err := classifiedObjectSelection(o.Context)
+	if err != nil {
+		return datasetSelection{}, err
+	}
+	p, err := objectStatusDetailsPlan(ObjectStatusDetailsOptions{OracleVersion: o.Context.OracleVersion, Owner: o.Owner})
+	if err != nil {
+		return datasetSelection{}, err
+	}
+	return c.narrowObjects(p, " ORDER BY ")
+}
+
+// ClassifiedObjectStatusDetailsStatement returns the narrowed SQL and bound values.
+func ClassifiedObjectStatusDetailsStatement(o ClassifiedObjectStatusDetailsOptions) (string, []any, error) {
+	p, err := classifiedObjectStatusDetailsPlan(o)
+	return p.sql, p.args, err
+}
+
+// DecodeClassifiedObjectStatusDetails validates a supplied result without asserting completion.
+func DecodeClassifiedObjectStatusDetails(r session.Result, o ClassifiedObjectStatusDetailsOptions) (ObjectStatusDetailsResult, error) {
+	p, err := classifiedObjectStatusDetailsPlan(o)
+	if err != nil {
+		return ObjectStatusDetailsResult{}, err
+	}
+	return decodeDatasetObjectStatusDetails(r, p)
+}
+
+// ReadClassifiedObjectStatusDetails reads the selected scope on the caller's admitted reader.
+func ReadClassifiedObjectStatusDetails(ctx context.Context, r Reader, req ClassifiedObjectStatusDetailsRequest) (ObjectStatusDetailsResult, error) {
+	p, err := classifiedObjectStatusDetailsPlan(req.Options)
+	if err != nil {
+		return ObjectStatusDetailsResult{}, err
+	}
+	return readObjectStatusDetails(ctx, r, req.Reference, p)
+}
+
+// ClassifiedObjectStatusDetailsRows returns a native cursor; caller owns iteration, budgets, Err and Close.
+func ClassifiedObjectStatusDetailsRows(ctx context.Context, q rowset.Queryer, o ClassifiedObjectStatusDetailsOptions) (*sql.Rows, error) {
+	p, err := classifiedObjectStatusDetailsPlan(o)
+	if err != nil {
+		return nil, err
+	}
+	return rowset.Query(ctx, q, p.sql, p.args...)
+}
+
+// ClassifiedObjectStatusDetailsJSON uses a separate cursor and publishes only a complete result.
+func ClassifiedObjectStatusDetailsJSON(ctx context.Context, q rowset.Queryer, o ClassifiedObjectStatusDetailsOptions, limits rowset.Limits) (json.RawMessage, error) {
+	p, err := classifiedObjectStatusDetailsPlan(o)
+	if err != nil {
+		return nil, err
+	}
+	return readDatasetJSON(ctx, q, p, limits, func(r session.Result) error { _, err := decodeDatasetObjectStatusDetails(r, p); return err })
 }

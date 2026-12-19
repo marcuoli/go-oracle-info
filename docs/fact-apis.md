@@ -1,5 +1,7 @@
 # Complete source fact APIs
 
+See [Oracle account and object classification](classification-compatibility.md) for raw identity probes and opt-in classified selections.
+
 For the persisted control-file setting and its admitted scope, see [RMAN control-file autobackup](rman-control-file-autobackup.md).
 
 The [public Go API reference](api-reference.md) lists exact exported signatures,

@@ -6,9 +6,11 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"slices"
 	"strconv"
 	"strings"
 
+	"github.com/marcuoli/go-oracle-info/classification"
 	"github.com/marcuoli/go-oracle-session/rowset"
 	"github.com/marcuoli/go-oracle-session/session"
 	"github.com/marcuoli/go-sqltemplate/reference"
@@ -53,6 +55,11 @@ func invalidObjectsDatasetPlan(options InvalidObjectsOptions) (datasetSelection,
 	if err := datasetMajor(options.OracleMajor); err != nil {
 		return datasetSelection{}, err
 	}
+	return buildInvalidObjectsPlan(options)
+}
+
+// Call only after the raw or classified selector has admitted the release.
+func buildInvalidObjectsPlan(options InvalidObjectsOptions) (datasetSelection, error) {
 	if len(options.Owners) > 1000 {
 		return datasetSelection{}, ErrInvalidRequest
 	}
@@ -97,6 +104,9 @@ func decodeDatasetInvalidObjects(result session.Result, p datasetSelection) (Inv
 	for _, r := range result.Rows {
 		if len(p.provenance.Owners) > 0 {
 			v := r[index["OWNER"]]
+			if slices.Contains(p.excludedOwners, v.Text) {
+				return InvalidObjectsResult{}, ErrInvalidEvidence
+			}
 			ok := false
 			for _, o := range p.provenance.Owners {
 				ok = ok || (!v.Null && v.Text == o)
@@ -126,13 +136,18 @@ func ReadInvalidObjects(ctx context.Context, reader Reader, request InvalidObjec
 	if err != nil {
 		return InvalidObjectsResult{}, err
 	}
-	if !validDatasetReader(reader) || request.Reference.Validate() != nil {
+	return readInvalidObjects(ctx, reader, request.Reference, p)
+}
+
+func readInvalidObjects(ctx context.Context, reader Reader, ref reference.Reference, p datasetSelection) (InvalidObjectsResult, error) {
+	var err error
+	if !validDatasetReader(reader) || ref.Validate() != nil {
 		return InvalidObjectsResult{}, ErrInvalidRequest
 	}
 	if err = datasetReadError(ctx, p, nil); err != nil {
 		return InvalidObjectsResult{}, err
 	}
-	result, err := reader.Query(ctx, session.Statement{Text: p.sql, Args: p.args, Reference: request.Reference})
+	result, err := reader.Query(ctx, session.Statement{Text: p.sql, Args: p.args, Reference: ref})
 	if err = datasetReadError(ctx, p, err); err != nil {
 		return InvalidObjectsResult{}, err
 	}
@@ -178,4 +193,73 @@ func InvalidStatement(owners ...string) (string, []any) {
 		filter += " AND STATUS='INVALID'"
 	}
 	return "SELECT OWNER, OBJECT_TYPE, OBJECT_NAME, STATUS FROM DBA_OBJECTS" + filter + " ORDER BY OWNER,OBJECT_TYPE,OBJECT_NAME", args
+}
+
+// ClassifiedInvalidObjectsOptions restricts the admitted selection before aggregation
+// or sampling. Preserve the context with the observation for later replay.
+type ClassifiedInvalidObjectsOptions struct {
+	Context classification.Context
+	Owners  []string
+}
+
+type ClassifiedInvalidObjectsRequest struct {
+	Options   ClassifiedInvalidObjectsOptions
+	Reference reference.Reference
+}
+
+func classifiedInvalidObjectsPlan(o ClassifiedInvalidObjectsOptions) (datasetSelection, error) {
+	c, err := classifiedObjectSelection(o.Context)
+	if err != nil {
+		return datasetSelection{}, err
+	}
+	if len(o.Owners) == 0 {
+		return datasetSelection{}, ErrInvalidRequest
+	}
+	p, err := buildInvalidObjectsPlan(InvalidObjectsOptions{OracleMajor: c.major, Owners: o.Owners})
+	if err != nil {
+		return datasetSelection{}, err
+	}
+	return c.narrowObjects(p, " ORDER BY ")
+}
+
+// ClassifiedInvalidObjectsStatement returns the narrowed SQL and bound values.
+func ClassifiedInvalidObjectsStatement(o ClassifiedInvalidObjectsOptions) (string, []any, error) {
+	p, err := classifiedInvalidObjectsPlan(o)
+	return p.sql, p.args, err
+}
+
+// DecodeClassifiedInvalidObjects validates a supplied result without asserting completion.
+func DecodeClassifiedInvalidObjects(r session.Result, o ClassifiedInvalidObjectsOptions) (InvalidObjectsResult, error) {
+	p, err := classifiedInvalidObjectsPlan(o)
+	if err != nil {
+		return InvalidObjectsResult{}, err
+	}
+	return decodeDatasetInvalidObjects(r, p)
+}
+
+// ReadClassifiedInvalidObjects reads the selected scope on the caller's admitted reader.
+func ReadClassifiedInvalidObjects(ctx context.Context, r Reader, req ClassifiedInvalidObjectsRequest) (InvalidObjectsResult, error) {
+	p, err := classifiedInvalidObjectsPlan(req.Options)
+	if err != nil {
+		return InvalidObjectsResult{}, err
+	}
+	return readInvalidObjects(ctx, r, req.Reference, p)
+}
+
+// ClassifiedInvalidObjectsRows returns a native cursor; caller owns iteration, budgets, Err and Close.
+func ClassifiedInvalidObjectsRows(ctx context.Context, q rowset.Queryer, o ClassifiedInvalidObjectsOptions) (*sql.Rows, error) {
+	p, err := classifiedInvalidObjectsPlan(o)
+	if err != nil {
+		return nil, err
+	}
+	return rowset.Query(ctx, q, p.sql, p.args...)
+}
+
+// ClassifiedInvalidObjectsJSON uses a separate cursor and publishes only a complete result.
+func ClassifiedInvalidObjectsJSON(ctx context.Context, q rowset.Queryer, o ClassifiedInvalidObjectsOptions, limits rowset.Limits) (json.RawMessage, error) {
+	p, err := classifiedInvalidObjectsPlan(o)
+	if err != nil {
+		return nil, err
+	}
+	return readDatasetJSON(ctx, q, p, limits, func(r session.Result) error { _, err := decodeDatasetInvalidObjects(r, p); return err })
 }

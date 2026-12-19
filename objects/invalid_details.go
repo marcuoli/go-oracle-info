@@ -4,9 +4,11 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"slices"
 	"strconv"
 	"strings"
 
+	"github.com/marcuoli/go-oracle-info/classification"
 	"github.com/marcuoli/go-oracle-info/internal/projection"
 	"github.com/marcuoli/go-oracle-session/rowset"
 	"github.com/marcuoli/go-oracle-session/session"
@@ -172,4 +174,117 @@ func InvalidDetailsRowsWithOptions(ctx context.Context, q rowset.Queryer, option
 // InvalidDetailsJSONWithOptions selects the same source as InvalidDetailsJSON using one options value.
 func InvalidDetailsJSONWithOptions(ctx context.Context, q rowset.Queryer, options InvalidDetailsOptions, limits rowset.Limits) (json.RawMessage, error) {
 	return InvalidDetailsJSON(ctx, q, options.OracleMajor, options.Owners, limits)
+}
+
+// ClassifiedInvalidDetailsResult has the same timestamp rows as the raw
+// reader with explicit filter and transport provenance for this selection.
+type ClassifiedInvalidDetailsResult struct {
+	Provenance DatasetProvenance
+	Rows       []InvalidObject
+}
+
+func decodeDatasetInvalidDetails(result session.Result, p datasetSelection) (ClassifiedInvalidDetailsResult, error) {
+	facts, err := DecodeInvalidDetails(result, p.provenance.OracleMajor, p.provenance.Owners...)
+	if err != nil {
+		return ClassifiedInvalidDetailsResult{}, err
+	}
+	for _, row := range facts.Rows {
+		if slices.Contains(p.excludedOwners, row.Owner.Text) {
+			return ClassifiedInvalidDetailsResult{}, ErrInvalidEvidence
+		}
+	}
+	return ClassifiedInvalidDetailsResult{Provenance: p.provenance, Rows: facts.Rows}, nil
+}
+
+// ClassifiedInvalidDetailsOptions restricts the admitted selection before aggregation
+// or sampling. Preserve the context with the observation for later replay.
+type ClassifiedInvalidDetailsOptions struct {
+	Context classification.Context
+	Owners  []string
+}
+
+type ClassifiedInvalidDetailsRequest struct {
+	Options   ClassifiedInvalidDetailsOptions
+	Reference reference.Reference
+}
+
+func classifiedInvalidDetailsPlan(o ClassifiedInvalidDetailsOptions) (datasetSelection, error) {
+	c, err := classifiedObjectSelection(o.Context)
+	if err != nil {
+		return datasetSelection{}, err
+	}
+	if len(o.Owners) == 0 {
+		return datasetSelection{}, ErrInvalidRequest
+	}
+	if len(o.Owners) > 1000 {
+		return datasetSelection{}, ErrInvalidRequest
+	}
+	for _, owner := range o.Owners {
+		if _, err := QuoteIdentifier(owner); err != nil {
+			return datasetSelection{}, ErrInvalidRequest
+		}
+	}
+	sql, args, err := InvalidDetailsStatement(c.major, o.Owners...)
+	p := datasetSelection{sql: sql, args: args, schema: invalidDetailsSchema(), provenance: DatasetProvenance{Source: "DBA_OBJECTS", Scope: "current_container_invalid_objects", OracleMajor: c.major, Owners: slices.Clone(o.Owners)}}
+	if err != nil {
+		return datasetSelection{}, err
+	}
+	return c.narrowObjects(p, " ORDER BY ")
+}
+
+// ClassifiedInvalidDetailsStatement returns the narrowed SQL and bound values.
+func ClassifiedInvalidDetailsStatement(o ClassifiedInvalidDetailsOptions) (string, []any, error) {
+	p, err := classifiedInvalidDetailsPlan(o)
+	return p.sql, p.args, err
+}
+
+// DecodeClassifiedInvalidDetails validates a supplied result without asserting completion.
+func DecodeClassifiedInvalidDetails(r session.Result, o ClassifiedInvalidDetailsOptions) (ClassifiedInvalidDetailsResult, error) {
+	p, err := classifiedInvalidDetailsPlan(o)
+	if err != nil {
+		return ClassifiedInvalidDetailsResult{}, err
+	}
+	return decodeDatasetInvalidDetails(r, p)
+}
+
+// ReadClassifiedInvalidDetails reads the selected scope on the caller's admitted reader.
+func ReadClassifiedInvalidDetails(ctx context.Context, r Reader, req ClassifiedInvalidDetailsRequest) (ClassifiedInvalidDetailsResult, error) {
+	p, err := classifiedInvalidDetailsPlan(req.Options)
+	if err != nil {
+		return ClassifiedInvalidDetailsResult{}, err
+	}
+	if err = validateFactRequest(r, req.Reference); err != nil {
+		return ClassifiedInvalidDetailsResult{}, err
+	}
+	if err = factReadError(ctx, nil); err != nil {
+		return ClassifiedInvalidDetailsResult{}, err
+	}
+	result, err := r.Query(ctx, session.Statement{Text: p.sql, Args: p.args, Reference: req.Reference})
+	if err = factReadError(ctx, err); err != nil {
+		return ClassifiedInvalidDetailsResult{}, err
+	}
+	facts, err := decodeDatasetInvalidDetails(result, p)
+	if err = factReadError(ctx, err); err != nil {
+		return ClassifiedInvalidDetailsResult{}, err
+	}
+	facts.Provenance.Complete = true
+	return facts, nil
+}
+
+// ClassifiedInvalidDetailsRows returns a native cursor; caller owns iteration, budgets, Err and Close.
+func ClassifiedInvalidDetailsRows(ctx context.Context, q rowset.Queryer, o ClassifiedInvalidDetailsOptions) (*sql.Rows, error) {
+	p, err := classifiedInvalidDetailsPlan(o)
+	if err != nil {
+		return nil, err
+	}
+	return rowset.Query(ctx, q, p.sql, p.args...)
+}
+
+// ClassifiedInvalidDetailsJSON uses a separate cursor and publishes only a complete result.
+func ClassifiedInvalidDetailsJSON(ctx context.Context, q rowset.Queryer, o ClassifiedInvalidDetailsOptions, limits rowset.Limits) (json.RawMessage, error) {
+	p, err := classifiedInvalidDetailsPlan(o)
+	if err != nil {
+		return nil, err
+	}
+	return readDatasetJSON(ctx, q, p, limits, func(r session.Result) error { _, err := decodeDatasetInvalidDetails(r, p); return err })
 }
