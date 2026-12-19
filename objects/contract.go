@@ -103,6 +103,7 @@ type DatasetProvenance struct {
 	OracleMaintainedFilter bool     `json:"oracle_maintained_filter,omitempty"`
 	Owners                 []string `json:"owners,omitempty"`
 	Table                  string   `json:"table,omitempty"`
+	Index                  string   `json:"index,omitempty"`
 	Source                 string   `json:"source"`
 	OracleMajor            int      `json:"oracle_major"`
 	Scope                  string   `json:"scope"`

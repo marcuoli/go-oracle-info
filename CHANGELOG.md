@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Read scoped table, index, and LOB storage settings, including compression and IN_ROW, through the admitted Oracle dictionary.
+
 - Allow explicit read-only observation of high-frequency optimizer preferences without a deployment claim. Preserve strict admission by default.
 
 - Preserve SQL NULL object IDs and report safe typed diagnostics for malformed object identities.
