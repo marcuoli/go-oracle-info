@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add a scoped read-only tablespace-name inventory alongside the encryption metadata readers.
+
 - Read scoped table, index, and LOB storage settings, including compression and IN_ROW, through the admitted Oracle dictionary.
 
 - Allow explicit read-only observation of high-frequency optimizer preferences without a deployment claim. Preserve strict admission by default.

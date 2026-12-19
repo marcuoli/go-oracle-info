@@ -290,6 +290,9 @@ configurations remain unqualified.
 read-only TDE fact families with Statement, Decode, Read, Rows and JSON paths.
 See [TDE metadata and the scope matrix](upgrade-readiness.md#read-only-tde-metadata).
 
+Use [the separate tablespace-name inventory](tablespace-names.md) on the same
+admitted lease to correlate visible names with encrypted tablespace IDs.
+
 ## View default collation
 
 Use the [view collation adapters](api-reference.md#objects) for the current
