@@ -35,6 +35,11 @@ them to a private output directory.
   A reused package number is scoped by the release and table context. When a
   source row lists multiple versions without one explicit package version,
   the original label is retained and the exact version field is empty.
+  The 19.33 entries record packages observed in the cited sources, including
+  19.33.0.1.0. For the latest monthly software and download locations, the
+  [19.33 release notes](https://docs.oracle.com/en/engineered-systems/oracle-database-appliance/19.33/cmtrn/oda-patches.html)
+  direct readers to [Oracle Support KB942290](https://support.oracle.com/support/?kmContentId=11882404).
+  Check that guidance before choosing an update or upgrade path.
 
 - **SuperCluster:** Oracle Support KB117594 supplies the QFSDP bundle table,
   including final bundle Q1 2026 (patch 38658593). Its `full-stack` observations
