@@ -68,6 +68,9 @@ at Generic. A rack in a customer data center can belong to Cloud@Customer.
 An ADB inventory's deployment is independent of service workload,
 serverless or dedicated configuration, and region.
 
+[Platform identification](database-platform-identification.md) exposes these
+independent Cloud Identity findings and an offline OCI region lookup.
+
 ## Management and compatibility
 
 `oracle_managed`, `co_managed` and `customer_managed` are the SDK's

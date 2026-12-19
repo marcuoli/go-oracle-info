@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Identify the Autonomous model, workload and observed region alongside the existing platform classification, with a public OCI region catalog for offline lookups.
+
 - Add a scoped read-only tablespace-name inventory alongside the encryption metadata readers.
 
 - Read scoped table, index, and LOB storage settings, including compression and IN_ROW, through the admitted Oracle dictionary.

@@ -1,0 +1,370 @@
+{
+  "source": {
+    "title": "Regions and Availability Domains",
+    "url": "https://docs.oracle.com/en-us/iaas/Content/General/Concepts/regions.htm",
+    "checked_utc": "2026-12-19T14:38:29+00:00",
+    "sha256": "26cc5d7daf2091cb768e929ce9c69614e3fc6e2a61f3445a6d0dc94b53c0e908"
+  },
+  "regions": [
+    {
+      "id": "af-casablanca-1",
+      "name": "Morocco West (Casablanca)",
+      "key": "LEJ",
+      "realm": "OC1",
+      "location": "Casablanca, Morocco",
+      "country": "Morocco"
+    },
+    {
+      "id": "af-johannesburg-1",
+      "name": "South Africa Central (Johannesburg)",
+      "key": "JNB",
+      "realm": "OC1",
+      "location": "Johannesburg, South Africa",
+      "country": "South Africa"
+    },
+    {
+      "id": "ap-batam-1",
+      "name": "Indonesia North (Batam)",
+      "key": "HSG",
+      "realm": "OC1",
+      "location": "Batam, Indonesia",
+      "country": "Indonesia"
+    },
+    {
+      "id": "ap-chuncheon-1",
+      "name": "South Korea North (Chuncheon)",
+      "key": "YNY",
+      "realm": "OC1",
+      "location": "Chuncheon, South Korea",
+      "country": "South Korea"
+    },
+    {
+      "id": "ap-hyderabad-1",
+      "name": "India South (Hyderabad)",
+      "key": "HYD",
+      "realm": "OC1",
+      "location": "Hyderabad, India",
+      "country": "India"
+    },
+    {
+      "id": "ap-kulai-2",
+      "name": "Malaysia West 2 (Kulai)",
+      "key": "JBP",
+      "realm": "OC1",
+      "location": "Kulai, Malaysia",
+      "country": "Malaysia"
+    },
+    {
+      "id": "ap-melbourne-1",
+      "name": "Australia Southeast (Melbourne)",
+      "key": "MEL",
+      "realm": "OC1",
+      "location": "Melbourne, Australia",
+      "country": "Australia"
+    },
+    {
+      "id": "ap-mumbai-1",
+      "name": "India West (Mumbai)",
+      "key": "BOM",
+      "realm": "OC1",
+      "location": "Mumbai, India",
+      "country": "India"
+    },
+    {
+      "id": "ap-osaka-1",
+      "name": "Japan Central (Osaka)",
+      "key": "KIX",
+      "realm": "OC1",
+      "location": "Osaka, Japan",
+      "country": "Japan"
+    },
+    {
+      "id": "ap-seoul-1",
+      "name": "South Korea Central (Seoul)",
+      "key": "ICN",
+      "realm": "OC1",
+      "location": "Seoul, South Korea",
+      "country": "South Korea"
+    },
+    {
+      "id": "ap-singapore-1",
+      "name": "Singapore (Singapore)",
+      "key": "SIN",
+      "realm": "OC1",
+      "location": "Singapore,Singapore",
+      "country": "Singapore"
+    },
+    {
+      "id": "ap-singapore-2",
+      "name": "Singapore West (Singapore)",
+      "key": "XSP",
+      "realm": "OC1",
+      "location": "Singapore,Singapore",
+      "country": "Singapore"
+    },
+    {
+      "id": "ap-sydney-1",
+      "name": "Australia East (Sydney)",
+      "key": "SYD",
+      "realm": "OC1",
+      "location": "Sydney, Australia",
+      "country": "Australia"
+    },
+    {
+      "id": "ap-tokyo-1",
+      "name": "Japan East (Tokyo)",
+      "key": "NRT",
+      "realm": "OC1",
+      "location": "Tokyo, Japan",
+      "country": "Japan"
+    },
+    {
+      "id": "ca-montreal-1",
+      "name": "Canada Southeast (Montreal)",
+      "key": "YUL",
+      "realm": "OC1",
+      "location": "Montreal, Canada",
+      "country": "Canada"
+    },
+    {
+      "id": "ca-toronto-1",
+      "name": "Canada Southeast (Toronto)",
+      "key": "YYZ",
+      "realm": "OC1",
+      "location": "Toronto, Canada",
+      "country": "Canada"
+    },
+    {
+      "id": "eu-amsterdam-1",
+      "name": "Netherlands Northwest (Amsterdam)",
+      "key": "AMS",
+      "realm": "OC1",
+      "location": "Amsterdam, Netherlands",
+      "country": "Netherlands"
+    },
+    {
+      "id": "eu-frankfurt-1",
+      "name": "Germany Central (Frankfurt)",
+      "key": "FRA",
+      "realm": "OC1",
+      "location": "Frankfurt, Germany",
+      "country": "Germany"
+    },
+    {
+      "id": "eu-jovanovac-1",
+      "name": "Serbia Central (Jovanovac)",
+      "key": "BEG",
+      "realm": "OC20",
+      "location": "Jovanovac,Serbia",
+      "country": "Serbia"
+    },
+    {
+      "id": "eu-madrid-1",
+      "name": "Spain Central (Madrid)",
+      "key": "MAD",
+      "realm": "OC1",
+      "location": "Madrid, Spain",
+      "country": "Spain"
+    },
+    {
+      "id": "eu-madrid-3",
+      "name": "Spain Central (Madrid 3)",
+      "key": "ORF",
+      "realm": "OC1",
+      "location": "Madrid, Spain",
+      "country": "Spain"
+    },
+    {
+      "id": "eu-marseille-1",
+      "name": "France South (Marseille)",
+      "key": "MRS",
+      "realm": "OC1",
+      "location": "Marseille, France",
+      "country": "France"
+    },
+    {
+      "id": "eu-milan-1",
+      "name": "Italy Northwest (Milan)",
+      "key": "LIN",
+      "realm": "OC1",
+      "location": "Milan, Italy",
+      "country": "Italy"
+    },
+    {
+      "id": "eu-paris-1",
+      "name": "France Central (Paris)",
+      "key": "CDG",
+      "realm": "OC1",
+      "location": "Paris, France",
+      "country": "France"
+    },
+    {
+      "id": "eu-stockholm-1",
+      "name": "Sweden Central (Stockholm)",
+      "key": "ARN",
+      "realm": "OC1",
+      "location": "Stockholm, Sweden",
+      "country": "Sweden"
+    },
+    {
+      "id": "eu-turin-1",
+      "name": "Italy North (Turin)",
+      "key": "NRQ",
+      "realm": "OC1",
+      "location": "Turin, Italy",
+      "country": "Italy"
+    },
+    {
+      "id": "eu-zurich-1",
+      "name": "Switzerland North (Zurich)",
+      "key": "ZRH",
+      "realm": "OC1",
+      "location": "Zurich, Switzerland",
+      "country": "Switzerland"
+    },
+    {
+      "id": "il-jerusalem-1",
+      "name": "Israel Central (Jerusalem)",
+      "key": "MTZ",
+      "realm": "OC1",
+      "location": "Jerusalem, Israel",
+      "country": "Israel"
+    },
+    {
+      "id": "me-abudhabi-1",
+      "name": "UAE Central (Abu Dhabi)",
+      "key": "AUH",
+      "realm": "OC1",
+      "location": "Abu Dhabi, UAE",
+      "country": "UAE"
+    },
+    {
+      "id": "me-dubai-1",
+      "name": "UAE East (Dubai)",
+      "key": "DXB",
+      "realm": "OC1",
+      "location": "Dubai, UAE",
+      "country": "UAE"
+    },
+    {
+      "id": "me-jeddah-1",
+      "name": "Saudi Arabia West (Jeddah)",
+      "key": "JED",
+      "realm": "OC1",
+      "location": "Jeddah, Saudi Arabia",
+      "country": "Saudi Arabia"
+    },
+    {
+      "id": "me-riyadh-1",
+      "name": "Saudi Arabia Central (Riyadh)",
+      "key": "RUH",
+      "realm": "OC1",
+      "location": "Riyadh, Saudi Arabia",
+      "country": "Saudi Arabia"
+    },
+    {
+      "id": "mx-monterrey-1",
+      "name": "Mexico Northeast (Monterrey)",
+      "key": "MTY",
+      "realm": "OC1",
+      "location": "Monterrey, Mexico",
+      "country": "Mexico"
+    },
+    {
+      "id": "mx-queretaro-1",
+      "name": "Mexico Central (Queretaro)",
+      "key": "QRO",
+      "realm": "OC1",
+      "location": "Queretaro, Mexico",
+      "country": "Mexico"
+    },
+    {
+      "id": "sa-bogota-1",
+      "name": "Colombia Central (Bogota)",
+      "key": "BOG",
+      "realm": "OC1",
+      "location": "Bogota, Colombia",
+      "country": "Colombia"
+    },
+    {
+      "id": "sa-santiago-1",
+      "name": "Chile Central (Santiago)",
+      "key": "SCL",
+      "realm": "OC1",
+      "location": "Santiago, Chile",
+      "country": "Chile"
+    },
+    {
+      "id": "sa-saopaulo-1",
+      "name": "Brazil East (Sao Paulo)",
+      "key": "GRU",
+      "realm": "OC1",
+      "location": "Sao Paulo, Brazil",
+      "country": "Brazil"
+    },
+    {
+      "id": "sa-valparaiso-1",
+      "name": "Chile West (Valparaiso)",
+      "key": "VAP",
+      "realm": "OC1",
+      "location": "Valparaiso, Chile",
+      "country": "Chile"
+    },
+    {
+      "id": "sa-vinhedo-1",
+      "name": "Brazil Southeast (Vinhedo)",
+      "key": "VCP",
+      "realm": "OC1",
+      "location": "Vinhedo, Brazil",
+      "country": "Brazil"
+    },
+    {
+      "id": "uk-cardiff-1",
+      "name": "UK West (Newport)",
+      "key": "CWL",
+      "realm": "OC1",
+      "location": "Newport, United Kingdom",
+      "country": "United Kingdom"
+    },
+    {
+      "id": "uk-london-1",
+      "name": "UK South (London)",
+      "key": "LHR",
+      "realm": "OC1",
+      "location": "London, United Kingdom",
+      "country": "United Kingdom"
+    },
+    {
+      "id": "us-ashburn-1",
+      "name": "US East (Ashburn)",
+      "key": "IAD",
+      "realm": "OC1",
+      "location": "Ashburn, VA",
+      "country": "United States"
+    },
+    {
+      "id": "us-chicago-1",
+      "name": "US Midwest (Chicago)",
+      "key": "ORD",
+      "realm": "OC1",
+      "location": "Chicago, IL",
+      "country": "United States"
+    },
+    {
+      "id": "us-phoenix-1",
+      "name": "US West (Phoenix)",
+      "key": "PHX",
+      "realm": "OC1",
+      "location": "Phoenix, AZ",
+      "country": "United States"
+    },
+    {
+      "id": "us-sanjose-1",
+      "name": "US West (San Jose)",
+      "key": "SJC",
+      "realm": "OC1",
+      "location": "San Jose, CA",
+      "country": "United States"
+    }
+  ]
+}

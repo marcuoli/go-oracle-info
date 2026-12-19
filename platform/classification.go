@@ -345,14 +345,8 @@ func autonomousClaims(observations Observations) []Claim[Service] {
 		return nil
 	}
 	var claims []Claim[Service]
-	if cloud := observations.CloudIdentity; cloud != nil &&
-		validIdentitySource(cloud.Provenance, cloudIdentitySource, "open_current_pdb") &&
-		cloud.Provenance.OracleMajor != 21 && len(cloud.Rows) == 1 {
-		row := cloud.Rows[0]
-		if !row.ContainerID.Null && row.ContainerID.Text == strconv.FormatUint(uint64(*id), 10) &&
-			openPDB(row.OpenMode) && autonomousService(row.CloudService) {
-			claims = append(claims, Claim[Service]{Value: ServiceAutonomous, Source: SourceCloudIdentity, Reference: cloudIdentitySource})
-		}
+	if admittedCloudIdentity(observations) != nil {
+		claims = append(claims, Claim[Service]{Value: ServiceAutonomous, Source: SourceCloudIdentity, Reference: cloudIdentitySource})
 	}
 	service, mode := observations.CloudService, observations.PDBOpenMode
 	if service != nil && mode != nil &&
@@ -372,8 +366,24 @@ func validIdentitySource(provenance identity.DatasetProvenance, source, scope st
 		(provenance.OracleMajor == 19 || provenance.OracleMajor == 21 || provenance.OracleMajor == 23)
 }
 
+func admittedCloudIdentity(observations Observations) *identity.CloudIdentityRow {
+	id := observations.ContainerID
+	cloud := observations.CloudIdentity
+	if !validBinding(observations.TargetID) || id == nil || *id <= 2 || *id > math.MaxInt32 ||
+		cloud == nil || !validIdentitySource(cloud.Provenance, cloudIdentitySource, "open_current_pdb") ||
+		cloud.Provenance.OracleMajor == 21 || len(cloud.Rows) != 1 {
+		return nil
+	}
+	row := &cloud.Rows[0]
+	if row.ContainerID.Null || row.ContainerID.Text != strconv.FormatUint(uint64(*id), 10) ||
+		!openPDB(row.OpenMode) || !autonomousService(row.CloudService) {
+		return nil
+	}
+	return row
+}
+
 func autonomousService(service session.Value) bool {
-	return !service.Null && (service.Text == "DWCS" || service.Text == "OLTP" || service.Text == "JDCS")
+	return !service.Null && IsAutonomousService(service.Text)
 }
 
 func openPDB(mode session.Value) bool {
