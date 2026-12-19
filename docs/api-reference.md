@@ -6489,6 +6489,8 @@ func (err *Error) Unwrap() error
 ### Types
 
 ~~~go
+type AutonomousModel string
+type AutonomousWorkload string
 type Claim[T ~string] struct {
 	Value     T      `json:"value"`
 	Source    Source `json:"source"`
@@ -6504,6 +6506,7 @@ type Classification struct {
 	ExadataStorage    []StorageEvidence    `json:"exadata_storage,omitempty"`
 	RejectedInventory []InventoryRejection `json:"rejected_inventory,omitempty"`
 }
+type CloudProvider string
 type Deployment string
 type DiscoveryCoverage struct {
 	Source         engineeredsystem.Source `json:"source"`
@@ -6522,6 +6525,13 @@ type Finding[T ~string] struct {
 	Claims []Claim[T] `json:"claims,omitempty"`
 }
 type Hardware string
+type Identification struct {
+	Classification
+	AutonomousModel Finding[AutonomousModel]    `json:"autonomous_model"`
+	Workload        Finding[AutonomousWorkload] `json:"workload"`
+	Region          Finding[OCIRegionID]        `json:"region"`
+	RegionDetails   *OCIRegion                  `json:"region_details,omitempty"`
+}
 type InventoryEvidence struct {
 	TargetID  string
 	Source    Source
@@ -6534,6 +6544,16 @@ type InventoryRejection struct {
 	Reason string `json:"reason"`
 }
 type Management string
+type OCIRegion struct {
+	ID       OCIRegionID   `json:"id"`
+	Name     string        `json:"name"`
+	Key      string        `json:"key"`
+	Realm    string        `json:"realm"`
+	Location string        `json:"location"`
+	Country  string        `json:"country"`
+	Provider CloudProvider `json:"provider"`
+}
+type OCIRegionID string
 type Observations struct {
 	TargetID        string
 	ContainerID     *uint32
@@ -6559,10 +6579,15 @@ type StorageEvidence struct {
 
 ~~~go
 func Classify(observations Observations) Classification
+func Identify(observations Observations) Identification
+func IsAutonomousService(value string) bool
+func LookupOCIRegion(id OCIRegionID) (OCIRegion, bool)
 ~~~
 
 ### Constants
 
+- `AutonomousDedicated`
+- `AutonomousServerless`
 - `Conflict`
 - `DeploymentCloud`
 - `DeploymentCloudAtCustomer`
@@ -6589,6 +6614,7 @@ func Classify(observations Observations) Classification
 - `ManagementCoManaged`
 - `ManagementCustomer`
 - `ManagementOracle`
+- `ProviderOCI`
 - `ServiceAutonomous`
 - `ServiceBaseDatabase`
 - `ServiceExadata`
@@ -6601,6 +6627,10 @@ func Classify(observations Observations) Classification
 - `SourceOCIInventory`
 - `SourceSiteInventory`
 - `Unknown`
+- `WorkloadADW`
+- `WorkloadAJD`
+- `WorkloadAPEX`
+- `WorkloadATP`
 
 ## redo
 
