@@ -4,8 +4,10 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"slices"
 	"strings"
 
+	"github.com/marcuoli/go-oracle-info/classification"
 	"github.com/marcuoli/go-oracle-session/rowset"
 	"github.com/marcuoli/go-oracle-session/session"
 	"github.com/marcuoli/go-sqltemplate/reference"
@@ -51,6 +53,11 @@ func objectTotalsDatasetPlan(options ObjectTotalsOptions) (datasetSelection, err
 	if err := datasetMajor(options.OracleMajor); err != nil {
 		return datasetSelection{}, err
 	}
+	return buildObjectTotalsPlan(options)
+}
+
+// Call only after the raw or classified selector has admitted the release.
+func buildObjectTotalsPlan(options ObjectTotalsOptions) (datasetSelection, error) {
 	if _, err := QuoteIdentifier(options.Owner); err != nil {
 		return datasetSelection{}, ErrInvalidRequest
 	}
@@ -73,6 +80,9 @@ func decodeDatasetObjectTotals(result session.Result, p datasetSelection) (Objec
 	if err != nil {
 		return ObjectTotalsResult{}, err
 	}
+	if len(result.Rows) > 0 && slices.Contains(p.excludedOwners, p.provenance.Owner) {
+		return ObjectTotalsResult{}, ErrInvalidEvidence
+	}
 	rows := make([]ObjectTotalsRow, len(result.Rows))
 	for i, r := range result.Rows {
 		rows[i] = ObjectTotalsRow{Type: r[index["OBJECT_TYPE"]], Total: r[index["TOTAL"]], Valid: r[index["VALID_COUNT"]], Invalid: r[index["INVALID_COUNT"]], Other: r[index["OTHER_COUNT"]]}
@@ -87,13 +97,18 @@ func ReadObjectTotals(ctx context.Context, reader Reader, request ObjectTotalsRe
 	if err != nil {
 		return ObjectTotalsResult{}, err
 	}
-	if !validDatasetReader(reader) || request.Reference.Validate() != nil {
+	return readObjectTotals(ctx, reader, request.Reference, p)
+}
+
+func readObjectTotals(ctx context.Context, reader Reader, ref reference.Reference, p datasetSelection) (ObjectTotalsResult, error) {
+	var err error
+	if !validDatasetReader(reader) || ref.Validate() != nil {
 		return ObjectTotalsResult{}, ErrInvalidRequest
 	}
 	if err = datasetReadError(ctx, p, nil); err != nil {
 		return ObjectTotalsResult{}, err
 	}
-	result, err := reader.Query(ctx, session.Statement{Text: p.sql, Args: p.args, Reference: request.Reference})
+	result, err := reader.Query(ctx, session.Statement{Text: p.sql, Args: p.args, Reference: ref})
 	if err = datasetReadError(ctx, p, err); err != nil {
 		return ObjectTotalsResult{}, err
 	}
@@ -131,3 +146,69 @@ func ObjectTotalsJSON(ctx context.Context, q rowset.Queryer, options ObjectTotal
 
 // TotalsSQL counts each object status class for the bound owner (:1).
 const TotalsSQL = `SELECT OBJECT_TYPE, TO_CHAR(COUNT(*), 'TM9', 'NLS_NUMERIC_CHARACTERS=''.,''') AS TOTAL, TO_CHAR(SUM(CASE WHEN STATUS='VALID' THEN 1 ELSE 0 END), 'TM9', 'NLS_NUMERIC_CHARACTERS=''.,''') AS VALID_COUNT, TO_CHAR(SUM(CASE WHEN STATUS='INVALID' THEN 1 ELSE 0 END), 'TM9', 'NLS_NUMERIC_CHARACTERS=''.,''') AS INVALID_COUNT, TO_CHAR(SUM(CASE WHEN STATUS NOT IN ('VALID','INVALID') OR STATUS IS NULL THEN 1 ELSE 0 END), 'TM9', 'NLS_NUMERIC_CHARACTERS=''.,''') AS OTHER_COUNT FROM DBA_OBJECTS WHERE OWNER=:1 GROUP BY OBJECT_TYPE ORDER BY OBJECT_TYPE`
+
+// ClassifiedObjectTotalsOptions restricts the admitted selection before aggregation
+// or sampling. Preserve the context with the observation for later replay.
+type ClassifiedObjectTotalsOptions struct {
+	Context classification.Context
+	Owner   string
+}
+
+type ClassifiedObjectTotalsRequest struct {
+	Options   ClassifiedObjectTotalsOptions
+	Reference reference.Reference
+}
+
+func classifiedObjectTotalsPlan(o ClassifiedObjectTotalsOptions) (datasetSelection, error) {
+	c, err := classifiedObjectSelection(o.Context)
+	if err != nil {
+		return datasetSelection{}, err
+	}
+	p, err := buildObjectTotalsPlan(ObjectTotalsOptions{OracleMajor: c.major, Owner: o.Owner})
+	if err != nil {
+		return datasetSelection{}, err
+	}
+	return c.narrowObjects(p, " GROUP BY ")
+}
+
+// ClassifiedObjectTotalsStatement returns the narrowed SQL and bound values.
+func ClassifiedObjectTotalsStatement(o ClassifiedObjectTotalsOptions) (string, []any, error) {
+	p, err := classifiedObjectTotalsPlan(o)
+	return p.sql, p.args, err
+}
+
+// DecodeClassifiedObjectTotals validates a supplied result without asserting completion.
+func DecodeClassifiedObjectTotals(r session.Result, o ClassifiedObjectTotalsOptions) (ObjectTotalsResult, error) {
+	p, err := classifiedObjectTotalsPlan(o)
+	if err != nil {
+		return ObjectTotalsResult{}, err
+	}
+	return decodeDatasetObjectTotals(r, p)
+}
+
+// ReadClassifiedObjectTotals reads the selected scope on the caller's admitted reader.
+func ReadClassifiedObjectTotals(ctx context.Context, r Reader, req ClassifiedObjectTotalsRequest) (ObjectTotalsResult, error) {
+	p, err := classifiedObjectTotalsPlan(req.Options)
+	if err != nil {
+		return ObjectTotalsResult{}, err
+	}
+	return readObjectTotals(ctx, r, req.Reference, p)
+}
+
+// ClassifiedObjectTotalsRows returns a native cursor; caller owns iteration, budgets, Err and Close.
+func ClassifiedObjectTotalsRows(ctx context.Context, q rowset.Queryer, o ClassifiedObjectTotalsOptions) (*sql.Rows, error) {
+	p, err := classifiedObjectTotalsPlan(o)
+	if err != nil {
+		return nil, err
+	}
+	return rowset.Query(ctx, q, p.sql, p.args...)
+}
+
+// ClassifiedObjectTotalsJSON uses a separate cursor and publishes only a complete result.
+func ClassifiedObjectTotalsJSON(ctx context.Context, q rowset.Queryer, o ClassifiedObjectTotalsOptions, limits rowset.Limits) (json.RawMessage, error) {
+	p, err := classifiedObjectTotalsPlan(o)
+	if err != nil {
+		return nil, err
+	}
+	return readDatasetJSON(ctx, q, p, limits, func(r session.Result) error { _, err := decodeDatasetObjectTotals(r, p); return err })
+}

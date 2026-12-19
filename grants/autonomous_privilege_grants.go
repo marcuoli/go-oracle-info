@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/marcuoli/go-oracle-info/internal/principals"
 	"github.com/marcuoli/go-oracle-session/rowset"
 	"github.com/marcuoli/go-oracle-session/session"
 	"github.com/marcuoli/go-sqltemplate/reference"
@@ -85,9 +86,9 @@ func grantBinaryText(expression string) string {
 // stays eligible. The exact provider kind/name rules are shared with Go replay.
 func autonomousPlatformSQL(name, kind, flag string) string {
 	terms := []string{grantBinaryText(flag) + " = " + grantBinaryText("'Y'")}
-	for _, principal := range autonomousPlatformPrincipals {
-		terms = append(terms, "("+kind+" = '"+principal.kind+"' AND "+
-			grantBinaryText(name)+" = "+grantBinaryText("'"+principal.name+"'")+")")
+	for principal := range principals.Autonomous() {
+		terms = append(terms, "("+kind+" = '"+principal.Kind+"' AND "+
+			grantBinaryText(name)+" = "+grantBinaryText("'"+principal.Name+"'")+")")
 	}
 	return "CASE WHEN " + grantBinaryText(name) + " <> " + grantBinaryText("'PUBLIC'") + " AND " + kind + " IN ('USER', 'ROLE') AND (" +
 		strings.Join(terms, " OR ") + ") THEN 1 ELSE 0 END"

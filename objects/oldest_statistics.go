@@ -5,9 +5,11 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strconv"
 	"strings"
 
+	"github.com/marcuoli/go-oracle-info/classification"
 	"github.com/marcuoli/go-oracle-info/internal/projection"
 	"github.com/marcuoli/go-oracle-session/rowset"
 	"github.com/marcuoli/go-oracle-session/session"
@@ -30,12 +32,16 @@ type OldestStatisticsResult struct {
 }
 
 func oldestDatasetPlan(options StatisticsOptions, owners []string) (datasetSelection, error) {
+	return statisticsDatasetPlan(options, owners, nil)
+}
+
+func statisticsDatasetPlan(options StatisticsOptions, owners []string, selected *classifiedSelection) (datasetSelection, error) {
 	switch options.OracleMajor {
 	case 11, 12, 18, 19, 21, 23:
 	default:
 		return datasetSelection{}, ErrUnsupportedVersion
 	}
-	query, args, err := OldestStatisticsStatement(options, owners...)
+	query, args, err := statisticsStatement(options, owners, selected)
 	if err != nil {
 		return datasetSelection{}, err
 	}
@@ -43,7 +49,13 @@ func oldestDatasetPlan(options StatisticsOptions, owners []string) (datasetSelec
 	for _, name := range statisticsNames(options.OracleMajor) {
 		schema = append(schema, rowset.Column{Name: name, Kind: rowset.Text})
 	}
-	return datasetSelection{sql: query, args: args, schema: schema, provenance: DatasetProvenance{Source: "DBA_TAB_STATISTICS", OracleMajor: options.OracleMajor, Scope: "admitted_owner_oldest_statistics_sample", Limit: options.Limit, Owners: append([]string(nil), owners...), OracleMaintainedFilter: options.OracleMaintainedAvailable}}, nil
+	p := datasetSelection{sql: query, args: args, schema: schema, provenance: DatasetProvenance{Source: "DBA_TAB_STATISTICS", OracleMajor: options.OracleMajor, Scope: "admitted_owner_oldest_statistics_sample", Limit: options.Limit, Owners: append([]string(nil), owners...), OracleMaintainedFilter: options.OracleMaintainedAvailable}}
+	if selected != nil {
+		p.excludedOwners = selected.excluded
+		p.provenance.OracleMaintainedFilter = selected.userFlag || selected.objectFlag
+		p.provenance.Scope = "classified_oldest_statistics_sample"
+	}
+	return p, nil
 }
 
 // DecodeOldestStatistics adds source/sample provenance around the existing pure
@@ -65,6 +77,9 @@ func decodeOldestDataset(result session.Result, p datasetSelection) (OldestStati
 		return OldestStatisticsResult{}, errors.Join(ErrInvalidEvidence, err)
 	}
 	for _, r := range rows {
+		if len(p.excludedOwners) > 0 && (!r.Owner.Valid || r.Owner.String == "" || slices.Contains(p.excludedOwners, r.Owner.String)) {
+			return OldestStatisticsResult{}, ErrInvalidEvidence
+		}
 		if len(p.provenance.Owners) > 0 {
 			admitted := false
 			for _, owner := range p.provenance.Owners {
@@ -85,13 +100,18 @@ func ReadOldestStatistics(ctx context.Context, reader Reader, request OldestStat
 	if err != nil {
 		return OldestStatisticsResult{}, err
 	}
-	if !validDatasetReader(reader) || request.Reference.Validate() != nil {
+	return readOldestStatistics(ctx, reader, request.Reference, p)
+}
+
+func readOldestStatistics(ctx context.Context, reader Reader, ref reference.Reference, p datasetSelection) (OldestStatisticsResult, error) {
+	var err error
+	if !validDatasetReader(reader) || ref.Validate() != nil {
 		return OldestStatisticsResult{}, ErrInvalidRequest
 	}
 	if err = datasetReadError(ctx, p, nil); err != nil {
 		return OldestStatisticsResult{}, err
 	}
-	result, err := reader.Query(ctx, session.Statement{Text: p.sql, Args: p.args, Reference: request.Reference})
+	result, err := reader.Query(ctx, session.Statement{Text: p.sql, Args: p.args, Reference: ref})
 	if err = datasetReadError(ctx, p, err); err != nil {
 		return OldestStatisticsResult{}, err
 	}
@@ -200,6 +220,10 @@ type Statistics struct {
 // The complete bounded selection is not a complete dictionary inventory.
 // Callers own grants, current-container admission, deadlines and complete reads.
 func OldestStatisticsStatement(options StatisticsOptions, owners ...string) (string, []any, error) {
+	return statisticsStatement(options, owners, nil)
+}
+
+func statisticsStatement(options StatisticsOptions, owners []string, selected *classifiedSelection) (string, []any, error) {
 	if err := validateStatisticsSelection(options.OracleMajor, options.Limit); err != nil {
 		return "", nil, err
 	}
@@ -226,7 +250,16 @@ func OldestStatisticsStatement(options StatisticsOptions, owners ...string) (str
 		// Compare binary RAW keys on both sides, including the dictionary join.
 		filter = " WHERE NLSSORT(s.OWNER, 'NLS_SORT=BINARY') IN (" + strings.Join(values, ",") + ")"
 	}
-	if options.OracleMaintainedAvailable {
+	source := "DBA_TAB_STATISTICS"
+	if selected != nil {
+		source = "SYS.DBA_TAB_STATISTICS"
+		if filter == "" {
+			filter = " WHERE "
+		} else {
+			filter += " AND "
+		}
+		filter += selected.statisticsPredicate(&args)
+	} else if options.OracleMaintainedAvailable {
 		if filter == "" {
 			filter = " WHERE "
 		} else {
@@ -252,7 +285,7 @@ func OldestStatisticsStatement(options StatisticsOptions, owners ...string) (str
 		inner += ", s.SCOPE AS SCOPE"
 		order += ", NLSSORT(s.SCOPE, 'NLS_SORT=BINARY') ASC NULLS FIRST"
 	}
-	inner += ", ROW_NUMBER() OVER (ORDER BY " + order + ") AS STATISTICS_RANK FROM DBA_TAB_STATISTICS s" + filter
+	inner += ", ROW_NUMBER() OVER (ORDER BY " + order + ") AS STATISTICS_RANK FROM " + source + " s" + filter
 	args = append(args, options.Limit)
 	return "SELECT " + strings.Join(outer, ", ") + " FROM (" + inner + ") WHERE STATISTICS_RANK<=:" +
 		strconv.Itoa(len(args)) + " ORDER BY STATISTICS_RANK", args, nil
@@ -313,4 +346,67 @@ func statisticsNames(major int) []string {
 		names = append(names, "SCOPE")
 	}
 	return names
+}
+
+// ClassifiedOldestStatisticsOptions restricts the admitted selection before aggregation
+// or sampling. Preserve the context with the observation for later replay.
+type ClassifiedOldestStatisticsOptions struct {
+	Context classification.Context
+	Owners  []string
+	Limit   int
+}
+
+type ClassifiedOldestStatisticsRequest struct {
+	Options   ClassifiedOldestStatisticsOptions
+	Reference reference.Reference
+}
+
+func classifiedOldestStatisticsPlan(o ClassifiedOldestStatisticsOptions) (datasetSelection, error) {
+	c, err := classifySelection(o.Context)
+	if err != nil {
+		return datasetSelection{}, err
+	}
+	return statisticsDatasetPlan(StatisticsOptions{OracleMajor: c.major, Limit: o.Limit, OracleMaintainedAvailable: c.userFlag}, o.Owners, c)
+}
+
+// ClassifiedOldestStatisticsStatement returns the narrowed SQL and bound values.
+func ClassifiedOldestStatisticsStatement(o ClassifiedOldestStatisticsOptions) (string, []any, error) {
+	p, err := classifiedOldestStatisticsPlan(o)
+	return p.sql, p.args, err
+}
+
+// DecodeClassifiedOldestStatistics validates a supplied result without asserting completion.
+func DecodeClassifiedOldestStatistics(r session.Result, o ClassifiedOldestStatisticsOptions) (OldestStatisticsResult, error) {
+	p, err := classifiedOldestStatisticsPlan(o)
+	if err != nil {
+		return OldestStatisticsResult{}, err
+	}
+	return decodeOldestDataset(r, p)
+}
+
+// ReadClassifiedOldestStatistics reads the selected scope on the caller's admitted reader.
+func ReadClassifiedOldestStatistics(ctx context.Context, r Reader, req ClassifiedOldestStatisticsRequest) (OldestStatisticsResult, error) {
+	p, err := classifiedOldestStatisticsPlan(req.Options)
+	if err != nil {
+		return OldestStatisticsResult{}, err
+	}
+	return readOldestStatistics(ctx, r, req.Reference, p)
+}
+
+// ClassifiedOldestStatisticsRows returns a native cursor; caller owns iteration, budgets, Err and Close.
+func ClassifiedOldestStatisticsRows(ctx context.Context, q rowset.Queryer, o ClassifiedOldestStatisticsOptions) (*sql.Rows, error) {
+	p, err := classifiedOldestStatisticsPlan(o)
+	if err != nil {
+		return nil, err
+	}
+	return rowset.Query(ctx, q, p.sql, p.args...)
+}
+
+// ClassifiedOldestStatisticsJSON uses a separate cursor and publishes only a complete result.
+func ClassifiedOldestStatisticsJSON(ctx context.Context, q rowset.Queryer, o ClassifiedOldestStatisticsOptions, limits rowset.Limits) (json.RawMessage, error) {
+	p, err := classifiedOldestStatisticsPlan(o)
+	if err != nil {
+		return nil, err
+	}
+	return readDatasetJSON(ctx, q, p, limits, func(r session.Result) error { _, err := decodeOldestDataset(r, p); return err })
 }

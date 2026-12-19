@@ -4,9 +4,11 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"slices"
 	"strconv"
 	"strings"
 
+	"github.com/marcuoli/go-oracle-info/classification"
 	"github.com/marcuoli/go-oracle-session/rowset"
 	"github.com/marcuoli/go-oracle-session/session"
 	"github.com/marcuoli/go-sqltemplate/reference"
@@ -51,6 +53,11 @@ func objectInventoryDatasetPlan(options ObjectInventoryOptions) (datasetSelectio
 	if err := datasetMajor(options.OracleMajor); err != nil {
 		return datasetSelection{}, err
 	}
+	return buildObjectInventoryPlan(options)
+}
+
+// Call only after the raw or classified selector has admitted the release.
+func buildObjectInventoryPlan(options ObjectInventoryOptions) (datasetSelection, error) {
 	if len(options.Owners) > 1000 {
 		return datasetSelection{}, ErrInvalidRequest
 	}
@@ -90,6 +97,9 @@ func decodeDatasetObjectInventory(result session.Result, p datasetSelection) (Ob
 	for _, r := range result.Rows {
 		if len(p.provenance.Owners) > 0 {
 			v := r[index["OWNER"]]
+			if slices.Contains(p.excludedOwners, v.Text) {
+				return ObjectInventoryResult{}, ErrInvalidEvidence
+			}
 			ok := false
 			for _, o := range p.provenance.Owners {
 				ok = ok || (!v.Null && v.Text == o)
@@ -113,13 +123,18 @@ func ReadObjectInventory(ctx context.Context, reader Reader, request ObjectInven
 	if err != nil {
 		return ObjectInventoryResult{}, err
 	}
-	if !validDatasetReader(reader) || request.Reference.Validate() != nil {
+	return readObjectInventory(ctx, reader, request.Reference, p)
+}
+
+func readObjectInventory(ctx context.Context, reader Reader, ref reference.Reference, p datasetSelection) (ObjectInventoryResult, error) {
+	var err error
+	if !validDatasetReader(reader) || ref.Validate() != nil {
 		return ObjectInventoryResult{}, ErrInvalidRequest
 	}
 	if err = datasetReadError(ctx, p, nil); err != nil {
 		return ObjectInventoryResult{}, err
 	}
-	result, err := reader.Query(ctx, session.Statement{Text: p.sql, Args: p.args, Reference: request.Reference})
+	result, err := reader.Query(ctx, session.Statement{Text: p.sql, Args: p.args, Reference: ref})
 	if err = datasetReadError(ctx, p, err); err != nil {
 		return ObjectInventoryResult{}, err
 	}
@@ -160,4 +175,73 @@ func ObjectInventoryJSON(ctx context.Context, q rowset.Queryer, options ObjectIn
 func InventoryStatement(owners ...string) (string, []any) {
 	filter, args := ownerFilter(owners)
 	return "SELECT OWNER, OBJECT_TYPE, STATUS, TO_CHAR(COUNT(*), 'TM9', 'NLS_NUMERIC_CHARACTERS=''.,''') AS OBJECT_COUNT FROM DBA_OBJECTS" + filter + " GROUP BY OWNER,OBJECT_TYPE,STATUS ORDER BY OWNER,OBJECT_TYPE,STATUS", args
+}
+
+// ClassifiedObjectInventoryOptions restricts the admitted selection before aggregation
+// or sampling. Preserve the context with the observation for later replay.
+type ClassifiedObjectInventoryOptions struct {
+	Context classification.Context
+	Owners  []string
+}
+
+type ClassifiedObjectInventoryRequest struct {
+	Options   ClassifiedObjectInventoryOptions
+	Reference reference.Reference
+}
+
+func classifiedObjectInventoryPlan(o ClassifiedObjectInventoryOptions) (datasetSelection, error) {
+	c, err := classifiedObjectSelection(o.Context)
+	if err != nil {
+		return datasetSelection{}, err
+	}
+	if len(o.Owners) == 0 {
+		return datasetSelection{}, ErrInvalidRequest
+	}
+	p, err := buildObjectInventoryPlan(ObjectInventoryOptions{OracleMajor: c.major, Owners: o.Owners})
+	if err != nil {
+		return datasetSelection{}, err
+	}
+	return c.narrowObjects(p, " GROUP BY ")
+}
+
+// ClassifiedObjectInventoryStatement returns the narrowed SQL and bound values.
+func ClassifiedObjectInventoryStatement(o ClassifiedObjectInventoryOptions) (string, []any, error) {
+	p, err := classifiedObjectInventoryPlan(o)
+	return p.sql, p.args, err
+}
+
+// DecodeClassifiedObjectInventory validates a supplied result without asserting completion.
+func DecodeClassifiedObjectInventory(r session.Result, o ClassifiedObjectInventoryOptions) (ObjectInventoryResult, error) {
+	p, err := classifiedObjectInventoryPlan(o)
+	if err != nil {
+		return ObjectInventoryResult{}, err
+	}
+	return decodeDatasetObjectInventory(r, p)
+}
+
+// ReadClassifiedObjectInventory reads the selected scope on the caller's admitted reader.
+func ReadClassifiedObjectInventory(ctx context.Context, r Reader, req ClassifiedObjectInventoryRequest) (ObjectInventoryResult, error) {
+	p, err := classifiedObjectInventoryPlan(req.Options)
+	if err != nil {
+		return ObjectInventoryResult{}, err
+	}
+	return readObjectInventory(ctx, r, req.Reference, p)
+}
+
+// ClassifiedObjectInventoryRows returns a native cursor; caller owns iteration, budgets, Err and Close.
+func ClassifiedObjectInventoryRows(ctx context.Context, q rowset.Queryer, o ClassifiedObjectInventoryOptions) (*sql.Rows, error) {
+	p, err := classifiedObjectInventoryPlan(o)
+	if err != nil {
+		return nil, err
+	}
+	return rowset.Query(ctx, q, p.sql, p.args...)
+}
+
+// ClassifiedObjectInventoryJSON uses a separate cursor and publishes only a complete result.
+func ClassifiedObjectInventoryJSON(ctx context.Context, q rowset.Queryer, o ClassifiedObjectInventoryOptions, limits rowset.Limits) (json.RawMessage, error) {
+	p, err := classifiedObjectInventoryPlan(o)
+	if err != nil {
+		return nil, err
+	}
+	return readDatasetJSON(ctx, q, p, limits, func(r session.Result) error { _, err := decodeDatasetObjectInventory(r, p); return err })
 }

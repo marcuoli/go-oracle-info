@@ -8,6 +8,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/marcuoli/go-oracle-info/classification"
 	"github.com/marcuoli/go-oracle-info/internal/numeric"
 	"github.com/marcuoli/go-oracle-info/internal/oracleversion"
 	"github.com/marcuoli/go-oracle-info/internal/projection"
@@ -135,6 +136,9 @@ func decodeObjectIdentities(result session.Result, p datasetSelection) (ObjectId
 	for _, owner := range p.provenance.Owners {
 		owners[owner] = true
 	}
+	for _, owner := range p.excludedOwners {
+		delete(owners, owner)
+	}
 	rows := make([]ObjectIdentity, len(result.Rows))
 	for i, row := range result.Rows {
 		rowNumber := i + 1
@@ -186,17 +190,21 @@ func ReadObjectIdentities(ctx context.Context, reader Reader, request ObjectIden
 	if err != nil {
 		return ObjectIdentitiesResult{}, err
 	}
-	if !validDatasetReader(reader) || request.Reference.Validate() != nil {
+	return readObjectIdentities(ctx, reader, request.Reference, request.Limits, p)
+}
+
+func readObjectIdentities(ctx context.Context, reader Reader, ref reference.Reference, budget rowset.Limits, p datasetSelection) (ObjectIdentitiesResult, error) {
+	if !validDatasetReader(reader) || ref.Validate() != nil {
 		return ObjectIdentitiesResult{}, ErrInvalidRequest
 	}
-	limits, err := rowset.Resolve(request.Limits)
+	limits, err := rowset.Resolve(budget)
 	if err != nil {
 		return ObjectIdentitiesResult{}, err
 	}
 	if err = datasetReadError(ctx, p, nil); err != nil {
 		return ObjectIdentitiesResult{}, err
 	}
-	result, err := reader.Query(ctx, session.Statement{Reference: request.Reference, Text: p.sql, Args: p.args})
+	result, err := reader.Query(ctx, session.Statement{Reference: ref, Text: p.sql, Args: p.args})
 	if err = datasetReadError(ctx, p, err); err != nil {
 		return ObjectIdentitiesResult{}, err
 	}
@@ -234,4 +242,85 @@ func ObjectIdentitiesJSON(ctx context.Context, q rowset.Queryer, options ObjectI
 		_, err := decodeObjectIdentities(result, p)
 		return err
 	})
+}
+
+// ClassifiedObjectIdentitiesOptions restricts the admitted selection before aggregation
+// or sampling. Preserve the context with the observation for later replay.
+type ClassifiedObjectIdentitiesOptions struct {
+	Context classification.Context
+	Owners  []string
+}
+
+type ClassifiedObjectIdentitiesRequest struct {
+	Options   ClassifiedObjectIdentitiesOptions
+	Reference reference.Reference
+	Limits    rowset.Limits
+}
+
+func classifiedObjectIdentitiesPlan(o ClassifiedObjectIdentitiesOptions) (datasetSelection, error) {
+	c, err := classifiedObjectSelection(o.Context)
+	if err != nil {
+		return datasetSelection{}, err
+	}
+	if len(o.Owners) == 0 {
+		return datasetSelection{}, ErrInvalidRequest
+	}
+	// Keep all classified owner filters within the shared 128-byte bound.
+	// Raw identity admission retains its historical character-based limit.
+	for _, owner := range o.Owners {
+		if _, err := QuoteIdentifier(owner); err != nil {
+			return datasetSelection{}, ErrInvalidRequest
+		}
+	}
+	p, err := objectIdentitiesPlan(ObjectIdentitiesOptions{OracleVersion: o.Context.OracleVersion, Owners: o.Owners})
+	if err != nil {
+		return datasetSelection{}, err
+	}
+	// Normalize the static table alias for the shared predicate without
+	// modifying any projected expression, column name or bound value.
+	p.sql = strings.ReplaceAll(p.sql, "v.", "o.")
+	p.sql = strings.Replace(p.sql, " FROM SYS.DBA_OBJECTS v WHERE ", " FROM DBA_OBJECTS WHERE ", 1)
+	return c.narrowObjects(p, " ORDER BY ")
+}
+
+// ClassifiedObjectIdentitiesStatement returns the narrowed SQL and bound values.
+func ClassifiedObjectIdentitiesStatement(o ClassifiedObjectIdentitiesOptions) (string, []any, error) {
+	p, err := classifiedObjectIdentitiesPlan(o)
+	return p.sql, p.args, err
+}
+
+// DecodeClassifiedObjectIdentities validates a supplied result without asserting completion.
+func DecodeClassifiedObjectIdentities(r session.Result, o ClassifiedObjectIdentitiesOptions) (ObjectIdentitiesResult, error) {
+	p, err := classifiedObjectIdentitiesPlan(o)
+	if err != nil {
+		return ObjectIdentitiesResult{}, err
+	}
+	return decodeObjectIdentities(r, p)
+}
+
+// ReadClassifiedObjectIdentities reads the selected scope on the caller's admitted reader.
+func ReadClassifiedObjectIdentities(ctx context.Context, r Reader, req ClassifiedObjectIdentitiesRequest) (ObjectIdentitiesResult, error) {
+	p, err := classifiedObjectIdentitiesPlan(req.Options)
+	if err != nil {
+		return ObjectIdentitiesResult{}, err
+	}
+	return readObjectIdentities(ctx, r, req.Reference, req.Limits, p)
+}
+
+// ClassifiedObjectIdentitiesRows returns a native cursor; caller owns iteration, budgets, Err and Close.
+func ClassifiedObjectIdentitiesRows(ctx context.Context, q rowset.Queryer, o ClassifiedObjectIdentitiesOptions) (*sql.Rows, error) {
+	p, err := classifiedObjectIdentitiesPlan(o)
+	if err != nil {
+		return nil, err
+	}
+	return rowset.Query(ctx, q, p.sql, p.args...)
+}
+
+// ClassifiedObjectIdentitiesJSON uses a separate cursor and publishes only a complete result.
+func ClassifiedObjectIdentitiesJSON(ctx context.Context, q rowset.Queryer, o ClassifiedObjectIdentitiesOptions, limits rowset.Limits) (json.RawMessage, error) {
+	p, err := classifiedObjectIdentitiesPlan(o)
+	if err != nil {
+		return nil, err
+	}
+	return readDatasetJSON(ctx, q, p, limits, func(r session.Result) error { _, err := decodeObjectIdentities(r, p); return err })
 }

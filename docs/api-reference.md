@@ -6,13 +6,14 @@ Signatures and public type fields come from the module's production Go source. T
 
 ## Index
 
-36 public packages. The support packages and executable examples are listed below.
+37 public packages. The support packages and executable examples are listed below.
 
 - [oracleinfo](#oracleinfo)
 - [alertlog](#alertlog)
 - [asm](#asm)
 - [audit](#audit)
 - [backup](#backup)
+- [classification](#classification)
 - [containers](#containers)
 - [database](#database)
 - [dataguard](#dataguard)
@@ -839,6 +840,113 @@ func (err *Error) Unwrap() error
 - `ErrInvalidEvidence`
 - `ErrInvalidRequest`
 - `ErrUnsupportedAutobackupScope`
+- `ErrUnsupportedVersion`
+
+## classification
+
+`github.com/marcuoli/go-oracle-info/classification`
+
+### Types
+
+~~~go
+type Class string
+type Component struct {
+	Username  string
+	Reference string
+}
+type Context struct {
+	OracleVersion string
+	Autonomous    bool
+	Components    []Component
+}
+type Finding struct {
+	Class          Class
+	Reason         string
+	Reference      string
+	CatalogVersion int
+}
+type Object struct {
+	Owner, Name, ObjectType, SubobjectName session.Value
+	OracleMaintained                       *session.Value
+}
+type ObjectsResult struct {
+	Provenance Provenance
+	Rows       []Object
+}
+type Options struct {
+	Context Context
+	Owners  []string
+	Names   []string
+}
+type Provenance struct {
+	Source        string   `json:"source"`
+	Scope         string   `json:"scope"`
+	OracleVersion string   `json:"oracle_version"`
+	Owners        []string `json:"owners,omitempty"`
+	Names         []string `json:"names,omitempty"`
+	Complete      bool     `json:"complete"`
+}
+type ReadError struct {
+
+}// contains filtered or unexported fields
+
+type Reader interface {
+	Query(context.Context, session.Statement) (session.Result, error)
+}
+type Request struct {
+	Options   Options
+	Reference reference.Reference
+	Limits    rowset.Limits
+}
+type User struct {
+	Username         session.Value
+	OracleMaintained *session.Value
+}
+type UsersResult struct {
+	Provenance Provenance
+	Rows       []User
+}
+~~~
+
+### Functions
+
+~~~go
+func ClassifyObject(c Context, owner, ownerFlag, objectFlag session.Value) Finding
+func ClassifyRole(c Context, name, flag session.Value) Finding
+func ClassifyUser(c Context, name, flag session.Value) Finding
+func DecodeObjects(r session.Result, o Options) (ObjectsResult, error)
+func DecodeUsers(r session.Result, o Options) (UsersResult, error)
+func InternalUserNames(c Context) ([]string, error)
+func ObjectsJSON(ctx context.Context, q rowset.Queryer, o Options, limits rowset.Limits) (json.RawMessage, error)
+func ObjectsRows(ctx context.Context, q rowset.Queryer, o Options) (*sql.Rows, error)
+func ObjectsStatement(o Options) (string, []any, error)
+func ReadObjects(ctx context.Context, r Reader, req Request) (ObjectsResult, error)
+func ReadUsers(ctx context.Context, r Reader, req Request) (UsersResult, error)
+func UsersJSON(ctx context.Context, q rowset.Queryer, o Options, limits rowset.Limits) (json.RawMessage, error)
+func UsersRows(ctx context.Context, q rowset.Queryer, o Options) (*sql.Rows, error)
+func UsersStatement(o Options) (string, []any, error)
+~~~
+
+### Methods
+
+~~~go
+func (c Context) Release() (major int, userFlag, objectFlag bool, err error)
+func (e *ReadError) Error() string
+func (e *ReadError) Unwrap() error
+~~~
+
+### Constants
+
+- `Application`
+- `CatalogVersion`
+- `Internal`
+- `Public`
+- `Unverified`
+
+### Variables
+
+- `ErrInvalidEvidence`
+- `ErrInvalidRequest`
 - `ErrUnsupportedVersion`
 
 ## containers
@@ -4594,6 +4702,68 @@ func (e *Error) Unwrap() error
 ### Types
 
 ~~~go
+type ClassifiedInvalidDetailsOptions struct {
+	Context classification.Context
+	Owners  []string
+}
+type ClassifiedInvalidDetailsRequest struct {
+	Options   ClassifiedInvalidDetailsOptions
+	Reference reference.Reference
+}
+type ClassifiedInvalidDetailsResult struct {
+	Provenance DatasetProvenance
+	Rows       []InvalidObject
+}
+type ClassifiedInvalidObjectsOptions struct {
+	Context classification.Context
+	Owners  []string
+}
+type ClassifiedInvalidObjectsRequest struct {
+	Options   ClassifiedInvalidObjectsOptions
+	Reference reference.Reference
+}
+type ClassifiedObjectIdentitiesOptions struct {
+	Context classification.Context
+	Owners  []string
+}
+type ClassifiedObjectIdentitiesRequest struct {
+	Options   ClassifiedObjectIdentitiesOptions
+	Reference reference.Reference
+	Limits    rowset.Limits
+}
+type ClassifiedObjectInventoryOptions struct {
+	Context classification.Context
+	Owners  []string
+}
+type ClassifiedObjectInventoryRequest struct {
+	Options   ClassifiedObjectInventoryOptions
+	Reference reference.Reference
+}
+type ClassifiedObjectStatusDetailsOptions struct {
+	Context classification.Context
+	Owner   string
+}
+type ClassifiedObjectStatusDetailsRequest struct {
+	Options   ClassifiedObjectStatusDetailsOptions
+	Reference reference.Reference
+}
+type ClassifiedObjectTotalsOptions struct {
+	Context classification.Context
+	Owner   string
+}
+type ClassifiedObjectTotalsRequest struct {
+	Options   ClassifiedObjectTotalsOptions
+	Reference reference.Reference
+}
+type ClassifiedOldestStatisticsOptions struct {
+	Context classification.Context
+	Owners  []string
+	Limit   int
+}
+type ClassifiedOldestStatisticsRequest struct {
+	Options   ClassifiedOldestStatisticsOptions
+	Reference reference.Reference
+}
 type ColumnLength struct {
 	Owner, TableName, ColumnName, DataType, DataTypeOwner session.Value
 	DataLength, CharLength, CharUsed                      session.Value
@@ -5255,6 +5425,27 @@ type ViewCollationResult struct {
 ### Functions
 
 ~~~go
+func ClassifiedInvalidDetailsJSON(ctx context.Context, q rowset.Queryer, o ClassifiedInvalidDetailsOptions, limits rowset.Limits) (json.RawMessage, error)
+func ClassifiedInvalidDetailsRows(ctx context.Context, q rowset.Queryer, o ClassifiedInvalidDetailsOptions) (*sql.Rows, error)
+func ClassifiedInvalidDetailsStatement(o ClassifiedInvalidDetailsOptions) (string, []any, error)
+func ClassifiedInvalidObjectsJSON(ctx context.Context, q rowset.Queryer, o ClassifiedInvalidObjectsOptions, limits rowset.Limits) (json.RawMessage, error)
+func ClassifiedInvalidObjectsRows(ctx context.Context, q rowset.Queryer, o ClassifiedInvalidObjectsOptions) (*sql.Rows, error)
+func ClassifiedInvalidObjectsStatement(o ClassifiedInvalidObjectsOptions) (string, []any, error)
+func ClassifiedObjectIdentitiesJSON(ctx context.Context, q rowset.Queryer, o ClassifiedObjectIdentitiesOptions, limits rowset.Limits) (json.RawMessage, error)
+func ClassifiedObjectIdentitiesRows(ctx context.Context, q rowset.Queryer, o ClassifiedObjectIdentitiesOptions) (*sql.Rows, error)
+func ClassifiedObjectIdentitiesStatement(o ClassifiedObjectIdentitiesOptions) (string, []any, error)
+func ClassifiedObjectInventoryJSON(ctx context.Context, q rowset.Queryer, o ClassifiedObjectInventoryOptions, limits rowset.Limits) (json.RawMessage, error)
+func ClassifiedObjectInventoryRows(ctx context.Context, q rowset.Queryer, o ClassifiedObjectInventoryOptions) (*sql.Rows, error)
+func ClassifiedObjectInventoryStatement(o ClassifiedObjectInventoryOptions) (string, []any, error)
+func ClassifiedObjectStatusDetailsJSON(ctx context.Context, q rowset.Queryer, o ClassifiedObjectStatusDetailsOptions, limits rowset.Limits) (json.RawMessage, error)
+func ClassifiedObjectStatusDetailsRows(ctx context.Context, q rowset.Queryer, o ClassifiedObjectStatusDetailsOptions) (*sql.Rows, error)
+func ClassifiedObjectStatusDetailsStatement(o ClassifiedObjectStatusDetailsOptions) (string, []any, error)
+func ClassifiedObjectTotalsJSON(ctx context.Context, q rowset.Queryer, o ClassifiedObjectTotalsOptions, limits rowset.Limits) (json.RawMessage, error)
+func ClassifiedObjectTotalsRows(ctx context.Context, q rowset.Queryer, o ClassifiedObjectTotalsOptions) (*sql.Rows, error)
+func ClassifiedObjectTotalsStatement(o ClassifiedObjectTotalsOptions) (string, []any, error)
+func ClassifiedOldestStatisticsJSON(ctx context.Context, q rowset.Queryer, o ClassifiedOldestStatisticsOptions, limits rowset.Limits) (json.RawMessage, error)
+func ClassifiedOldestStatisticsRows(ctx context.Context, q rowset.Queryer, o ClassifiedOldestStatisticsOptions) (*sql.Rows, error)
+func ClassifiedOldestStatisticsStatement(o ClassifiedOldestStatisticsOptions) (string, []any, error)
 func ColumnLengthsJSON(ctx context.Context, q rowset.Queryer, options ColumnLengthsOptions, limits rowset.Limits) (json.RawMessage, error)
 func ColumnLengthsRows(ctx context.Context, q rowset.Queryer, options ColumnLengthsOptions) (*sql.Rows, error)
 func ColumnLengthsStatement(options ColumnLengthsOptions) (string, []any, error)
@@ -5267,6 +5458,13 @@ func ConstraintsStatement(options ConstraintsOptions) (string, []any, error)
 func CountStatement(owner, table string) (string, error)
 func CountStatementWithOptions(owner, table string, options CountOptions) (string, error)
 func CountSubobjectStatement(owner, table, partition, subpartition string, options CountOptions) (string, error)
+func DecodeClassifiedInvalidDetails(r session.Result, o ClassifiedInvalidDetailsOptions) (ClassifiedInvalidDetailsResult, error)
+func DecodeClassifiedInvalidObjects(r session.Result, o ClassifiedInvalidObjectsOptions) (InvalidObjectsResult, error)
+func DecodeClassifiedObjectIdentities(r session.Result, o ClassifiedObjectIdentitiesOptions) (ObjectIdentitiesResult, error)
+func DecodeClassifiedObjectInventory(r session.Result, o ClassifiedObjectInventoryOptions) (ObjectInventoryResult, error)
+func DecodeClassifiedObjectStatusDetails(r session.Result, o ClassifiedObjectStatusDetailsOptions) (ObjectStatusDetailsResult, error)
+func DecodeClassifiedObjectTotals(r session.Result, o ClassifiedObjectTotalsOptions) (ObjectTotalsResult, error)
+func DecodeClassifiedOldestStatistics(r session.Result, o ClassifiedOldestStatisticsOptions) (OldestStatisticsResult, error)
 func DecodeColumnLengths(result session.Result, options ColumnLengthsOptions) (ColumnLengthsResult, error)
 func DecodeConstraintNameProvenance(result session.Result, options ConstraintsOptions) (ConstraintNameProvenanceResult, error)
 func DecodeConstraints(result session.Result, options ConstraintsOptions) (ConstraintsResult, error)
@@ -5351,6 +5549,13 @@ func PublicSynonymMaintenanceJSON(ctx context.Context, q rowset.Queryer, options
 func PublicSynonymMaintenanceRows(ctx context.Context, q rowset.Queryer, options PublicSynonymMaintenanceOptions) (*sql.Rows, error)
 func PublicSynonymMaintenanceStatement(options PublicSynonymMaintenanceOptions) (string, []any, error)
 func QuoteIdentifier(value string) (string, error)
+func ReadClassifiedInvalidDetails(ctx context.Context, r Reader, req ClassifiedInvalidDetailsRequest) (ClassifiedInvalidDetailsResult, error)
+func ReadClassifiedInvalidObjects(ctx context.Context, r Reader, req ClassifiedInvalidObjectsRequest) (InvalidObjectsResult, error)
+func ReadClassifiedObjectIdentities(ctx context.Context, r Reader, req ClassifiedObjectIdentitiesRequest) (ObjectIdentitiesResult, error)
+func ReadClassifiedObjectInventory(ctx context.Context, r Reader, req ClassifiedObjectInventoryRequest) (ObjectInventoryResult, error)
+func ReadClassifiedObjectStatusDetails(ctx context.Context, r Reader, req ClassifiedObjectStatusDetailsRequest) (ObjectStatusDetailsResult, error)
+func ReadClassifiedObjectTotals(ctx context.Context, r Reader, req ClassifiedObjectTotalsRequest) (ObjectTotalsResult, error)
+func ReadClassifiedOldestStatistics(ctx context.Context, r Reader, req ClassifiedOldestStatisticsRequest) (OldestStatisticsResult, error)
 func ReadColumnLengths(ctx context.Context, reader Reader, request ColumnLengthsRequest) (ColumnLengthsResult, error)
 func ReadConstraintNameProvenance(ctx context.Context, reader Reader, request ConstraintsRequest) (ConstraintNameProvenanceResult, error)
 func ReadConstraints(ctx context.Context, reader Reader, request ConstraintsRequest) (ConstraintsResult, error)
@@ -8763,5 +8968,6 @@ func (e *Error) Unwrap() error
 - `internal/datetime`
 - `internal/numeric`
 - `internal/oracleversion`
+- `internal/principals`
 - `internal/projection`
 - `internal/testsql`
