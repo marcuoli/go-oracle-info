@@ -42,6 +42,10 @@ func TestVersionMatrix(t *testing.T) {
 			g, _, ge := GlobalPreferencesStatement(GlobalPreferencesOptions{OracleVersion: tc.version})
 			a, _, ae := AutomaticCollectionStatement(AutomaticCollectionOptions{OracleVersion: tc.version})
 			table, _, te := TablePreferencesStatement(TablePreferencesOptions{OracleVersion: tc.version, Owner: "Mixed"})
+			_, _, hfErr := HighFrequencyPreferencesStatement(HighFrequencyPreferencesOptions{OracleVersion: tc.version, Deployment: HighFrequencyObservationOnly, Names: []string{"AUTO_TASK_STATUS"}})
+			if (hfErr == nil) != tc.history || !tc.history && !errors.Is(hfErr, ErrUnsupportedVersion) {
+				t.Fatalf("observation release selection: %v", hfErr)
+			}
 			history := historyOptions(tc.version)
 			h, _, he := AutomaticExecutionsStatement(history)
 			check := func(sql, want string, err error) {

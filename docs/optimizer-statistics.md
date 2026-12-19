@@ -11,7 +11,7 @@ view or package call leaves other successful observations usable.
 | Explicit table preferences | `DBA_TAB_STAT_PREFS` with a required exact owner and an optional exact table. Zero rows means no visible explicit rows for that selection. The reader reports Oracle's stored value and does not calculate effective table preferences. |
 | Automatic collection | `DBA_SCHEDULER_JOBS` for `SYS.GATHER_STATS_JOB` on 10g. `DBA_AUTOTASK_CLIENT` for the exact optimizer-statistics client from 11g. The 10g layout includes `ENABLED` and `STATE`. The later layout includes `STATUS`. |
 | Automatic execution history | `DBA_AUTO_STAT_EXECUTIONS`. The caller supplies an explicit UTC window (inclusive start and exclusive end, both at second precision), row limit and optional origin. The API returns the latest matching rows within that selection, with exact numeric text, UTC timestamps and SQL NULLs. |
-| High-frequency preferences | `DBMS_STATS.GET_PREFS` for `AUTO_TASK_STATUS`, `AUTO_TASK_INTERVAL` and `AUTO_TASK_MAX_RUN_TIME`. The caller supplies positive Autonomous or Exadata deployment evidence before selecting this source. Oracle documents both interval and maximum run time in seconds. |
+| High-frequency preferences | `DBMS_STATS.GET_PREFS` for `AUTO_TASK_STATUS`, `AUTO_TASK_INTERVAL` and `AUTO_TASK_MAX_RUN_TIME`. Use a verified Autonomous or Exadata deployment, or explicitly request HighFrequencyObservationOnly for a read without an eligibility claim. Oracle documents both interval and maximum run time in seconds. |
 
 The modern selectors project the executing session's container ID. That ID
 identifies where the query ran. It carries no claim about the RAC member or
@@ -34,9 +34,18 @@ qualification remain open.
 | 11.1 / 11.2 | GET_PREFS, ten names | DBA_TAB_STAT_PREFS | DBA_AUTOTASK_CLIENT | Unsupported | Unsupported |
 | 12.1 | GET_PREFS, ten names | DBA_TAB_STAT_PREFS | DBA_AUTOTASK_CLIENT | Unsupported | Unsupported |
 | 12.2 / 18 | GET_PREFS, twenty names | DBA_TAB_STAT_PREFS | DBA_AUTOTASK_CLIENT | Unsupported | Unsupported |
-| 19 | GET_PREFS, twenty names | Same view, documented privilege boundary at 19.28 | DBA_AUTOTASK_CLIENT | DBA_AUTO_STAT_EXECUTIONS | Admitted deployment required |
-| 21 | GET_PREFS, twenty names | DBA_TAB_STAT_PREFS | DBA_AUTOTASK_CLIENT | DBA_AUTO_STAT_EXECUTIONS | Admitted deployment required |
-| 23, including 23.26 builds branded 26ai | GET_PREFS, twenty names | DBA_TAB_STAT_PREFS | DBA_AUTOTASK_CLIENT | DBA_AUTO_STAT_EXECUTIONS | Admitted deployment required |
+| 19 | GET_PREFS, twenty names | Same view, documented privilege boundary at 19.28 | DBA_AUTOTASK_CLIENT | DBA_AUTO_STAT_EXECUTIONS | Verified deployment or explicit observation |
+| 21 | GET_PREFS, twenty names | DBA_TAB_STAT_PREFS | DBA_AUTOTASK_CLIENT | DBA_AUTO_STAT_EXECUTIONS | Verified deployment or explicit observation |
+| 23, including 23.26 builds branded 26ai | GET_PREFS, twenty names | DBA_TAB_STAT_PREFS | DBA_AUTOTASK_CLIENT | DBA_AUTO_STAT_EXECUTIONS | Verified deployment or explicit observation |
+
+HighFrequencyObservationOnly retains its own provenance and never confirms a
+deployment, license or running task. The zero value still rejects the request.
+A caller can pass one name per request to retain other settings when one fails.
+The same bounded SELECT, allowlist and container checks apply to either mode.
+The version matrix covers static selection. The observation mode has fixture
+coverage only, including 19.28 and 23.26. Live execution by release, login,
+container and driver remains unqualified. The existing native results below
+apply to the verified deployment path only.
 
 Unsupported selectors return before issuing fact SQL. The supported 10g
 `GET_PARAM` keys are `CASCADE`, `DEGREE`, `ESTIMATE_PERCENT`,
