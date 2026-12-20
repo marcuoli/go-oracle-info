@@ -42,8 +42,8 @@ github.com/marcuoli/go-oracle-session v0.28.1 h1:+tXxy77wyXgclwjGJYsQlAtovXa6v6A
 github.com/marcuoli/go-oracle-session v0.28.1/go.mod h1:PsGfNMseoOZKvsvLgYeRoLuFi6hFQhvef1rVwVZLvzE=
 github.com/marcuoli/go-oracle-session v0.28.2 h1:FCbHQD1NMO8viqAvMHN5SILPh2z0dNVCebGthWBMz2o=
 github.com/marcuoli/go-oracle-session v0.28.2/go.mod h1:zhKlQTb22CxNn7oI++/EDTD5xb1FnOsbRwp40imR2fU=
-github.com/marcuoli/go-oracle-session v0.28.3 h1:ssUa0bmSpZl3FPWwlh+7nWB05FjSgqxwtuMWFawH6c8=
-github.com/marcuoli/go-oracle-session v0.28.3/go.mod h1:DZbsKvrR+a7Int37avwSnddBXuR5xPq+L3XWsuUlRuI=
+github.com/marcuoli/go-oracle-session v0.29.0 h1:SMsm1nArxpzbYl03egifjEioMqCTGyw0eVaQDbf0wRw=
+github.com/marcuoli/go-oracle-session v0.29.0/go.mod h1:DZbsKvrR+a7Int37avwSnddBXuR5xPq+L3XWsuUlRuI=
 github.com/marcuoli/go-sqltemplate v0.1.2 h1:5wAAvRCH5icVuVeFWkUvjFFGuN2IFOFwJViPNKG5tm0=
 github.com/marcuoli/go-sqltemplate v0.1.2/go.mod h1:zE3E9R8OZBSRroxhK54XPP8J5fKLAQE4JvEoIrKpPtY=
 github.com/marcuoli/go-textoutput v0.1.2/go.mod h1:BkBBp4uoQjBGImMirCZv6vWMZzVSajfUXyC2IEaa3Ig=
