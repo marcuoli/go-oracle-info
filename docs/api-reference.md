@@ -5040,6 +5040,42 @@ type ObjectStatusRow struct {
 	Owner, ObjectType, ObjectName, SubobjectName, Status session.Value
 	EditionName                                          *session.Value
 }
+type ObjectStructure struct {
+	Scope                                                              StructureScope
+	Owner, Object, SourceContainerID                                   session.Value
+	ObjectType, SubobjectName, Generated                               *session.Value
+	Secondary, EditionName, PartitioningType                           *session.Value
+	PartitionCount, SubpartitionCount                                  *session.Value
+	SubpartitioningType, PartitioningKeyCount, SubpartitioningKeyCount *session.Value
+	PartitionConstraint, Interval, AutoList                            *session.Value
+	PartitionName, PartitionPosition, Composite                        *session.Value
+	HighValueLength, HighValueLengthUnit, HighValue, SubpartitionName  *session.Value
+	SubpartitionPosition, ColumnName, ColumnPosition                   *session.Value
+	TableName, Locality, Alignment                                     *session.Value
+	TableOwner, Descend, ColumnExpression                              *session.Value
+	Position, ConstraintType, ReferencedOwner                          *session.Value
+	ReferencedConstraint, DeleteRule, Deferrable                       *session.Value
+	Deferred, IndexOwner, IndexName                                    *session.Value
+	OriginContainerID, SearchCondition, GenerationType                 *session.Value
+	SequenceName, HiddenColumn, UserGenerated                          *session.Value
+	VirtualColumn, DataType, DefaultLength, DefaultLengthUnit          *session.Value
+	DataDefault, IOTType, IOTName                                      *session.Value
+	Nested, ParentTableName, ParentTableColumn                         *session.Value
+	Master, SecondaryObjectDataType                                    *session.Value
+}
+type ObjectStructureOptions struct {
+	OracleVersion, Owner string
+	Scope                StructureScope
+}
+type ObjectStructureRequest struct {
+	Options   ObjectStructureOptions
+	Reference reference.Reference
+	Limits    rowset.Limits
+}
+type ObjectStructureResult struct {
+	Provenance DatasetProvenance
+	Rows       []ObjectStructure
+}
 type ObjectTotalsOptions struct {
 	OracleMajor int
 	Owner       string
@@ -5183,6 +5219,7 @@ type StorageSettingsResult struct {
 	Provenance DatasetProvenance
 	Rows       []StorageSetting
 }
+type StructureScope string
 type SubobjectStatisticsOptions struct {
 	OracleMajor int
 	Owner       string
@@ -5493,6 +5530,7 @@ func DecodeObjectIdentities(result session.Result, options ObjectIdentitiesOptio
 func DecodeObjectInventory(result session.Result, options ObjectInventoryOptions) (ObjectInventoryResult, error)
 func DecodeObjectStatus(result session.Result, options ObjectStatusOptions) (ObjectStatusResult, error)
 func DecodeObjectStatusDetails(result session.Result, options ObjectStatusDetailsOptions) (ObjectStatusDetailsResult, error)
+func DecodeObjectStructure(data session.Result, o ObjectStructureOptions) (ObjectStructureResult, error)
 func DecodeObjectTotals(result session.Result, options ObjectTotalsOptions) (ObjectTotalsResult, error)
 func DecodeOldestStatistics(result session.Result, options StatisticsOptions, owners ...string) (OldestStatisticsResult, error)
 func DecodeOldestStatisticsWithOptions(result session.Result, options OldestStatisticsOptions) (OldestStatisticsResult, error)
@@ -5550,6 +5588,9 @@ func ObjectStatusDetailsStatement(options ObjectStatusDetailsOptions) (string, [
 func ObjectStatusJSON(ctx context.Context, q rowset.Queryer, options ObjectStatusOptions, limits rowset.Limits) (json.RawMessage, error)
 func ObjectStatusRows(ctx context.Context, q rowset.Queryer, options ObjectStatusOptions) (*sql.Rows, error)
 func ObjectStatusStatement(options ObjectStatusOptions) (string, []any, error)
+func ObjectStructureJSON(ctx context.Context, q rowset.Queryer, o ObjectStructureOptions, limits rowset.Limits) (json.RawMessage, error)
+func ObjectStructureRows(ctx context.Context, q rowset.Queryer, o ObjectStructureOptions) (*sql.Rows, error)
+func ObjectStructureStatement(o ObjectStructureOptions) (string, []any, error)
 func ObjectTotalsJSON(ctx context.Context, q rowset.Queryer, options ObjectTotalsOptions, limits rowset.Limits) (json.RawMessage, error)
 func ObjectTotalsRows(ctx context.Context, q rowset.Queryer, options ObjectTotalsOptions) (*sql.Rows, error)
 func ObjectTotalsStatement(options ObjectTotalsOptions) (string, []any, error)
@@ -5583,6 +5624,7 @@ func ReadObjectIdentities(ctx context.Context, reader Reader, request ObjectIden
 func ReadObjectInventory(ctx context.Context, reader Reader, request ObjectInventoryRequest) (ObjectInventoryResult, error)
 func ReadObjectStatus(ctx context.Context, reader Reader, request ObjectStatusRequest) (ObjectStatusResult, error)
 func ReadObjectStatusDetails(ctx context.Context, reader Reader, request ObjectStatusDetailsRequest) (ObjectStatusDetailsResult, error)
+func ReadObjectStructure(ctx context.Context, reader Reader, request ObjectStructureRequest) (ObjectStructureResult, error)
 func ReadObjectTotals(ctx context.Context, reader Reader, request ObjectTotalsRequest) (ObjectTotalsResult, error)
 func ReadOldestStatistics(ctx context.Context, reader Reader, request OldestStatisticsRequest) (OldestStatisticsResult, error)
 func ReadOptimizedTableCount(ctx context.Context, reader Reader, request OptimizedTableCountRequest) (OptimizedTableCountResult, error)
@@ -5695,6 +5737,25 @@ func (e *ReadError) Unwrap() error
 - `MetricTimestampTZ`
 - `MonetarySum`
 - `SchemaSQL`
+- `StructureAuxiliaryTables`
+- `StructureConstraintColumns`
+- `StructureConstraintDefinitions`
+- `StructureIdentitySequences`
+- `StructureIndexColumns`
+- `StructureIndexExpressions`
+- `StructureIndexLayouts`
+- `StructureIndexMembers`
+- `StructureIndexSubmembers`
+- `StructureMaterializedViewLogs`
+- `StructureNestedStorage`
+- `StructureObjectOrigins`
+- `StructurePartitionKeys`
+- `StructureSecondaryObjects`
+- `StructureSubpartitionKeys`
+- `StructureTableLayouts`
+- `StructureTableMembers`
+- `StructureTableSubmembers`
+- `StructureVirtualColumns`
 - `TableCountFullTableScan`
 - `TableCountIndexFastFullScan`
 - `TableCountMetadataEligiblePK`
