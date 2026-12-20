@@ -4068,6 +4068,14 @@ type JSONEnvelope struct {
 	Provenance Provenance      `json:"provenance"`
 	Data       json.RawMessage `json:"data"`
 }
+type MemberName struct {
+	InstanceID int64
+	Observed   session.Value
+	Effective  *session.Value
+	State      MemberNameState
+	Hint       string
+}
+type MemberNameState string
 type MemberStartupOptions struct{ OracleVersion string }
 type MemberStartupRequest struct {
 	Options   MemberStartupOptions
@@ -4179,6 +4187,8 @@ func ReadInventory(ctx context.Context, reader Reader, request InventoryRequest)
 func ReadMemberStartup(ctx context.Context, reader Reader, request MemberStartupRequest) (MemberStartupResult, error)
 func ReadVersions(ctx context.Context, reader Reader, request Request) (VersionResult, error)
 func ReadVisibility(ctx context.Context, reader Reader, request VisibilityRequest) (VisibilityResult, error)
+func ResolveEffectiveMemberNames(visible VisibilityResult, denied parameters.ScalarSystemResult, effective parameters.EffectiveResult, currentContainerID int64) []MemberName
+func ResolveMemberNames(visible VisibilityResult, effective parameters.ScalarSystemResult, currentContainerID int64) []MemberName
 func Rows(ctx context.Context, q rowset.Queryer, major int) (*sql.Rows, error)
 func Statement(major int) (string, error)
 func VersionsJSON(ctx context.Context, q rowset.Queryer, major int, limits rowset.Limits) (json.RawMessage, error)
@@ -4203,6 +4213,10 @@ func (e *Error) Unwrap() error
 - `FullPrecision`
 - `Inaccessible`
 - `LegacyPrecision`
+- `MemberNameAmbiguous`
+- `MemberNameConflict`
+- `MemberNameMatched`
+- `MemberNameUnknown`
 - `NoRows`
 - `Unavailable`
 - `Unsupported`

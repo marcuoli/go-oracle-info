@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Corroborate visible member names against effective instance parameters before deriving a connection hint. Select go-oracle-session v0.29.0.
+
 - Classify accounts, roles and objects by release and service, and optionally filter internal objects before counting, listing invalid objects or sampling statistics.
 
 - Identify the Autonomous model, workload and observed region alongside the existing platform classification, with a public OCI region catalog for offline lookups.

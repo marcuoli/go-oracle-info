@@ -71,6 +71,69 @@ consumes a separate cursor and returns nil on any error. [ORA-01031](https://doc
 [ORA-01109](https://docs.oracle.com/en/error-help/db/ora-01109/),
 [ORA-01219](https://docs.oracle.com/en/error-help/db/ora-01219/).
 
+## Corroborating member names
+
+After anchor admission, pass the completed `instances.ReadVisibility` and
+`parameters.ReadScalarSystem` results to `instances.ResolveMemberNames`.
+Use one lease, one observed numeric version, `ScalarSystemCurrentAndDatabase`,
+and `parameters.Filter{Names: []string{"instance_name"}}` across all visible
+members. Supply the actual connected container ID (0 for a non-CDB, including
+pre-12c, or -1 when unknown). The caller verifies database and session
+continuity. The results alone cannot establish either or guarantee a
+transactionally consistent snapshot.
+
+The function uses the two unchanged projections and release matrix below.
+It pairs rows by reporting INST_ID and requires the matching INSTANCE_NUMBER.
+On 12c and later, each CON_ID must be zero or the admitted ID. A single
+whole-database row can corroborate a current-container observation. Two
+parameter rows for one instance remain ambiguous, even if they agree.
+Only exact equality of the observed name and the raw effective VALUE can
+supply a hint. A case-insensitive collision between members in either source
+suppresses hints for the affected names, including names seen only in the
+parameter read. Missing or unusable evidence yields unknown. A single
+applicable SQL NULL remains distinct from an absent parameter.
+
+Each output corresponds to one visibility row in source order. Retain the
+original results and errors for diagnosis, including empty visibility.
+The hint is an unescaped name for a caller to validate, never evidence of
+listener registration, endpoint availability, service membership or a
+successful connection. Keep admission, retries and verification of the
+actual connected member with the caller. This comparison adds no SQL or
+new native qualification. See Oracle's [INSTANCE_NAME](https://docs.oracle.com/en/database/oracle/oracle-database/19/refrn/INSTANCE_NAME.html)
+and [V$INSTANCE](https://docs.oracle.com/en/database/oracle/oracle-database/19/refrn/V-INSTANCE.html).
+
+### Independently authorized alternate
+
+Only after `ReadScalarSystem` returns `ScalarSystemInaccessible` for the
+exact selection above, an authorized caller may separately run
+`parameters.ReadEffective` with the same filter, major and anchor. Preserve
+the attempted scalar provenance and original denial, the alternate provenance
+and its own error. A missing view, other failure, empty result or disagreement
+does not qualify. Never retry implicitly or change credentials or scope.
+
+Pass the denied result and the successful complete alternate result to
+`instances.ResolveEffectiveMemberNames`. The legacy `EffectiveResult` has no
+completion bit or full version. The caller must verify successful completion
+and session continuity. An isolated decoder result is insufficient.
+The comparison uses the same membership rules and requires exactly one
+applicable row per ID with ORDINAL 1. This is a conservative acceptance
+condition for the observed scalar representation. Oracle describes ORDINAL
+for lists and does not guarantee this scalar representation across releases.
+Keep other ordinals and SQL NULL unresolved. Never take the first of several
+values or treat the alternate as a general replacement for scalar parameters.
+
+The existing [effective projection](parameter-datasets.md) is unsupported
+before 11g. For 11.1 and 11.2 it adds ORDINAL to the scalar projection
+below without container fields. From 12.1 through numeric 23.26 it also
+keeps CON_ID and ISPDB_MODIFIABLE. Static tests cover each family below,
+including pre-11 rejection. Native alternate execution after denial remains
+unqualified across the matrix. References checked 2026-12-20 include
+[11.1](https://docs.oracle.com/cd/B28359_01/server.111/b28320/dynviews_3091.htm),
+[11.2](https://docs.oracle.com/cd/E11882_01/server.112/e40402/dynviews_3098.htm),
+[12.1](https://docs.oracle.com/database/121/REFRN/GUID-6386430B-933F-4B22-B950-78DA7C4ACB3C.htm),
+[19c](https://docs.oracle.com/en/database/oracle/oracle-database/19/refrn/V-SYSTEM_PARAMETER2.html)
+and [26ai](https://docs.oracle.com/en/database/oracle/oracle-database/26/refrn/V-SYSTEM_PARAMETER2.html).
+
 ## Release matrix
 
 Oracle documentation checked 2026-11-21. The table identifies release-specific
