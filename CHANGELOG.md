@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Expose owner-scoped partition, index, constraint and dependent object metadata, preserving generated names, raw bounds and expressions.
+
 - Corroborate visible member names against effective instance parameters before deriving a connection hint. Select go-oracle-session v0.29.0.
 
 - Classify accounts, roles and objects by release and service, and optionally filter internal objects before counting, listing invalid objects or sampling statistics.

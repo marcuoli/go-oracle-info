@@ -156,22 +156,30 @@ func decodeTablePartitionDefinitions(result session.Result, plan datasetSelectio
 }
 
 func validTablePartitionBound(row TablePartitionDefinition) bool {
-	if row.Bound == nil {
+	return validDictionaryLong(row.Bound, row.BoundLength, row.BoundLengthUnit)
+}
+
+// Verify byte lengths only when the database character set matches Go strings.
+func validDictionaryLong(value, size, unit *session.Value) bool {
+	if value == nil {
 		return true
 	}
-	utf8Bytes := row.BoundLengthUnit.Text == "AL32UTF8_BYTES"
-	if row.BoundLengthUnit.Null || (!utf8Bytes && row.BoundLengthUnit.Text != "UNVERIFIED") {
+	if size == nil || unit == nil {
 		return false
 	}
-	length, err := strconv.ParseUint(row.BoundLength.Text, 10, 64)
-	if row.Bound.Null {
-		return row.BoundLength.Null || err == nil && length == 0
+	utf8Bytes := unit.Text == "AL32UTF8_BYTES"
+	if unit.Null || (!utf8Bytes && unit.Text != "UNVERIFIED") {
+		return false
 	}
-	if row.Bound.Text == "" || row.BoundLength.Null || err != nil || length == 0 {
+	length, err := strconv.ParseUint(size.Text, 10, 64)
+	if value.Null {
+		return size.Null || err == nil && length == 0
+	}
+	if value.Text == "" || size.Null || err != nil || length == 0 {
 		return false
 	}
 	// Only AL32UTF8 establishes equivalence with the driver's UTF-8 string bytes.
-	return !utf8Bytes || utf8.ValidString(row.Bound.Text) && length == uint64(len(row.Bound.Text))
+	return !utf8Bytes || utf8.ValidString(value.Text) && length == uint64(len(value.Text))
 }
 
 // ReadTablePartitionDefinitions returns one complete structural dictionary observation.
