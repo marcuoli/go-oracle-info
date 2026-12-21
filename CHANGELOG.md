@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Expose common and local role identity and Oracle maintenance flags from the connected dictionary.
+
 - Support opt-in reads of all visible connected cells and current-PDB table scans while preserving finite samples and byte limits.
 
 - Separate private integration checks from GitHub-only publication and verify the official module against its public tree.
