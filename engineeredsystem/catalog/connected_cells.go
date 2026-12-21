@@ -13,28 +13,33 @@ import (
 	sqltemplate "github.com/marcuoli/go-sqltemplate/render"
 )
 
-// ConnectedCells selects a bounded V$CELL projection for the admitted connected
+// ConnectedCells selects a V$CELL projection for the admitted connected
 // instance, without metadata discovery or switching to GV$ views. Callers may
 // omit CELL_TYPE only after establishing that the source lacks that column.
-// Reserve a sentinel row in maxRows when truncation must be detected; a full
+// rowset.UnlimitedRows removes only the SQL row cap. For finite samples,
+// reserve a sentinel row in maxRows when truncation must be detected; a full
 // returned limit must not be assumed to describe a complete inventory.
 func ConnectedCells(maxRows int, includeType bool) (Command, error) {
-	if maxRows < 1 || maxRows > 10000 {
-		return Command{}, errors.New("row limit must be between 1 and 10000")
+	if maxRows != rowset.UnlimitedRows && (maxRows < 1 || maxRows > 10000) {
+		return Command{}, errors.New("row limit must be between 1 and 10000 or rowset.UnlimitedRows")
 	}
-	original := connectedCellsSQL
+	original := connectedCellsBase
 	if !includeType {
-		original = connectedCellsLegacySQL
+		original = connectedCellsLegacyBase
 	}
+	if maxRows == rowset.UnlimitedRows {
+		return Command{ID: "connected-cells", Text: original, View: "V$CELL", Original: original}, nil
+	}
+	original += " WHERE ROWNUM<={{.Limit}}"
 	text, err := sqltemplate.Render("connected-cells", original,
 		struct{ Limit sqltemplate.Fragment }{sqltemplate.Fragment(strconv.Itoa(maxRows))})
 	return Command{ID: "connected-cells", Text: text, View: "V$CELL", Original: original}, err
 }
 
 // Keep aliases on inner and outer projections to preserve named-column contracts.
-const connectedCellsSQL = `SELECT TO_CHAR(CELL_HASHVAL, 'TM9', 'NLS_NUMERIC_CHARACTERS=''.,''') AS CELL_HASHVAL, CELL_PATH AS CELL_PATH, CELL_TYPE AS CELL_TYPE FROM (SELECT CELL_HASHVAL AS CELL_HASHVAL, CELL_PATH AS CELL_PATH, CELL_TYPE AS CELL_TYPE FROM V$CELL ORDER BY CELL_HASHVAL,CELL_PATH) WHERE ROWNUM<={{.Limit}}`
+const connectedCellsBase = `SELECT TO_CHAR(CELL_HASHVAL, 'TM9', 'NLS_NUMERIC_CHARACTERS=''.,''') AS CELL_HASHVAL, CELL_PATH AS CELL_PATH, CELL_TYPE AS CELL_TYPE FROM (SELECT CELL_HASHVAL AS CELL_HASHVAL, CELL_PATH AS CELL_PATH, CELL_TYPE AS CELL_TYPE FROM V$CELL ORDER BY CELL_HASHVAL,CELL_PATH)`
 
-const connectedCellsLegacySQL = `SELECT TO_CHAR(CELL_HASHVAL, 'TM9', 'NLS_NUMERIC_CHARACTERS=''.,''') AS CELL_HASHVAL, CELL_PATH AS CELL_PATH FROM (SELECT CELL_HASHVAL AS CELL_HASHVAL, CELL_PATH AS CELL_PATH FROM V$CELL ORDER BY CELL_HASHVAL,CELL_PATH) WHERE ROWNUM<={{.Limit}}`
+const connectedCellsLegacyBase = `SELECT TO_CHAR(CELL_HASHVAL, 'TM9', 'NLS_NUMERIC_CHARACTERS=''.,''') AS CELL_HASHVAL, CELL_PATH AS CELL_PATH FROM (SELECT CELL_HASHVAL AS CELL_HASHVAL, CELL_PATH AS CELL_PATH FROM V$CELL ORDER BY CELL_HASHVAL,CELL_PATH)`
 
 // ConnectedCellRow retains exact raw facts. A nil optional pointer means its source
 // column/layout was not admitted; a nonnil Null value is selected SQL NULL.
@@ -91,7 +96,11 @@ func connectedCellsDatasetPlan(options ConnectedCellsOptions) (datasetSelection,
 		schema = append(schema, rowset.Column{Name: "CELL_TYPE", Kind: rowset.Text})
 		optional = []string{"CELL_TYPE"}
 	}
-	return datasetSelection{sql: command.Text, schema: schema, provenance: DatasetProvenance{Source: command.View, OracleMajor: options.OracleMajor, Scope: "connected_instance_bounded_cell_sample", Limit: options.Limit, OptionalColumns: optional}}, nil
+	scope, limit := "connected_instance_bounded_cell_sample", options.Limit
+	if limit == rowset.UnlimitedRows {
+		scope, limit = "connected_instance_visible_cells", 0
+	}
+	return datasetSelection{sql: command.Text, schema: schema, provenance: DatasetProvenance{Source: command.View, OracleMajor: options.OracleMajor, Scope: scope, Limit: limit, OptionalColumns: optional}}, nil
 }
 
 // DecodeConnectedCells validates all selected rows before returning any source facts.
@@ -108,7 +117,7 @@ func decodeDatasetConnectedCells(result session.Result, p datasetSelection) (Con
 	if err != nil {
 		return ConnectedCellsResult{}, err
 	}
-	if len(result.Rows) > p.provenance.Limit {
+	if p.provenance.Limit > 0 && len(result.Rows) > p.provenance.Limit {
 		return ConnectedCellsResult{}, ErrInvalidEvidence
 	}
 	rows := make([]ConnectedCellRow, len(result.Rows))
@@ -118,7 +127,7 @@ func decodeDatasetConnectedCells(result session.Result, p datasetSelection) (Con
 	return ConnectedCellsResult{Provenance: p.provenance, Rows: rows}, nil
 }
 
-// ReadConnectedCells reads once through a complete finite-budget reader. Its frozen
+// ReadConnectedCells reads once through a complete caller-admitted reader. Its frozen
 // selection is shared by decoding even if caller capability maps later change.
 func ReadConnectedCells(ctx context.Context, reader Reader, request ConnectedCellsRequest) (ConnectedCellsResult, error) {
 	p, err := connectedCellsDatasetPlan(request.Options)

@@ -119,3 +119,55 @@ func TestAlertScalarAndCompleteXMLVariants(t *testing.T) {
 		t.Fatal(string(b), err)
 	}
 }
+
+func TestConnectedCellsAllVisible(t *testing.T) {
+	for _, withType := range []bool{false, true} {
+		sample, err := ConnectedCells(1001, withType)
+		if err != nil {
+			t.Fatal(err)
+		}
+		all, err := ConnectedCells(rowset.UnlimitedRows, withType)
+		if err != nil || all.Text != strings.TrimSuffix(sample.Text, " WHERE ROWNUM<=1001") || all.Original != all.Text || strings.Contains(all.Text, "ROWNUM") {
+			t.Fatal("unexpected all-cell projection", all, err)
+		}
+		o := ConnectedCellsOptions{IncludeType: withType, CellTypeKnownAbsent: !withType, Limit: rowset.UnlimitedRows}
+		for _, major := range []int{9, 10, 11, 12, 18, 19, 21, 23, 26} {
+			o.OracleMajor = major
+			q, args, err := ConnectedCellsStatement(o)
+			if major < 12 || major == 26 {
+				if !errors.Is(err, ErrUnsupportedVersion) || q != "" {
+					t.Fatal(major, err)
+				}
+			} else if err != nil || q != all.Text || len(args) != 0 {
+				t.Fatal(major, err)
+			}
+		}
+		o.OracleMajor = 19
+		cols := []string{"CELL_HASHVAL", "CELL_PATH"}
+		row := []session.Value{{Text: "0007"}, {Text: "local"}}
+		if withType {
+			cols = append(cols, "CELL_TYPE")
+			row = append(row, session.Value{Null: true})
+		}
+		result := session.Result{Columns: cols, Rows: make([][]session.Value, 10001)}
+		for i := range result.Rows {
+			result.Rows[i] = row
+		}
+		got, err := DecodeConnectedCells(result, o)
+		if err != nil || len(got.Rows) != 10001 || got.Provenance.Limit != 0 || got.Provenance.Scope != "connected_instance_visible_cells" || got.Provenance.Complete {
+			t.Fatal("all-cell decode", err)
+		}
+		if v := got.Rows[10000].Type; (v != nil) != withType || v != nil && !v.Null {
+			t.Fatal("absent vs NULL")
+		}
+		result.Rows[10000] = row[:1]
+		got, err = DecodeConnectedCells(result, o)
+		if err == nil || got.Rows != nil {
+			t.Fatal("partial cell decode")
+		}
+		o.CellTypeKnownAbsent = withType
+		if q, _, err := ConnectedCellsStatement(o); !errors.Is(err, ErrInvalidRequest) || q != "" {
+			t.Fatal("missing capability check")
+		}
+	}
+}

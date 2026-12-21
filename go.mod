@@ -3,7 +3,7 @@ module github.com/marcuoli/go-oracle-info
 go 1.27.5
 
 require (
-	github.com/marcuoli/go-oracle-session v0.29.0
+	github.com/marcuoli/go-oracle-session v0.30.0
 	github.com/marcuoli/go-sqltemplate v0.1.2
 )
 

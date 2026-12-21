@@ -268,7 +268,7 @@ scope review.
 
 ## Refresh before publish
 
-1. Record the selected module version and the exact canonical main commit as
+1. Record the selected module version and the verified GitHub baseline commit as
    `history_base`. Review the required Oracle authorities using the available
    Oracle web materials and verified original Oracle Support captures, including
    copies retained in the project-owned private MOS evidence directory. Check the relevant product,
@@ -287,11 +287,15 @@ scope review.
    quarterly overview lacks package details. Record an explicit no-change result
    when the review finds no changed facts. Keep raw evidence and the review
    outside source control.
-3. Run `refresh`, inspect the generated JSON diff, and merge it through a PR.
+3. Run `refresh` in the separate GitHub clone, inspect the generated JSON
+   diff and include it in the reviewed public projection. Run
+   `publish_module.ps1 -Action Preview` on that commit before pushing the
+   branch. Integrate private implementation through Gitea first, then merge
+   the reviewed public PR without importing private history.
    Existing release, patch and platform records remain in the catalog, including
    records from the historical import. Reconciliation retains the previous
    observation and its source when the same source-scoped record changes.
-4. On synchronized canonical main, run `publish_module.ps1 -Action Check`.
+4. On synchronized GitHub main, run `publish_module.ps1 -Action Check`.
    The command rebuilds the exact four files from the review and its historical
    baseline. It rejects missing evidence, stale applicability checks, changed evidence bytes,
    intervening catalog changes and mismatches with the committed catalogs.

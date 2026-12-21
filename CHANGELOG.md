@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Support opt-in reads of all visible connected cells and current-PDB table scans while preserving finite samples and byte limits.
+
+- Separate private integration checks from GitHub-only publication and verify the official module against its public tree.
+
 - Read scoped schema privileges, batch LOB mappings and exact table member counts. Add release-aware options for typed dictionary and instance observations.
 
 - Expose owner-scoped partition, index, constraint and dependent object metadata, preserving generated names, raw bounds and expressions.

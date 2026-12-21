@@ -271,7 +271,7 @@ def merge_catalog(old, fresh):
 
 
 def git(*args):
-    return subprocess.check_output(["git", *args], stderr=subprocess.PIPE).decode("utf-8").strip()
+    return subprocess.check_output(["git", "--no-replace-objects", *args], stderr=subprocess.PIPE).decode("utf-8").strip()
 
 
 def committed(ref, product, *, missing_ok=False):
@@ -280,7 +280,7 @@ def committed(ref, product, *, missing_ok=False):
         if missing_ok:
             return None
         raise ValueError(f"no {product} catalog at {ref}")
-    return subprocess.check_output(["git", "show", f"{ref}:{path}"])
+    return subprocess.check_output(["git", "--no-replace-objects", "show", f"{ref}:{path}"])
 
 
 def verify_transaction(saved, version):
