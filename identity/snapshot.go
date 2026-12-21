@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"encoding/json"
 
+	"github.com/marcuoli/go-oracle-info/internal/oracleversion"
 	"github.com/marcuoli/go-oracle-session/rowset"
 	"github.com/marcuoli/go-oracle-session/session"
 	"github.com/marcuoli/go-sqltemplate/reference"
@@ -48,13 +49,27 @@ type SnapshotResult struct {
 
 // SnapshotStatement selects reviewed SQL with bound values, owning no connection.
 func SnapshotStatement(options SnapshotOptions) (string, []any, error) {
-	p, err := snapshotDatasetPlan(options)
+	return SnapshotStatementForRelease(options, "")
+}
+
+// SnapshotStatementForRelease admits the documented 10.1 and later families
+// with matching numeric version and major. Empty version retains SnapshotStatement admission.
+func SnapshotStatementForRelease(options SnapshotOptions, version string) (string, []any, error) {
+	p, err := snapshotDatasetPlanForRelease(options, version)
 	return p.sql, p.args, err
 }
 
 func snapshotDatasetPlan(options SnapshotOptions) (datasetSelection, error) {
-	if err := datasetMajor(options.OracleMajor); err != nil {
-		return datasetSelection{}, err
+	return snapshotDatasetPlanForRelease(options, "")
+}
+
+func snapshotDatasetPlanForRelease(options SnapshotOptions, version string) (datasetSelection, error) {
+	if version == "" {
+		if err := datasetMajor(options.OracleMajor); err != nil {
+			return datasetSelection{}, err
+		}
+	} else if !oracleversion.MatchesFamily(version, options.OracleMajor, 10, 1) {
+		return datasetSelection{}, ErrUnsupportedVersion
 	}
 	query := "SELECT d.DB_UNIQUE_NAME AS DB_UNIQUE_NAME, d.NAME AS DATABASE_NAME, i.VERSION AS VERSION, i.HOST_NAME AS HOST_NAME, d.PLATFORM_NAME AS PLATFORM_NAME, d.OPEN_MODE AS OPEN_MODE, d.DATABASE_ROLE AS DATABASE_ROLE, d.LOG_MODE AS LOG_MODE, i.STATUS AS INSTANCE_STATUS FROM V$DATABASE d CROSS JOIN V$INSTANCE i"
 	return datasetSelection{sql: query, args: nil, schema: []rowset.Column{{Name: "DB_UNIQUE_NAME", Kind: rowset.Text}, {Name: "DATABASE_NAME", Kind: rowset.Text}, {Name: "VERSION", Kind: rowset.Text}, {Name: "HOST_NAME", Kind: rowset.Text}, {Name: "PLATFORM_NAME", Kind: rowset.Text}, {Name: "OPEN_MODE", Kind: rowset.Text}, {Name: "DATABASE_ROLE", Kind: rowset.Text}, {Name: "LOG_MODE", Kind: rowset.Text}, {Name: "INSTANCE_STATUS", Kind: rowset.Text}}, provenance: DatasetProvenance{Source: "V$DATABASE+V$INSTANCE", OracleMajor: options.OracleMajor, Scope: "connected_snapshot_not_cross_endpoint_or_rac_atomicity"}}, nil
@@ -62,7 +77,13 @@ func snapshotDatasetPlan(options SnapshotOptions) (datasetSelection, error) {
 
 // DecodeSnapshot validates the entire shape and every row before returning facts.
 func DecodeSnapshot(result session.Result, options SnapshotOptions) (SnapshotResult, error) {
-	p, err := snapshotDatasetPlan(options)
+	return DecodeSnapshotForRelease(result, options, "")
+}
+
+// DecodeSnapshotForRelease admits the documented 10.1 and later families
+// with matching numeric version and major. Empty version retains DecodeSnapshot admission.
+func DecodeSnapshotForRelease(result session.Result, options SnapshotOptions, version string) (SnapshotResult, error) {
+	p, err := snapshotDatasetPlanForRelease(options, version)
 	if err != nil {
 		return SnapshotResult{}, err
 	}
@@ -87,7 +108,13 @@ func decodeDatasetSnapshot(result session.Result, p datasetSelection) (SnapshotR
 // ReadSnapshot executes once through an admitted complete bounded reader.
 // Query/terminal/close/cancellation/domain failures publish no successful prefix.
 func ReadSnapshot(ctx context.Context, reader Reader, request SnapshotRequest) (SnapshotResult, error) {
-	p, err := snapshotDatasetPlan(request.Options)
+	return ReadSnapshotForRelease(ctx, reader, request, "")
+}
+
+// ReadSnapshotForRelease admits the documented 10.1 and later families
+// with matching numeric version and major. Empty version retains ReadSnapshot admission.
+func ReadSnapshotForRelease(ctx context.Context, reader Reader, request SnapshotRequest, version string) (SnapshotResult, error) {
+	p, err := snapshotDatasetPlanForRelease(request.Options, version)
 	if err != nil {
 		return SnapshotResult{}, err
 	}
@@ -112,7 +139,13 @@ func ReadSnapshot(ctx context.Context, reader Reader, request SnapshotRequest) (
 // SnapshotRows returns the actual caller-native cursor; its caller owns
 // Next/Scan/Err/Close, affinity, cancellation and finite stream budgets.
 func SnapshotRows(ctx context.Context, q rowset.Queryer, options SnapshotOptions) (*sql.Rows, error) {
-	p, err := snapshotDatasetPlan(options)
+	return SnapshotRowsForRelease(ctx, q, options, "")
+}
+
+// SnapshotRowsForRelease admits the documented 10.1 and later families
+// with matching numeric version and major. Empty version retains SnapshotRows admission.
+func SnapshotRowsForRelease(ctx context.Context, q rowset.Queryer, options SnapshotOptions, version string) (*sql.Rows, error) {
+	p, err := snapshotDatasetPlanForRelease(options, version)
 	if err != nil {
 		return nil, err
 	}
@@ -126,7 +159,13 @@ func SnapshotRows(ctx context.Context, q rowset.Queryer, options SnapshotOptions
 // SnapshotJSON consumes an independent complete cursor through shared rowset,
 // validates domain facts and publishes nothing on any failure or budget overflow.
 func SnapshotJSON(ctx context.Context, q rowset.Queryer, options SnapshotOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := snapshotDatasetPlan(options)
+	return SnapshotJSONForRelease(ctx, q, options, limits, "")
+}
+
+// SnapshotJSONForRelease admits the documented 10.1 and later families
+// with matching numeric version and major. Empty version retains SnapshotJSON admission.
+func SnapshotJSONForRelease(ctx context.Context, q rowset.Queryer, options SnapshotOptions, limits rowset.Limits, version string) (json.RawMessage, error) {
+	p, err := snapshotDatasetPlanForRelease(options, version)
 	if err != nil {
 		return nil, err
 	}

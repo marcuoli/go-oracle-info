@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"strings"
 
+	"github.com/marcuoli/go-oracle-info/internal/oracleversion"
 	"github.com/marcuoli/go-oracle-session/rowset"
 	"github.com/marcuoli/go-oracle-session/session"
 	"github.com/marcuoli/go-sqltemplate/reference"
@@ -41,13 +42,27 @@ type TableResult struct {
 
 // TableStatement selects reviewed SQL with bound values, owning no connection.
 func TableStatement(options TableOptions) (string, []any, error) {
-	p, err := tableDatasetPlan(options)
+	return TableStatementForRelease(options, "")
+}
+
+// TableStatementForRelease admits the documented 9.2 and later families
+// with matching numeric version and major. Empty version retains TableStatement admission.
+func TableStatementForRelease(options TableOptions, version string) (string, []any, error) {
+	p, err := tableDatasetPlanForRelease(options, version)
 	return p.sql, p.args, err
 }
 
 func tableDatasetPlan(options TableOptions) (datasetSelection, error) {
-	if err := datasetMajor(options.OracleMajor); err != nil {
-		return datasetSelection{}, err
+	return tableDatasetPlanForRelease(options, "")
+}
+
+func tableDatasetPlanForRelease(options TableOptions, version string) (datasetSelection, error) {
+	if version == "" {
+		if err := datasetMajor(options.OracleMajor); err != nil {
+			return datasetSelection{}, err
+		}
+	} else if !oracleversion.MatchesFamily(version, options.OracleMajor, 9, 2) {
+		return datasetSelection{}, ErrUnsupportedVersion
 	}
 	if _, err := QuoteIdentifier(options.Owner); err != nil {
 		return datasetSelection{}, ErrInvalidRequest
@@ -62,7 +77,13 @@ func tableDatasetPlan(options TableOptions) (datasetSelection, error) {
 
 // DecodeTable validates the entire shape and every row before returning facts.
 func DecodeTable(result session.Result, options TableOptions) (TableResult, error) {
-	p, err := tableDatasetPlan(options)
+	return DecodeTableForRelease(result, options, "")
+}
+
+// DecodeTableForRelease admits the documented 9.2 and later families
+// with matching numeric version and major. Empty version retains DecodeTable admission.
+func DecodeTableForRelease(result session.Result, options TableOptions, version string) (TableResult, error) {
+	p, err := tableDatasetPlanForRelease(options, version)
 	if err != nil {
 		return TableResult{}, err
 	}
@@ -93,7 +114,13 @@ func decodeDatasetTable(result session.Result, p datasetSelection) (TableResult,
 // ReadTable executes once through an admitted complete bounded reader.
 // Query/terminal/close/cancellation/domain failures publish no successful prefix.
 func ReadTable(ctx context.Context, reader Reader, request TableRequest) (TableResult, error) {
-	p, err := tableDatasetPlan(request.Options)
+	return ReadTableForRelease(ctx, reader, request, "")
+}
+
+// ReadTableForRelease admits the documented 9.2 and later families
+// with matching numeric version and major. Empty version retains ReadTable admission.
+func ReadTableForRelease(ctx context.Context, reader Reader, request TableRequest, version string) (TableResult, error) {
+	p, err := tableDatasetPlanForRelease(request.Options, version)
 	if err != nil {
 		return TableResult{}, err
 	}
@@ -118,7 +145,13 @@ func ReadTable(ctx context.Context, reader Reader, request TableRequest) (TableR
 // TableRows returns the actual caller-native cursor; its caller owns
 // Next/Scan/Err/Close, affinity, cancellation and finite stream budgets.
 func TableRows(ctx context.Context, q rowset.Queryer, options TableOptions) (*sql.Rows, error) {
-	p, err := tableDatasetPlan(options)
+	return TableRowsForRelease(ctx, q, options, "")
+}
+
+// TableRowsForRelease admits the documented 9.2 and later families
+// with matching numeric version and major. Empty version retains TableRows admission.
+func TableRowsForRelease(ctx context.Context, q rowset.Queryer, options TableOptions, version string) (*sql.Rows, error) {
+	p, err := tableDatasetPlanForRelease(options, version)
 	if err != nil {
 		return nil, err
 	}
@@ -132,7 +165,13 @@ func TableRows(ctx context.Context, q rowset.Queryer, options TableOptions) (*sq
 // TableJSON consumes an independent complete cursor through shared rowset,
 // validates domain facts and publishes nothing on any failure or budget overflow.
 func TableJSON(ctx context.Context, q rowset.Queryer, options TableOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := tableDatasetPlan(options)
+	return TableJSONForRelease(ctx, q, options, limits, "")
+}
+
+// TableJSONForRelease admits the documented 9.2 and later families
+// with matching numeric version and major. Empty version retains TableJSON admission.
+func TableJSONForRelease(ctx context.Context, q rowset.Queryer, options TableOptions, limits rowset.Limits, version string) (json.RawMessage, error) {
+	p, err := tableDatasetPlanForRelease(options, version)
 	if err != nil {
 		return nil, err
 	}

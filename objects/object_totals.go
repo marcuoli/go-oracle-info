@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/marcuoli/go-oracle-info/classification"
+	"github.com/marcuoli/go-oracle-info/internal/oracleversion"
 	"github.com/marcuoli/go-oracle-session/rowset"
 	"github.com/marcuoli/go-oracle-session/session"
 	"github.com/marcuoli/go-sqltemplate/reference"
@@ -45,13 +46,27 @@ type ObjectTotalsResult struct {
 
 // ObjectTotalsStatement selects reviewed SQL with bound values, owning no connection.
 func ObjectTotalsStatement(options ObjectTotalsOptions) (string, []any, error) {
-	p, err := objectTotalsDatasetPlan(options)
+	return ObjectTotalsStatementForRelease(options, "")
+}
+
+// ObjectTotalsStatementForRelease admits the documented 9.2 and later families
+// with matching numeric version and major. Empty version retains ObjectTotalsStatement admission.
+func ObjectTotalsStatementForRelease(options ObjectTotalsOptions, version string) (string, []any, error) {
+	p, err := objectTotalsDatasetPlanForRelease(options, version)
 	return p.sql, p.args, err
 }
 
 func objectTotalsDatasetPlan(options ObjectTotalsOptions) (datasetSelection, error) {
-	if err := datasetMajor(options.OracleMajor); err != nil {
-		return datasetSelection{}, err
+	return objectTotalsDatasetPlanForRelease(options, "")
+}
+
+func objectTotalsDatasetPlanForRelease(options ObjectTotalsOptions, version string) (datasetSelection, error) {
+	if version == "" {
+		if err := datasetMajor(options.OracleMajor); err != nil {
+			return datasetSelection{}, err
+		}
+	} else if !oracleversion.MatchesFamily(version, options.OracleMajor, 9, 2) {
+		return datasetSelection{}, ErrUnsupportedVersion
 	}
 	return buildObjectTotalsPlan(options)
 }
@@ -68,7 +83,13 @@ func buildObjectTotalsPlan(options ObjectTotalsOptions) (datasetSelection, error
 
 // DecodeObjectTotals validates the entire shape and every row before returning facts.
 func DecodeObjectTotals(result session.Result, options ObjectTotalsOptions) (ObjectTotalsResult, error) {
-	p, err := objectTotalsDatasetPlan(options)
+	return DecodeObjectTotalsForRelease(result, options, "")
+}
+
+// DecodeObjectTotalsForRelease admits the documented 9.2 and later families
+// with matching numeric version and major. Empty version retains DecodeObjectTotals admission.
+func DecodeObjectTotalsForRelease(result session.Result, options ObjectTotalsOptions, version string) (ObjectTotalsResult, error) {
+	p, err := objectTotalsDatasetPlanForRelease(options, version)
 	if err != nil {
 		return ObjectTotalsResult{}, err
 	}
@@ -93,7 +114,13 @@ func decodeDatasetObjectTotals(result session.Result, p datasetSelection) (Objec
 // ReadObjectTotals executes once through an admitted complete bounded reader.
 // Query/terminal/close/cancellation/domain failures publish no successful prefix.
 func ReadObjectTotals(ctx context.Context, reader Reader, request ObjectTotalsRequest) (ObjectTotalsResult, error) {
-	p, err := objectTotalsDatasetPlan(request.Options)
+	return ReadObjectTotalsForRelease(ctx, reader, request, "")
+}
+
+// ReadObjectTotalsForRelease admits the documented 9.2 and later families
+// with matching numeric version and major. Empty version retains ReadObjectTotals admission.
+func ReadObjectTotalsForRelease(ctx context.Context, reader Reader, request ObjectTotalsRequest, version string) (ObjectTotalsResult, error) {
+	p, err := objectTotalsDatasetPlanForRelease(request.Options, version)
 	if err != nil {
 		return ObjectTotalsResult{}, err
 	}
@@ -123,7 +150,13 @@ func readObjectTotals(ctx context.Context, reader Reader, ref reference.Referenc
 // ObjectTotalsRows returns the actual caller-native cursor; its caller owns
 // Next/Scan/Err/Close, affinity, cancellation and finite stream budgets.
 func ObjectTotalsRows(ctx context.Context, q rowset.Queryer, options ObjectTotalsOptions) (*sql.Rows, error) {
-	p, err := objectTotalsDatasetPlan(options)
+	return ObjectTotalsRowsForRelease(ctx, q, options, "")
+}
+
+// ObjectTotalsRowsForRelease admits the documented 9.2 and later families
+// with matching numeric version and major. Empty version retains ObjectTotalsRows admission.
+func ObjectTotalsRowsForRelease(ctx context.Context, q rowset.Queryer, options ObjectTotalsOptions, version string) (*sql.Rows, error) {
+	p, err := objectTotalsDatasetPlanForRelease(options, version)
 	if err != nil {
 		return nil, err
 	}
@@ -137,7 +170,13 @@ func ObjectTotalsRows(ctx context.Context, q rowset.Queryer, options ObjectTotal
 // ObjectTotalsJSON consumes an independent complete cursor through shared rowset,
 // validates domain facts and publishes nothing on any failure or budget overflow.
 func ObjectTotalsJSON(ctx context.Context, q rowset.Queryer, options ObjectTotalsOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := objectTotalsDatasetPlan(options)
+	return ObjectTotalsJSONForRelease(ctx, q, options, limits, "")
+}
+
+// ObjectTotalsJSONForRelease admits the documented 9.2 and later families
+// with matching numeric version and major. Empty version retains ObjectTotalsJSON admission.
+func ObjectTotalsJSONForRelease(ctx context.Context, q rowset.Queryer, options ObjectTotalsOptions, limits rowset.Limits, version string) (json.RawMessage, error) {
+	p, err := objectTotalsDatasetPlanForRelease(options, version)
 	if err != nil {
 		return nil, err
 	}

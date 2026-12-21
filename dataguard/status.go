@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"encoding/json"
 
+	"github.com/marcuoli/go-oracle-info/internal/oracleversion"
 	"github.com/marcuoli/go-oracle-session/rowset"
 	"github.com/marcuoli/go-oracle-session/session"
 	"github.com/marcuoli/go-sqltemplate/reference"
@@ -42,13 +43,27 @@ type StatusResult struct {
 
 // StatusStatement selects reviewed SQL with bound values, owning no connection.
 func StatusStatement(options StatusOptions) (string, []any, error) {
-	p, err := statusDatasetPlan(options)
+	return StatusStatementForRelease(options, "")
+}
+
+// StatusStatementForRelease admits the documented 9.2 and later families
+// with matching numeric version and major. Empty version retains StatusStatement admission.
+func StatusStatementForRelease(options StatusOptions, version string) (string, []any, error) {
+	p, err := statusDatasetPlanForRelease(options, version)
 	return p.sql, p.args, err
 }
 
 func statusDatasetPlan(options StatusOptions) (datasetSelection, error) {
-	if err := datasetMajor(options.OracleMajor); err != nil {
-		return datasetSelection{}, err
+	return statusDatasetPlanForRelease(options, "")
+}
+
+func statusDatasetPlanForRelease(options StatusOptions, version string) (datasetSelection, error) {
+	if version == "" {
+		if err := datasetMajor(options.OracleMajor); err != nil {
+			return datasetSelection{}, err
+		}
+	} else if !oracleversion.MatchesFamily(version, options.OracleMajor, 9, 2) {
+		return datasetSelection{}, ErrUnsupportedVersion
 	}
 	query := "SELECT DATABASE_ROLE AS DATABASE_ROLE, PROTECTION_MODE AS PROTECTION_MODE, PROTECTION_LEVEL AS PROTECTION_LEVEL, SWITCHOVER_STATUS AS SWITCHOVER_STATUS FROM V$DATABASE"
 	return datasetSelection{sql: query, args: nil, schema: []rowset.Column{{Name: "DATABASE_ROLE", Kind: rowset.Text}, {Name: "PROTECTION_MODE", Kind: rowset.Text}, {Name: "PROTECTION_LEVEL", Kind: rowset.Text}, {Name: "SWITCHOVER_STATUS", Kind: rowset.Text}}, provenance: DatasetProvenance{Source: "V$DATABASE", OracleMajor: options.OracleMajor, Scope: "connected_database_role_protection_switchover"}}, nil
@@ -56,7 +71,13 @@ func statusDatasetPlan(options StatusOptions) (datasetSelection, error) {
 
 // DecodeStatus validates the entire shape and every row before returning facts.
 func DecodeStatus(result session.Result, options StatusOptions) (StatusResult, error) {
-	p, err := statusDatasetPlan(options)
+	return DecodeStatusForRelease(result, options, "")
+}
+
+// DecodeStatusForRelease admits the documented 9.2 and later families
+// with matching numeric version and major. Empty version retains DecodeStatus admission.
+func DecodeStatusForRelease(result session.Result, options StatusOptions, version string) (StatusResult, error) {
+	p, err := statusDatasetPlanForRelease(options, version)
 	if err != nil {
 		return StatusResult{}, err
 	}
@@ -81,7 +102,13 @@ func decodeDatasetStatus(result session.Result, p datasetSelection) (StatusResul
 // ReadStatus executes once through an admitted complete bounded reader.
 // Query/terminal/close/cancellation/domain failures publish no successful prefix.
 func ReadStatus(ctx context.Context, reader Reader, request StatusRequest) (StatusResult, error) {
-	p, err := statusDatasetPlan(request.Options)
+	return ReadStatusForRelease(ctx, reader, request, "")
+}
+
+// ReadStatusForRelease admits the documented 9.2 and later families
+// with matching numeric version and major. Empty version retains ReadStatus admission.
+func ReadStatusForRelease(ctx context.Context, reader Reader, request StatusRequest, version string) (StatusResult, error) {
+	p, err := statusDatasetPlanForRelease(request.Options, version)
 	if err != nil {
 		return StatusResult{}, err
 	}
@@ -106,7 +133,13 @@ func ReadStatus(ctx context.Context, reader Reader, request StatusRequest) (Stat
 // StatusRows returns the actual caller-native cursor; its caller owns
 // Next/Scan/Err/Close, affinity, cancellation and finite stream budgets.
 func StatusRows(ctx context.Context, q rowset.Queryer, options StatusOptions) (*sql.Rows, error) {
-	p, err := statusDatasetPlan(options)
+	return StatusRowsForRelease(ctx, q, options, "")
+}
+
+// StatusRowsForRelease admits the documented 9.2 and later families
+// with matching numeric version and major. Empty version retains StatusRows admission.
+func StatusRowsForRelease(ctx context.Context, q rowset.Queryer, options StatusOptions, version string) (*sql.Rows, error) {
+	p, err := statusDatasetPlanForRelease(options, version)
 	if err != nil {
 		return nil, err
 	}
@@ -120,7 +153,13 @@ func StatusRows(ctx context.Context, q rowset.Queryer, options StatusOptions) (*
 // StatusJSON consumes an independent complete cursor through shared rowset,
 // validates domain facts and publishes nothing on any failure or budget overflow.
 func StatusJSON(ctx context.Context, q rowset.Queryer, options StatusOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := statusDatasetPlan(options)
+	return StatusJSONForRelease(ctx, q, options, limits, "")
+}
+
+// StatusJSONForRelease admits the documented 9.2 and later families
+// with matching numeric version and major. Empty version retains StatusJSON admission.
+func StatusJSONForRelease(ctx context.Context, q rowset.Queryer, options StatusOptions, limits rowset.Limits, version string) (json.RawMessage, error) {
+	p, err := statusDatasetPlanForRelease(options, version)
 	if err != nil {
 		return nil, err
 	}

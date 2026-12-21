@@ -61,3 +61,18 @@ func LegacyFactMajor(text string) (int, bool) {
 		return 0, false
 	}
 }
+
+// MatchesFamily requires a reviewed numeric family and matching independent
+// major. The field-specific introduction boundary is applied only after
+// LegacyFactMajor excludes unknown families, including a synthetic major 26.
+func MatchesFamily(version string, major, firstMajor, firstMinor int) bool {
+	observed, ok := LegacyFactMajor(version)
+	if !ok || observed != major || major < firstMajor {
+		return false
+	}
+	if major > firstMajor {
+		return true
+	}
+	parts, _ := Parse(version)
+	return parts[1] >= uint64(firstMinor)
+}

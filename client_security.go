@@ -504,3 +504,27 @@ func (c *Client) MetadataDDLJSON(ctx context.Context, options MetadataOptions, l
 	selected.OracleMajor = major
 	return metadata.JSON(ctx, c.native(), selected, resolved)
 }
+
+// SchemaPrivileges returns the caller-native cursor for scoped schema privileges.
+func (c *Client) SchemaPrivileges(ctx context.Context, options grants.SchemaPrivilegesOptions) (*sql.Rows, error) {
+	version, err := c.observedNumericVersion(ctx)
+	if err != nil {
+		return nil, err
+	}
+	options.OracleVersion = version
+	return grants.SchemaPrivilegesRows(ctx, c.native(), options)
+}
+
+// SchemaPrivilegesJSON publishes one complete bounded observation.
+func (c *Client) SchemaPrivilegesJSON(ctx context.Context, options grants.SchemaPrivilegesOptions, limits ...JSONLimits) (json.RawMessage, error) {
+	resolved, err := jsonLimits(limits)
+	if err != nil {
+		return nil, err
+	}
+	version, err := c.observedNumericVersion(ctx)
+	if err != nil {
+		return nil, err
+	}
+	options.OracleVersion = version
+	return grants.SchemaPrivilegesJSON(ctx, c.native(), options, resolved)
+}

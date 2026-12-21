@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 
+	"github.com/marcuoli/go-oracle-info/internal/oracleversion"
 	"github.com/marcuoli/go-oracle-session/rowset"
 	"github.com/marcuoli/go-oracle-session/session"
 	"github.com/marcuoli/go-sqltemplate/reference"
@@ -33,13 +34,27 @@ type ProductsResult struct {
 
 // ProductsStatement selects reviewed SQL with bound values, owning no connection.
 func ProductsStatement(options ProductsOptions) (string, []any, error) {
-	p, err := productsDatasetPlan(options)
+	return ProductsStatementForRelease(options, "")
+}
+
+// ProductsStatementForRelease admits the documented 9.2 and later families
+// with matching numeric version and major. Empty version retains ProductsStatement admission.
+func ProductsStatementForRelease(options ProductsOptions, version string) (string, []any, error) {
+	p, err := productsDatasetPlanForRelease(options, version)
 	return p.sql, p.args, err
 }
 
 func productsDatasetPlan(options ProductsOptions) (datasetSelection, error) {
-	if err := datasetMajor(options.OracleMajor); err != nil {
-		return datasetSelection{}, err
+	return productsDatasetPlanForRelease(options, "")
+}
+
+func productsDatasetPlanForRelease(options ProductsOptions, version string) (datasetSelection, error) {
+	if version == "" {
+		if err := datasetMajor(options.OracleMajor); err != nil {
+			return datasetSelection{}, err
+		}
+	} else if !oracleversion.MatchesFamily(version, options.OracleMajor, 9, 2) {
+		return datasetSelection{}, ErrUnsupportedVersion
 	}
 	query := "SELECT COMP_ID AS VALUE FROM DBA_REGISTRY ORDER BY COMP_ID"
 	return datasetSelection{sql: query, args: nil, schema: []rowset.Column{{Name: "VALUE", Kind: rowset.Text}}, provenance: DatasetProvenance{Source: "DBA_REGISTRY", OracleMajor: options.OracleMajor, Scope: "all_visible_registered_components_not_licensing"}}, nil
@@ -47,7 +62,13 @@ func productsDatasetPlan(options ProductsOptions) (datasetSelection, error) {
 
 // DecodeProducts validates the entire shape and every row before returning facts.
 func DecodeProducts(result session.Result, options ProductsOptions) (ProductsResult, error) {
-	p, err := productsDatasetPlan(options)
+	return DecodeProductsForRelease(result, options, "")
+}
+
+// DecodeProductsForRelease admits the documented 9.2 and later families
+// with matching numeric version and major. Empty version retains DecodeProducts admission.
+func DecodeProductsForRelease(result session.Result, options ProductsOptions, version string) (ProductsResult, error) {
+	p, err := productsDatasetPlanForRelease(options, version)
 	if err != nil {
 		return ProductsResult{}, err
 	}
@@ -69,7 +90,13 @@ func decodeDatasetProducts(result session.Result, p datasetSelection) (ProductsR
 // ReadProducts executes once through an admitted complete bounded reader.
 // Query/terminal/close/cancellation/domain failures publish no successful prefix.
 func ReadProducts(ctx context.Context, reader Reader, request ProductsRequest) (ProductsResult, error) {
-	p, err := productsDatasetPlan(request.Options)
+	return ReadProductsForRelease(ctx, reader, request, "")
+}
+
+// ReadProductsForRelease admits the documented 9.2 and later families
+// with matching numeric version and major. Empty version retains ReadProducts admission.
+func ReadProductsForRelease(ctx context.Context, reader Reader, request ProductsRequest, version string) (ProductsResult, error) {
+	p, err := productsDatasetPlanForRelease(request.Options, version)
 	if err != nil {
 		return ProductsResult{}, err
 	}
@@ -94,7 +121,13 @@ func ReadProducts(ctx context.Context, reader Reader, request ProductsRequest) (
 // ProductsRows returns the actual caller-native cursor; its caller owns
 // Next/Scan/Err/Close, affinity, cancellation and finite stream budgets.
 func ProductsRows(ctx context.Context, q rowset.Queryer, options ProductsOptions) (*sql.Rows, error) {
-	p, err := productsDatasetPlan(options)
+	return ProductsRowsForRelease(ctx, q, options, "")
+}
+
+// ProductsRowsForRelease admits the documented 9.2 and later families
+// with matching numeric version and major. Empty version retains ProductsRows admission.
+func ProductsRowsForRelease(ctx context.Context, q rowset.Queryer, options ProductsOptions, version string) (*sql.Rows, error) {
+	p, err := productsDatasetPlanForRelease(options, version)
 	if err != nil {
 		return nil, err
 	}
@@ -108,7 +141,13 @@ func ProductsRows(ctx context.Context, q rowset.Queryer, options ProductsOptions
 // ProductsJSON consumes an independent complete cursor through shared rowset,
 // validates domain facts and publishes nothing on any failure or budget overflow.
 func ProductsJSON(ctx context.Context, q rowset.Queryer, options ProductsOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := productsDatasetPlan(options)
+	return ProductsJSONForRelease(ctx, q, options, limits, "")
+}
+
+// ProductsJSONForRelease admits the documented 9.2 and later families
+// with matching numeric version and major. Empty version retains ProductsJSON admission.
+func ProductsJSONForRelease(ctx context.Context, q rowset.Queryer, options ProductsOptions, limits rowset.Limits, version string) (json.RawMessage, error) {
+	p, err := productsDatasetPlanForRelease(options, version)
 	if err != nil {
 		return nil, err
 	}

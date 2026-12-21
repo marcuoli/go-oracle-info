@@ -1,5 +1,7 @@
 # Complete source fact APIs
 
+See [scoped collection](scoped-collection.md) for numeric-release adapters, direct schema grants, LOB batches and exact member counts.
+
 See [Oracle account and object classification](classification-compatibility.md) for raw identity probes and opt-in classified selections.
 
 For the persisted control-file setting and its admitted scope, see [RMAN control-file autobackup](rman-control-file-autobackup.md).

@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 
+	"github.com/marcuoli/go-oracle-info/internal/oracleversion"
 	"github.com/marcuoli/go-oracle-session/rowset"
 	"github.com/marcuoli/go-oracle-session/session"
 	"github.com/marcuoli/go-sqltemplate/reference"
@@ -33,13 +34,27 @@ type FullVersionSourceResult struct {
 
 // FullVersionSourceStatement selects reviewed SQL with bound values, owning no connection.
 func FullVersionSourceStatement(options FullVersionSourceOptions) (string, []any, error) {
-	p, err := fullVersionSourceDatasetPlan(options)
+	return FullVersionSourceStatementForRelease(options, "")
+}
+
+// FullVersionSourceStatementForRelease admits the documented 18.0 and later families
+// with matching numeric version and major. Empty version retains FullVersionSourceStatement admission.
+func FullVersionSourceStatementForRelease(options FullVersionSourceOptions, version string) (string, []any, error) {
+	p, err := fullVersionSourceDatasetPlanForRelease(options, version)
 	return p.sql, p.args, err
 }
 
 func fullVersionSourceDatasetPlan(options FullVersionSourceOptions) (datasetSelection, error) {
-	if err := datasetMajor(options.OracleMajor); err != nil {
-		return datasetSelection{}, err
+	return fullVersionSourceDatasetPlanForRelease(options, "")
+}
+
+func fullVersionSourceDatasetPlanForRelease(options FullVersionSourceOptions, version string) (datasetSelection, error) {
+	if version == "" {
+		if err := datasetMajor(options.OracleMajor); err != nil {
+			return datasetSelection{}, err
+		}
+	} else if !oracleversion.MatchesFamily(version, options.OracleMajor, 18, 0) {
+		return datasetSelection{}, ErrUnsupportedVersion
 	}
 	query := "SELECT VERSION_FULL AS VERSION_FULL FROM V$INSTANCE"
 	return datasetSelection{sql: query, args: nil, schema: []rowset.Column{{Name: "VERSION_FULL", Kind: rowset.Text}}, provenance: DatasetProvenance{Source: "V$INSTANCE.VERSION_FULL", OracleMajor: options.OracleMajor, Scope: "connected_full_numeric_version"}}, nil
@@ -47,7 +62,13 @@ func fullVersionSourceDatasetPlan(options FullVersionSourceOptions) (datasetSele
 
 // DecodeFullVersionSource validates the entire shape and every row before returning facts.
 func DecodeFullVersionSource(result session.Result, options FullVersionSourceOptions) (FullVersionSourceResult, error) {
-	p, err := fullVersionSourceDatasetPlan(options)
+	return DecodeFullVersionSourceForRelease(result, options, "")
+}
+
+// DecodeFullVersionSourceForRelease admits the documented 18.0 and later families
+// with matching numeric version and major. Empty version retains DecodeFullVersionSource admission.
+func DecodeFullVersionSourceForRelease(result session.Result, options FullVersionSourceOptions, version string) (FullVersionSourceResult, error) {
+	p, err := fullVersionSourceDatasetPlanForRelease(options, version)
 	if err != nil {
 		return FullVersionSourceResult{}, err
 	}
@@ -81,7 +102,13 @@ func decodeDatasetFullVersionSource(result session.Result, p datasetSelection) (
 // ReadFullVersionSource executes once through an admitted complete bounded reader.
 // Query/terminal/close/cancellation/domain failures publish no successful prefix.
 func ReadFullVersionSource(ctx context.Context, reader Reader, request FullVersionSourceRequest) (FullVersionSourceResult, error) {
-	p, err := fullVersionSourceDatasetPlan(request.Options)
+	return ReadFullVersionSourceForRelease(ctx, reader, request, "")
+}
+
+// ReadFullVersionSourceForRelease admits the documented 18.0 and later families
+// with matching numeric version and major. Empty version retains ReadFullVersionSource admission.
+func ReadFullVersionSourceForRelease(ctx context.Context, reader Reader, request FullVersionSourceRequest, version string) (FullVersionSourceResult, error) {
+	p, err := fullVersionSourceDatasetPlanForRelease(request.Options, version)
 	if err != nil {
 		return FullVersionSourceResult{}, err
 	}
@@ -106,7 +133,13 @@ func ReadFullVersionSource(ctx context.Context, reader Reader, request FullVersi
 // FullVersionSourceRows returns the actual caller-native cursor; its caller owns
 // Next/Scan/Err/Close, affinity, cancellation and finite stream budgets.
 func FullVersionSourceRows(ctx context.Context, q rowset.Queryer, options FullVersionSourceOptions) (*sql.Rows, error) {
-	p, err := fullVersionSourceDatasetPlan(options)
+	return FullVersionSourceRowsForRelease(ctx, q, options, "")
+}
+
+// FullVersionSourceRowsForRelease admits the documented 18.0 and later families
+// with matching numeric version and major. Empty version retains FullVersionSourceRows admission.
+func FullVersionSourceRowsForRelease(ctx context.Context, q rowset.Queryer, options FullVersionSourceOptions, version string) (*sql.Rows, error) {
+	p, err := fullVersionSourceDatasetPlanForRelease(options, version)
 	if err != nil {
 		return nil, err
 	}
@@ -120,7 +153,13 @@ func FullVersionSourceRows(ctx context.Context, q rowset.Queryer, options FullVe
 // FullVersionSourceJSON consumes an independent complete cursor through shared rowset,
 // validates domain facts and publishes nothing on any failure or budget overflow.
 func FullVersionSourceJSON(ctx context.Context, q rowset.Queryer, options FullVersionSourceOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := fullVersionSourceDatasetPlan(options)
+	return FullVersionSourceJSONForRelease(ctx, q, options, limits, "")
+}
+
+// FullVersionSourceJSONForRelease admits the documented 18.0 and later families
+// with matching numeric version and major. Empty version retains FullVersionSourceJSON admission.
+func FullVersionSourceJSONForRelease(ctx context.Context, q rowset.Queryer, options FullVersionSourceOptions, limits rowset.Limits, version string) (json.RawMessage, error) {
+	p, err := fullVersionSourceDatasetPlanForRelease(options, version)
 	if err != nil {
 		return nil, err
 	}
