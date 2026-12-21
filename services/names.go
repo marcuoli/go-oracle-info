@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"encoding/json"
 
+	"github.com/marcuoli/go-oracle-info/internal/oracleversion"
 	"github.com/marcuoli/go-oracle-session/rowset"
 	"github.com/marcuoli/go-oracle-session/session"
 	"github.com/marcuoli/go-sqltemplate/reference"
@@ -34,13 +35,27 @@ type NamesResult struct {
 
 // NamesStatement selects reviewed SQL with bound values, owning no connection.
 func NamesStatement(options NamesOptions) (string, []any, error) {
-	p, err := namesDatasetPlan(options)
+	return NamesStatementForRelease(options, "")
+}
+
+// NamesStatementForRelease admits the documented 10.1 and later families
+// with matching numeric version and major. Empty version retains NamesStatement admission.
+func NamesStatementForRelease(options NamesOptions, version string) (string, []any, error) {
+	p, err := namesDatasetPlanForRelease(options, version)
 	return p.sql, p.args, err
 }
 
 func namesDatasetPlan(options NamesOptions) (datasetSelection, error) {
-	if err := datasetMajor(options.OracleMajor); err != nil {
-		return datasetSelection{}, err
+	return namesDatasetPlanForRelease(options, "")
+}
+
+func namesDatasetPlanForRelease(options NamesOptions, version string) (datasetSelection, error) {
+	if version == "" {
+		if err := datasetMajor(options.OracleMajor); err != nil {
+			return datasetSelection{}, err
+		}
+	} else if !oracleversion.MatchesFamily(version, options.OracleMajor, 10, 1) {
+		return datasetSelection{}, ErrUnsupportedVersion
 	}
 	query := NamesSQL
 	return datasetSelection{sql: query, args: nil, schema: []rowset.Column{{Name: "SERVICE_NAME", Kind: rowset.Text}}, provenance: DatasetProvenance{Source: "V$SERVICES", OracleMajor: options.OracleMajor, Scope: "connected_container_excluding_internal_session_services"}}, nil
@@ -48,7 +63,13 @@ func namesDatasetPlan(options NamesOptions) (datasetSelection, error) {
 
 // DecodeNames validates the entire shape and every row before returning facts.
 func DecodeNames(result session.Result, options NamesOptions) (NamesResult, error) {
-	p, err := namesDatasetPlan(options)
+	return DecodeNamesForRelease(result, options, "")
+}
+
+// DecodeNamesForRelease admits the documented 10.1 and later families
+// with matching numeric version and major. Empty version retains DecodeNames admission.
+func DecodeNamesForRelease(result session.Result, options NamesOptions, version string) (NamesResult, error) {
+	p, err := namesDatasetPlanForRelease(options, version)
 	if err != nil {
 		return NamesResult{}, err
 	}
@@ -76,7 +97,13 @@ func decodeDatasetNames(result session.Result, p datasetSelection) (NamesResult,
 // ReadNames executes once through an admitted complete bounded reader.
 // Query/terminal/close/cancellation/domain failures publish no successful prefix.
 func ReadNames(ctx context.Context, reader Reader, request NamesRequest) (NamesResult, error) {
-	p, err := namesDatasetPlan(request.Options)
+	return ReadNamesForRelease(ctx, reader, request, "")
+}
+
+// ReadNamesForRelease admits the documented 10.1 and later families
+// with matching numeric version and major. Empty version retains ReadNames admission.
+func ReadNamesForRelease(ctx context.Context, reader Reader, request NamesRequest, version string) (NamesResult, error) {
+	p, err := namesDatasetPlanForRelease(request.Options, version)
 	if err != nil {
 		return NamesResult{}, err
 	}
@@ -101,7 +128,13 @@ func ReadNames(ctx context.Context, reader Reader, request NamesRequest) (NamesR
 // NamesRows returns the actual caller-native cursor; its caller owns
 // Next/Scan/Err/Close, affinity, cancellation and finite stream budgets.
 func NamesRows(ctx context.Context, q rowset.Queryer, options NamesOptions) (*sql.Rows, error) {
-	p, err := namesDatasetPlan(options)
+	return NamesRowsForRelease(ctx, q, options, "")
+}
+
+// NamesRowsForRelease admits the documented 10.1 and later families
+// with matching numeric version and major. Empty version retains NamesRows admission.
+func NamesRowsForRelease(ctx context.Context, q rowset.Queryer, options NamesOptions, version string) (*sql.Rows, error) {
+	p, err := namesDatasetPlanForRelease(options, version)
 	if err != nil {
 		return nil, err
 	}
@@ -115,7 +148,13 @@ func NamesRows(ctx context.Context, q rowset.Queryer, options NamesOptions) (*sq
 // NamesJSON consumes an independent complete cursor through shared rowset,
 // validates domain facts and publishes nothing on any failure or budget overflow.
 func NamesJSON(ctx context.Context, q rowset.Queryer, options NamesOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := namesDatasetPlan(options)
+	return NamesJSONForRelease(ctx, q, options, limits, "")
+}
+
+// NamesJSONForRelease admits the documented 10.1 and later families
+// with matching numeric version and major. Empty version retains NamesJSON admission.
+func NamesJSONForRelease(ctx context.Context, q rowset.Queryer, options NamesOptions, limits rowset.Limits, version string) (json.RawMessage, error) {
+	p, err := namesDatasetPlanForRelease(options, version)
 	if err != nil {
 		return nil, err
 	}

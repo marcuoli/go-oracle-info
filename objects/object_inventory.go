@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/marcuoli/go-oracle-info/classification"
+	"github.com/marcuoli/go-oracle-info/internal/oracleversion"
 	"github.com/marcuoli/go-oracle-session/rowset"
 	"github.com/marcuoli/go-oracle-session/session"
 	"github.com/marcuoli/go-sqltemplate/reference"
@@ -45,13 +46,27 @@ type ObjectInventoryResult struct {
 
 // ObjectInventoryStatement selects reviewed SQL with bound values, owning no connection.
 func ObjectInventoryStatement(options ObjectInventoryOptions) (string, []any, error) {
-	p, err := objectInventoryDatasetPlan(options)
+	return ObjectInventoryStatementForRelease(options, "")
+}
+
+// ObjectInventoryStatementForRelease admits the documented 9.2 and later families
+// with matching numeric version and major. Empty version retains ObjectInventoryStatement admission.
+func ObjectInventoryStatementForRelease(options ObjectInventoryOptions, version string) (string, []any, error) {
+	p, err := objectInventoryDatasetPlanForRelease(options, version)
 	return p.sql, p.args, err
 }
 
 func objectInventoryDatasetPlan(options ObjectInventoryOptions) (datasetSelection, error) {
-	if err := datasetMajor(options.OracleMajor); err != nil {
-		return datasetSelection{}, err
+	return objectInventoryDatasetPlanForRelease(options, "")
+}
+
+func objectInventoryDatasetPlanForRelease(options ObjectInventoryOptions, version string) (datasetSelection, error) {
+	if version == "" {
+		if err := datasetMajor(options.OracleMajor); err != nil {
+			return datasetSelection{}, err
+		}
+	} else if !oracleversion.MatchesFamily(version, options.OracleMajor, 9, 2) {
+		return datasetSelection{}, ErrUnsupportedVersion
 	}
 	return buildObjectInventoryPlan(options)
 }
@@ -82,7 +97,13 @@ func buildObjectInventoryPlan(options ObjectInventoryOptions) (datasetSelection,
 
 // DecodeObjectInventory validates the entire shape and every row before returning facts.
 func DecodeObjectInventory(result session.Result, options ObjectInventoryOptions) (ObjectInventoryResult, error) {
-	p, err := objectInventoryDatasetPlan(options)
+	return DecodeObjectInventoryForRelease(result, options, "")
+}
+
+// DecodeObjectInventoryForRelease admits the documented 9.2 and later families
+// with matching numeric version and major. Empty version retains DecodeObjectInventory admission.
+func DecodeObjectInventoryForRelease(result session.Result, options ObjectInventoryOptions, version string) (ObjectInventoryResult, error) {
+	p, err := objectInventoryDatasetPlanForRelease(options, version)
 	if err != nil {
 		return ObjectInventoryResult{}, err
 	}
@@ -119,7 +140,13 @@ func decodeDatasetObjectInventory(result session.Result, p datasetSelection) (Ob
 // ReadObjectInventory executes once through an admitted complete bounded reader.
 // Query/terminal/close/cancellation/domain failures publish no successful prefix.
 func ReadObjectInventory(ctx context.Context, reader Reader, request ObjectInventoryRequest) (ObjectInventoryResult, error) {
-	p, err := objectInventoryDatasetPlan(request.Options)
+	return ReadObjectInventoryForRelease(ctx, reader, request, "")
+}
+
+// ReadObjectInventoryForRelease admits the documented 9.2 and later families
+// with matching numeric version and major. Empty version retains ReadObjectInventory admission.
+func ReadObjectInventoryForRelease(ctx context.Context, reader Reader, request ObjectInventoryRequest, version string) (ObjectInventoryResult, error) {
+	p, err := objectInventoryDatasetPlanForRelease(request.Options, version)
 	if err != nil {
 		return ObjectInventoryResult{}, err
 	}
@@ -149,7 +176,13 @@ func readObjectInventory(ctx context.Context, reader Reader, ref reference.Refer
 // ObjectInventoryRows returns the actual caller-native cursor; its caller owns
 // Next/Scan/Err/Close, affinity, cancellation and finite stream budgets.
 func ObjectInventoryRows(ctx context.Context, q rowset.Queryer, options ObjectInventoryOptions) (*sql.Rows, error) {
-	p, err := objectInventoryDatasetPlan(options)
+	return ObjectInventoryRowsForRelease(ctx, q, options, "")
+}
+
+// ObjectInventoryRowsForRelease admits the documented 9.2 and later families
+// with matching numeric version and major. Empty version retains ObjectInventoryRows admission.
+func ObjectInventoryRowsForRelease(ctx context.Context, q rowset.Queryer, options ObjectInventoryOptions, version string) (*sql.Rows, error) {
+	p, err := objectInventoryDatasetPlanForRelease(options, version)
 	if err != nil {
 		return nil, err
 	}
@@ -163,7 +196,13 @@ func ObjectInventoryRows(ctx context.Context, q rowset.Queryer, options ObjectIn
 // ObjectInventoryJSON consumes an independent complete cursor through shared rowset,
 // validates domain facts and publishes nothing on any failure or budget overflow.
 func ObjectInventoryJSON(ctx context.Context, q rowset.Queryer, options ObjectInventoryOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := objectInventoryDatasetPlan(options)
+	return ObjectInventoryJSONForRelease(ctx, q, options, limits, "")
+}
+
+// ObjectInventoryJSONForRelease admits the documented 9.2 and later families
+// with matching numeric version and major. Empty version retains ObjectInventoryJSON admission.
+func ObjectInventoryJSONForRelease(ctx context.Context, q rowset.Queryer, options ObjectInventoryOptions, limits rowset.Limits, version string) (json.RawMessage, error) {
+	p, err := objectInventoryDatasetPlanForRelease(options, version)
 	if err != nil {
 		return nil, err
 	}

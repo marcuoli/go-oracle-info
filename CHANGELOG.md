@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Read scoped schema privileges, batch LOB mappings and exact table member counts. Add release-aware options for typed dictionary and instance observations.
+
 - Expose owner-scoped partition, index, constraint and dependent object metadata, preserving generated names, raw bounds and expressions.
 
 - Corroborate visible member names against effective instance parameters before deriving a connection hint. Select go-oracle-session v0.29.0.

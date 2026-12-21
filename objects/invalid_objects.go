@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/marcuoli/go-oracle-info/classification"
+	"github.com/marcuoli/go-oracle-info/internal/oracleversion"
 	"github.com/marcuoli/go-oracle-session/rowset"
 	"github.com/marcuoli/go-oracle-session/session"
 	"github.com/marcuoli/go-sqltemplate/reference"
@@ -47,13 +48,27 @@ type InvalidObjectsResult struct {
 
 // InvalidObjectsStatement selects reviewed SQL with bound values, owning no connection.
 func InvalidObjectsStatement(options InvalidObjectsOptions) (string, []any, error) {
-	p, err := invalidObjectsDatasetPlan(options)
+	return InvalidObjectsStatementForRelease(options, "")
+}
+
+// InvalidObjectsStatementForRelease admits the documented 9.2 and later families
+// with matching numeric version and major. Empty version retains InvalidObjectsStatement admission.
+func InvalidObjectsStatementForRelease(options InvalidObjectsOptions, version string) (string, []any, error) {
+	p, err := invalidObjectsDatasetPlanForRelease(options, version)
 	return p.sql, p.args, err
 }
 
 func invalidObjectsDatasetPlan(options InvalidObjectsOptions) (datasetSelection, error) {
-	if err := datasetMajor(options.OracleMajor); err != nil {
-		return datasetSelection{}, err
+	return invalidObjectsDatasetPlanForRelease(options, "")
+}
+
+func invalidObjectsDatasetPlanForRelease(options InvalidObjectsOptions, version string) (datasetSelection, error) {
+	if version == "" {
+		if err := datasetMajor(options.OracleMajor); err != nil {
+			return datasetSelection{}, err
+		}
+	} else if !oracleversion.MatchesFamily(version, options.OracleMajor, 9, 2) {
+		return datasetSelection{}, ErrUnsupportedVersion
 	}
 	return buildInvalidObjectsPlan(options)
 }
@@ -89,7 +104,13 @@ func buildInvalidObjectsPlan(options InvalidObjectsOptions) (datasetSelection, e
 
 // DecodeInvalidObjects validates the entire shape and every row before returning facts.
 func DecodeInvalidObjects(result session.Result, options InvalidObjectsOptions) (InvalidObjectsResult, error) {
-	p, err := invalidObjectsDatasetPlan(options)
+	return DecodeInvalidObjectsForRelease(result, options, "")
+}
+
+// DecodeInvalidObjectsForRelease admits the documented 9.2 and later families
+// with matching numeric version and major. Empty version retains DecodeInvalidObjects admission.
+func DecodeInvalidObjectsForRelease(result session.Result, options InvalidObjectsOptions, version string) (InvalidObjectsResult, error) {
+	p, err := invalidObjectsDatasetPlanForRelease(options, version)
 	if err != nil {
 		return InvalidObjectsResult{}, err
 	}
@@ -132,7 +153,13 @@ func decodeDatasetInvalidObjects(result session.Result, p datasetSelection) (Inv
 // ReadInvalidObjects executes once through an admitted complete bounded reader.
 // Query/terminal/close/cancellation/domain failures publish no successful prefix.
 func ReadInvalidObjects(ctx context.Context, reader Reader, request InvalidObjectsRequest) (InvalidObjectsResult, error) {
-	p, err := invalidObjectsDatasetPlan(request.Options)
+	return ReadInvalidObjectsForRelease(ctx, reader, request, "")
+}
+
+// ReadInvalidObjectsForRelease admits the documented 9.2 and later families
+// with matching numeric version and major. Empty version retains ReadInvalidObjects admission.
+func ReadInvalidObjectsForRelease(ctx context.Context, reader Reader, request InvalidObjectsRequest, version string) (InvalidObjectsResult, error) {
+	p, err := invalidObjectsDatasetPlanForRelease(request.Options, version)
 	if err != nil {
 		return InvalidObjectsResult{}, err
 	}
@@ -162,7 +189,13 @@ func readInvalidObjects(ctx context.Context, reader Reader, ref reference.Refere
 // InvalidObjectsRows returns the actual caller-native cursor; its caller owns
 // Next/Scan/Err/Close, affinity, cancellation and finite stream budgets.
 func InvalidObjectsRows(ctx context.Context, q rowset.Queryer, options InvalidObjectsOptions) (*sql.Rows, error) {
-	p, err := invalidObjectsDatasetPlan(options)
+	return InvalidObjectsRowsForRelease(ctx, q, options, "")
+}
+
+// InvalidObjectsRowsForRelease admits the documented 9.2 and later families
+// with matching numeric version and major. Empty version retains InvalidObjectsRows admission.
+func InvalidObjectsRowsForRelease(ctx context.Context, q rowset.Queryer, options InvalidObjectsOptions, version string) (*sql.Rows, error) {
+	p, err := invalidObjectsDatasetPlanForRelease(options, version)
 	if err != nil {
 		return nil, err
 	}
@@ -176,7 +209,13 @@ func InvalidObjectsRows(ctx context.Context, q rowset.Queryer, options InvalidOb
 // InvalidObjectsJSON consumes an independent complete cursor through shared rowset,
 // validates domain facts and publishes nothing on any failure or budget overflow.
 func InvalidObjectsJSON(ctx context.Context, q rowset.Queryer, options InvalidObjectsOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := invalidObjectsDatasetPlan(options)
+	return InvalidObjectsJSONForRelease(ctx, q, options, limits, "")
+}
+
+// InvalidObjectsJSONForRelease admits the documented 9.2 and later families
+// with matching numeric version and major. Empty version retains InvalidObjectsJSON admission.
+func InvalidObjectsJSONForRelease(ctx context.Context, q rowset.Queryer, options InvalidObjectsOptions, limits rowset.Limits, version string) (json.RawMessage, error) {
+	p, err := invalidObjectsDatasetPlanForRelease(options, version)
 	if err != nil {
 		return nil, err
 	}

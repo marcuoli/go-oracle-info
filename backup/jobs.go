@@ -12,6 +12,7 @@ import (
 
 	"github.com/marcuoli/go-oracle-info/internal/datetime"
 	"github.com/marcuoli/go-oracle-info/internal/numeric"
+	"github.com/marcuoli/go-oracle-info/internal/oracleversion"
 	"github.com/marcuoli/go-oracle-info/internal/projection"
 	"github.com/marcuoli/go-oracle-session/rowset"
 	"github.com/marcuoli/go-oracle-session/session"
@@ -147,13 +148,27 @@ type JobsResult struct {
 
 // JobsStatement selects the fixed reviewed source with bound caller values.
 func JobsStatement(options JobsOptions) (string, []any, error) {
-	p, err := jobsPlan(options)
+	return JobsStatementForRelease(options, "")
+}
+
+// JobsStatementForRelease admits the documented 10.2 and later families
+// with matching numeric version and major. Empty version retains JobsStatement admission.
+func JobsStatementForRelease(options JobsOptions, version string) (string, []any, error) {
+	p, err := jobsPlanForRelease(options, version)
 	return p.sql, p.args, err
 }
 
 func jobsPlan(options JobsOptions) (selection, error) {
-	if err := admittedMajor(options.OracleMajor); err != nil {
-		return selection{}, err
+	return jobsPlanForRelease(options, "")
+}
+
+func jobsPlanForRelease(options JobsOptions, version string) (selection, error) {
+	if version == "" {
+		if err := admittedMajor(options.OracleMajor); err != nil {
+			return selection{}, err
+		}
+	} else if !oracleversion.MatchesFamily(version, options.OracleMajor, 10, 2) {
+		return selection{}, ErrUnsupportedVersion
 	}
 	if options.Limit < 1 || options.Limit > 10000 {
 		return selection{}, ErrInvalidRequest
@@ -170,7 +185,13 @@ func jobsPlan(options JobsOptions) (selection, error) {
 
 // DecodeJobs validates all rows before returning typed facts, preserving NULLs.
 func DecodeJobs(result session.Result, options JobsOptions) (JobsResult, error) {
-	p, err := jobsPlan(options)
+	return DecodeJobsForRelease(result, options, "")
+}
+
+// DecodeJobsForRelease admits the documented 10.2 and later families
+// with matching numeric version and major. Empty version retains DecodeJobs admission.
+func DecodeJobsForRelease(result session.Result, options JobsOptions, version string) (JobsResult, error) {
+	p, err := jobsPlanForRelease(options, version)
 	if err != nil {
 		return JobsResult{}, err
 	}
@@ -191,7 +212,13 @@ func DecodeJobs(result session.Result, options JobsOptions) (JobsResult, error) 
 // ReadJobs executes once on an admitted complete bounded reader; failures
 // and cancellation publish no successful prefix. It owns no scope or retry.
 func ReadJobs(ctx context.Context, reader Reader, request JobsRequest) (JobsResult, error) {
-	p, err := jobsPlan(request.Options)
+	return ReadJobsForRelease(ctx, reader, request, "")
+}
+
+// ReadJobsForRelease admits the documented 10.2 and later families
+// with matching numeric version and major. Empty version retains ReadJobs admission.
+func ReadJobsForRelease(ctx context.Context, reader Reader, request JobsRequest, version string) (JobsResult, error) {
+	p, err := jobsPlanForRelease(request.Options, version)
 	if err != nil {
 		return JobsResult{}, err
 	}
@@ -205,7 +232,7 @@ func ReadJobs(ctx context.Context, reader Reader, request JobsRequest) (JobsResu
 	if err = readError(ctx, p, err); err != nil {
 		return JobsResult{}, err
 	}
-	facts, err := DecodeJobs(result, request.Options)
+	facts, err := DecodeJobsForRelease(result, request.Options, version)
 	if err = readError(ctx, p, err); err != nil {
 		return JobsResult{}, err
 	}
@@ -216,7 +243,13 @@ func ReadJobs(ctx context.Context, reader Reader, request JobsRequest) (JobsResu
 // JobsRows returns the actual caller-native cursor. Its caller owns
 // iteration, Err/Close, affinity, cancellation and finite stream budgets.
 func JobsRows(ctx context.Context, q rowset.Queryer, options JobsOptions) (*sql.Rows, error) {
-	p, err := jobsPlan(options)
+	return JobsRowsForRelease(ctx, q, options, "")
+}
+
+// JobsRowsForRelease admits the documented 10.2 and later families
+// with matching numeric version and major. Empty version retains JobsRows admission.
+func JobsRowsForRelease(ctx context.Context, q rowset.Queryer, options JobsOptions, version string) (*sql.Rows, error) {
+	p, err := jobsPlanForRelease(options, version)
 	if err != nil {
 		return nil, err
 	}
@@ -230,11 +263,17 @@ func JobsRows(ctx context.Context, q rowset.Queryer, options JobsOptions) (*sql.
 // JobsJSON consumes its own complete cursor, validates domain facts, then
 // publishes bounded standard JSON. Any scan/terminal/close/budget error returns nil.
 func JobsJSON(ctx context.Context, q rowset.Queryer, options JobsOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := jobsPlan(options)
+	return JobsJSONForRelease(ctx, q, options, limits, "")
+}
+
+// JobsJSONForRelease admits the documented 10.2 and later families
+// with matching numeric version and major. Empty version retains JobsJSON admission.
+func JobsJSONForRelease(ctx context.Context, q rowset.Queryer, options JobsOptions, limits rowset.Limits, version string) (json.RawMessage, error) {
+	p, err := jobsPlanForRelease(options, version)
 	if err != nil {
 		return nil, err
 	}
-	return readJSON(ctx, q, p, limits, func(r session.Result) error { _, err := DecodeJobs(r, options); return err })
+	return readJSON(ctx, q, p, limits, func(r session.Result) error { _, err := DecodeJobsForRelease(r, options, version); return err })
 }
 
 // JobsSQL selects at most maxRows recent RMAN jobs from the connected

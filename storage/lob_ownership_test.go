@@ -103,3 +103,76 @@ func TestLegacyLOBMemberOmitsPartitionedFlag(t *testing.T) {
 		t.Fatal(result, err)
 	}
 }
+
+func TestLOBOwnershipBatch(t *testing.T) {
+	o := LOBOwnershipBatchOptions{OracleVersion: "19.3", Owner: "A", Tables: []string{"Docs", "docs"}}
+	for _, v := range []string{"9.2", "10.1", "10.2", "11.1", "11.2", "12.1.0.1", "12.1.0.2", "12.2", "18.1", "19.3", "21.3", "23.3", "23.26"} {
+		opt := o
+		opt.OracleVersion = v
+		sql, args, err := LOBOwnershipBatchStatement(opt)
+		if err != nil || !reflect.DeepEqual(args, []any{"A", "Docs", "docs"}) || strings.Count(sql, "SYS.DBA_") != 3 || strings.Contains(sql, "Docs") || !strings.Contains(sql, "NLSSORT(:3,") {
+			t.Fatal(v, sql, args, err)
+		}
+		old, _, _ := LOBOwnershipStatement(LOBOwnershipOptions{v, "A", "Docs"})
+		if strings.Contains(sql, " AS SOURCE_CON_ID") != strings.Contains(old, " AS SOURCE_CON_ID") || strings.Contains(sql, "PARTITIONED AS PARTITIONED, TABLE_PARTITION_NAME") != strings.Contains(old, "PARTITIONED AS PARTITIONED, TABLE_PARTITION_NAME") {
+			t.Fatal(v)
+		}
+	}
+	for _, names := range [][]string{nil, {""}, {"T", "T"}, {"X\x00"}, make([]string, 1001)} {
+		opt := o
+		opt.Tables = names
+		if sql, _, err := LOBOwnershipBatchStatement(opt); sql != "" || !errors.Is(err, ErrInvalidRequest) {
+			t.Fatal(err)
+		}
+	}
+	cols := strings.Fields("MAPPING_LEVEL OWNER TABLE_NAME COLUMN_NAME PARTITIONED TABLE_PARTITION_NAME TABLE_SUBPARTITION_NAME DATA_SEGMENT_NAME INDEX_SEGMENT_NAME DATA_MEMBER_NAME INDEX_MEMBER_NAME SOURCE_CON_ID")
+	row := func(table string) []session.Value {
+		return []session.Value{{Text: "COLUMN"}, {Text: "A"}, {Text: table}, {Text: "Payload"}, {Text: "NO"}, {Null: true}, {Null: true}, {Text: "Data"}, {Text: "Index"}, {Null: true}, {Null: true}, {Text: "3"}}
+	}
+	src := session.Result{Columns: cols, Rows: [][]session.Value{row("Docs"), row("docs")}}
+	facts, err := DecodeLOBOwnershipBatch(src, o)
+	if err != nil || facts.Provenance.Complete || len(facts.Rows) != 2 || facts.Rows[1].Table.Text != "docs" {
+		t.Fatal(facts, err)
+	}
+	ref, _ := reference.NewReference("unit", "storage", "batch", 1)
+	req := LOBOwnershipBatchRequest{Options: o, Reference: ref}
+	reader := lobOwnershipTestReader(func(_ context.Context, stmt session.Statement) (session.Result, error) {
+		if !reflect.DeepEqual(stmt.Args, []any{"A", "Docs", "docs"}) || stmt.Reference != ref {
+			t.Fatal(stmt)
+		}
+		return src, nil
+	})
+	req.Limits.MaxRows = 1
+	if f, err := ReadLOBOwnershipBatch(t.Context(), reader, req); !errors.Is(err, rowset.ErrCapacity) || f.Rows != nil {
+		t.Fatal(f, err)
+	}
+	req.Limits = rowset.Limits{}
+	for j, bad := range map[int]string{1: "a", 2: "DOCS", 11: "4"} {
+		src.Rows[1] = row("docs")
+		src.Rows[1][j].Text = bad
+		if f, err := ReadLOBOwnershipBatch(t.Context(), reader, req); !errors.Is(err, ErrInvalidEvidence) || f.Rows != nil {
+			t.Fatal(f, err)
+		}
+	}
+	src.Rows = nil
+	empty, err := ReadLOBOwnershipBatch(t.Context(), reader, req)
+	if err != nil || !empty.Provenance.Complete || !reflect.DeepEqual(empty.Provenance.Tables, o.Tables) || len(empty.Rows) != 0 {
+		t.Fatal(empty, err)
+	}
+	sql, _, _ := LOBOwnershipBatchStatement(o)
+	step := testsql.Step{SQL: sql, Columns: cols, Values: [][]driver.Value{{"COLUMN", "A", "Docs", "Payload", "NO", nil, nil, "Data", "Index", nil, nil, int64(3)}}}
+	db, state := testsql.New(t, step)
+	rows, err := LOBOwnershipBatchRows(t.Context(), db, o)
+	if err != nil || state.Closed() != 0 || !rows.Next() || rows.Close() != nil || state.Closed() != 1 {
+		t.Fatal(err)
+	}
+	db, state = testsql.New(t, step)
+	if b, err := LOBOwnershipBatchJSON(t.Context(), db, o, rowset.Limits{}); err != nil || len(b) == 0 || state.Closed() != 1 {
+		t.Fatal(string(b), err)
+	}
+	step.Values = append(step.Values, []driver.Value{"COLUMN", "A", "other", "Payload", "NO", nil, nil, "Data", "Index", nil, nil, int64(3)})
+	db, state = testsql.New(t, step)
+	if b, err := LOBOwnershipBatchJSON(t.Context(), db, o, rowset.Limits{}); !errors.Is(err, ErrInvalidEvidence) || b != nil || state.Closed() != 1 {
+		t.Fatal(string(b), err)
+	}
+}

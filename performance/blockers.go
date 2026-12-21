@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"strings"
 
+	"github.com/marcuoli/go-oracle-info/internal/oracleversion"
 	"github.com/marcuoli/go-oracle-session/rowset"
 	"github.com/marcuoli/go-oracle-session/session"
 	"github.com/marcuoli/go-sqltemplate/reference"
@@ -41,13 +42,27 @@ type BlockersResult struct {
 
 // BlockersStatement selects the fixed reviewed source with bound caller values.
 func BlockersStatement(options BlockersOptions) (string, []any, error) {
-	p, err := blockersPlan(options)
+	return BlockersStatementForRelease(options, "")
+}
+
+// BlockersStatementForRelease admits the documented 10.2 and later families
+// with matching numeric version and major. Empty version retains BlockersStatement admission.
+func BlockersStatementForRelease(options BlockersOptions, version string) (string, []any, error) {
+	p, err := blockersPlanForRelease(options, version)
 	return p.sql, p.args, err
 }
 
 func blockersPlan(options BlockersOptions) (selection, error) {
-	if err := admittedMajor(options.OracleMajor); err != nil {
-		return selection{}, err
+	return blockersPlanForRelease(options, "")
+}
+
+func blockersPlanForRelease(options BlockersOptions, version string) (selection, error) {
+	if version == "" {
+		if err := admittedMajor(options.OracleMajor); err != nil {
+			return selection{}, err
+		}
+	} else if !oracleversion.MatchesFamily(version, options.OracleMajor, 10, 2) {
+		return selection{}, ErrUnsupportedVersion
 	}
 	// Preserve the public compatibility SQL; only fixed alias/calendar adaptations
 	// belong to this typed selection. Caller values are never SQL fragments.
@@ -57,7 +72,13 @@ func blockersPlan(options BlockersOptions) (selection, error) {
 
 // DecodeBlockers validates all rows before returning typed facts, preserving NULLs.
 func DecodeBlockers(result session.Result, options BlockersOptions) (BlockersResult, error) {
-	p, err := blockersPlan(options)
+	return DecodeBlockersForRelease(result, options, "")
+}
+
+// DecodeBlockersForRelease admits the documented 10.2 and later families
+// with matching numeric version and major. Empty version retains DecodeBlockers admission.
+func DecodeBlockersForRelease(result session.Result, options BlockersOptions, version string) (BlockersResult, error) {
+	p, err := blockersPlanForRelease(options, version)
 	if err != nil {
 		return BlockersResult{}, err
 	}
@@ -75,7 +96,13 @@ func DecodeBlockers(result session.Result, options BlockersOptions) (BlockersRes
 // ReadBlockers executes once on an admitted complete bounded reader; failures
 // and cancellation publish no successful prefix. It owns no scope or retry.
 func ReadBlockers(ctx context.Context, reader Reader, request BlockersRequest) (BlockersResult, error) {
-	p, err := blockersPlan(request.Options)
+	return ReadBlockersForRelease(ctx, reader, request, "")
+}
+
+// ReadBlockersForRelease admits the documented 10.2 and later families
+// with matching numeric version and major. Empty version retains ReadBlockers admission.
+func ReadBlockersForRelease(ctx context.Context, reader Reader, request BlockersRequest, version string) (BlockersResult, error) {
+	p, err := blockersPlanForRelease(request.Options, version)
 	if err != nil {
 		return BlockersResult{}, err
 	}
@@ -89,7 +116,7 @@ func ReadBlockers(ctx context.Context, reader Reader, request BlockersRequest) (
 	if err = readError(ctx, p, err); err != nil {
 		return BlockersResult{}, err
 	}
-	facts, err := DecodeBlockers(result, request.Options)
+	facts, err := DecodeBlockersForRelease(result, request.Options, version)
 	if err = readError(ctx, p, err); err != nil {
 		return BlockersResult{}, err
 	}
@@ -100,7 +127,13 @@ func ReadBlockers(ctx context.Context, reader Reader, request BlockersRequest) (
 // BlockersRows returns the actual caller-native cursor. Its caller owns
 // iteration, Err/Close, affinity, cancellation and finite stream budgets.
 func BlockersRows(ctx context.Context, q rowset.Queryer, options BlockersOptions) (*sql.Rows, error) {
-	p, err := blockersPlan(options)
+	return BlockersRowsForRelease(ctx, q, options, "")
+}
+
+// BlockersRowsForRelease admits the documented 10.2 and later families
+// with matching numeric version and major. Empty version retains BlockersRows admission.
+func BlockersRowsForRelease(ctx context.Context, q rowset.Queryer, options BlockersOptions, version string) (*sql.Rows, error) {
+	p, err := blockersPlanForRelease(options, version)
 	if err != nil {
 		return nil, err
 	}
@@ -114,11 +147,17 @@ func BlockersRows(ctx context.Context, q rowset.Queryer, options BlockersOptions
 // BlockersJSON consumes its own complete cursor, validates domain facts, then
 // publishes bounded standard JSON. Any scan/terminal/close/budget error returns nil.
 func BlockersJSON(ctx context.Context, q rowset.Queryer, options BlockersOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := blockersPlan(options)
+	return BlockersJSONForRelease(ctx, q, options, limits, "")
+}
+
+// BlockersJSONForRelease admits the documented 10.2 and later families
+// with matching numeric version and major. Empty version retains BlockersJSON admission.
+func BlockersJSONForRelease(ctx context.Context, q rowset.Queryer, options BlockersOptions, limits rowset.Limits, version string) (json.RawMessage, error) {
+	p, err := blockersPlanForRelease(options, version)
 	if err != nil {
 		return nil, err
 	}
-	return readJSON(ctx, q, p, limits, func(r session.Result) error { _, err := DecodeBlockers(r, options); return err })
+	return readJSON(ctx, q, p, limits, func(r session.Result) error { _, err := DecodeBlockersForRelease(r, options, version); return err })
 }
 
 // BlockersSQL reads current sessions reporting a valid blocker, not historical lock coverage.

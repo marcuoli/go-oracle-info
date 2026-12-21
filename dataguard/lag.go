@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 
+	"github.com/marcuoli/go-oracle-info/internal/oracleversion"
 	"github.com/marcuoli/go-oracle-session/rowset"
 	"github.com/marcuoli/go-oracle-session/session"
 	"github.com/marcuoli/go-sqltemplate/reference"
@@ -39,13 +40,27 @@ type LagResult struct {
 
 // LagStatement selects reviewed SQL with bound values, owning no connection.
 func LagStatement(options LagOptions) (string, []any, error) {
-	p, err := lagDatasetPlan(options)
+	return LagStatementForRelease(options, "")
+}
+
+// LagStatementForRelease admits the documented 11.2 and later families
+// with matching numeric version and major. Empty version retains LagStatement admission.
+func LagStatementForRelease(options LagOptions, version string) (string, []any, error) {
+	p, err := lagDatasetPlanForRelease(options, version)
 	return p.sql, p.args, err
 }
 
 func lagDatasetPlan(options LagOptions) (datasetSelection, error) {
-	if err := datasetMajor(options.OracleMajor); err != nil {
-		return datasetSelection{}, err
+	return lagDatasetPlanForRelease(options, "")
+}
+
+func lagDatasetPlanForRelease(options LagOptions, version string) (datasetSelection, error) {
+	if version == "" {
+		if err := datasetMajor(options.OracleMajor); err != nil {
+			return datasetSelection{}, err
+		}
+	} else if !oracleversion.MatchesFamily(version, options.OracleMajor, 11, 2) {
+		return datasetSelection{}, ErrUnsupportedVersion
 	}
 	query := "SELECT NAME AS NAME, VALUE AS VALUE, UNIT AS UNIT, TIME_COMPUTED AS TIME_COMPUTED, DATUM_TIME AS DATUM_TIME FROM V$DATAGUARD_STATS WHERE NAME IN ('transport lag','apply lag','apply finish time') ORDER BY NAME"
 	return datasetSelection{sql: query, args: nil, schema: []rowset.Column{{Name: "NAME", Kind: rowset.Text}, {Name: "VALUE", Kind: rowset.Text}, {Name: "UNIT", Kind: rowset.Text}, {Name: "TIME_COMPUTED", Kind: rowset.Text}, {Name: "DATUM_TIME", Kind: rowset.Text}}, provenance: DatasetProvenance{Source: "V$DATAGUARD_STATS", OracleMajor: options.OracleMajor, Scope: "connected_database_available_lag_observations"}}, nil
@@ -53,7 +68,13 @@ func lagDatasetPlan(options LagOptions) (datasetSelection, error) {
 
 // DecodeLag validates the entire shape and every row before returning facts.
 func DecodeLag(result session.Result, options LagOptions) (LagResult, error) {
-	p, err := lagDatasetPlan(options)
+	return DecodeLagForRelease(result, options, "")
+}
+
+// DecodeLagForRelease admits the documented 11.2 and later families
+// with matching numeric version and major. Empty version retains DecodeLag admission.
+func DecodeLagForRelease(result session.Result, options LagOptions, version string) (LagResult, error) {
+	p, err := lagDatasetPlanForRelease(options, version)
 	if err != nil {
 		return LagResult{}, err
 	}
@@ -75,7 +96,13 @@ func decodeDatasetLag(result session.Result, p datasetSelection) (LagResult, err
 // ReadLag executes once through an admitted complete bounded reader.
 // Query/terminal/close/cancellation/domain failures publish no successful prefix.
 func ReadLag(ctx context.Context, reader Reader, request LagRequest) (LagResult, error) {
-	p, err := lagDatasetPlan(request.Options)
+	return ReadLagForRelease(ctx, reader, request, "")
+}
+
+// ReadLagForRelease admits the documented 11.2 and later families
+// with matching numeric version and major. Empty version retains ReadLag admission.
+func ReadLagForRelease(ctx context.Context, reader Reader, request LagRequest, version string) (LagResult, error) {
+	p, err := lagDatasetPlanForRelease(request.Options, version)
 	if err != nil {
 		return LagResult{}, err
 	}
@@ -100,7 +127,13 @@ func ReadLag(ctx context.Context, reader Reader, request LagRequest) (LagResult,
 // LagRows returns the actual caller-native cursor; its caller owns
 // Next/Scan/Err/Close, affinity, cancellation and finite stream budgets.
 func LagRows(ctx context.Context, q rowset.Queryer, options LagOptions) (*sql.Rows, error) {
-	p, err := lagDatasetPlan(options)
+	return LagRowsForRelease(ctx, q, options, "")
+}
+
+// LagRowsForRelease admits the documented 11.2 and later families
+// with matching numeric version and major. Empty version retains LagRows admission.
+func LagRowsForRelease(ctx context.Context, q rowset.Queryer, options LagOptions, version string) (*sql.Rows, error) {
+	p, err := lagDatasetPlanForRelease(options, version)
 	if err != nil {
 		return nil, err
 	}
@@ -114,7 +147,13 @@ func LagRows(ctx context.Context, q rowset.Queryer, options LagOptions) (*sql.Ro
 // LagJSON consumes an independent complete cursor through shared rowset,
 // validates domain facts and publishes nothing on any failure or budget overflow.
 func LagJSON(ctx context.Context, q rowset.Queryer, options LagOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := lagDatasetPlan(options)
+	return LagJSONForRelease(ctx, q, options, limits, "")
+}
+
+// LagJSONForRelease admits the documented 11.2 and later families
+// with matching numeric version and major. Empty version retains LagJSON admission.
+func LagJSONForRelease(ctx context.Context, q rowset.Queryer, options LagOptions, limits rowset.Limits, version string) (json.RawMessage, error) {
+	p, err := lagDatasetPlanForRelease(options, version)
 	if err != nil {
 		return nil, err
 	}

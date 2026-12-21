@@ -80,3 +80,51 @@ func (c *Client) LOBOwnershipJSON(ctx context.Context, options storage.LOBOwners
 	options.OracleVersion = version
 	return storage.LOBOwnershipJSON(ctx, c.native(), options, resolved)
 }
+
+// LOBOwnershipBatch returns the caller-native cursor for logical LOB ownership across selected tables.
+func (c *Client) LOBOwnershipBatch(ctx context.Context, options storage.LOBOwnershipBatchOptions) (*sql.Rows, error) {
+	version, err := c.observedNumericVersion(ctx)
+	if err != nil {
+		return nil, err
+	}
+	options.OracleVersion = version
+	return storage.LOBOwnershipBatchRows(ctx, c.native(), options)
+}
+
+// LOBOwnershipBatchJSON publishes one complete bounded observation.
+func (c *Client) LOBOwnershipBatchJSON(ctx context.Context, options storage.LOBOwnershipBatchOptions, limits ...JSONLimits) (json.RawMessage, error) {
+	resolved, err := jsonLimits(limits)
+	if err != nil {
+		return nil, err
+	}
+	version, err := c.observedNumericVersion(ctx)
+	if err != nil {
+		return nil, err
+	}
+	options.OracleVersion = version
+	return storage.LOBOwnershipBatchJSON(ctx, c.native(), options, resolved)
+}
+
+// ExactCount returns the native cursor for an admitted table or member count.
+func (c *Client) ExactCount(ctx context.Context, options objects.ExactCountOptions) (*sql.Rows, error) {
+	version, err := c.observedNumericVersion(ctx)
+	if err != nil {
+		return nil, err
+	}
+	options.OracleVersion = version
+	return objects.ExactCountRows(ctx, c.native(), options)
+}
+
+// ExactCountJSON publishes one complete bounded observation.
+func (c *Client) ExactCountJSON(ctx context.Context, options objects.ExactCountOptions, limits ...JSONLimits) (json.RawMessage, error) {
+	resolved, err := jsonLimits(limits)
+	if err != nil {
+		return nil, err
+	}
+	version, err := c.observedNumericVersion(ctx)
+	if err != nil {
+		return nil, err
+	}
+	options.OracleVersion = version
+	return objects.ExactCountJSON(ctx, c.native(), options, resolved)
+}

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"strings"
 
+	"github.com/marcuoli/go-oracle-info/internal/oracleversion"
 	"github.com/marcuoli/go-oracle-session/rowset"
 	"github.com/marcuoli/go-oracle-session/session"
 	"github.com/marcuoli/go-sqltemplate/reference"
@@ -34,13 +35,27 @@ type CPUCountResult struct {
 
 // CPUCountStatement selects reviewed SQL with bound values, owning no connection.
 func CPUCountStatement(options CPUCountOptions) (string, []any, error) {
-	p, err := cPUCountDatasetPlan(options)
+	return CPUCountStatementForRelease(options, "")
+}
+
+// CPUCountStatementForRelease admits the documented 9.2 and later families
+// with matching numeric version and major. Empty version retains CPUCountStatement admission.
+func CPUCountStatementForRelease(options CPUCountOptions, version string) (string, []any, error) {
+	p, err := cPUCountDatasetPlanForRelease(options, version)
 	return p.sql, p.args, err
 }
 
 func cPUCountDatasetPlan(options CPUCountOptions) (datasetSelection, error) {
-	if err := datasetMajor(options.OracleMajor); err != nil {
-		return datasetSelection{}, err
+	return cPUCountDatasetPlanForRelease(options, "")
+}
+
+func cPUCountDatasetPlanForRelease(options CPUCountOptions, version string) (datasetSelection, error) {
+	if version == "" {
+		if err := datasetMajor(options.OracleMajor); err != nil {
+			return datasetSelection{}, err
+		}
+	} else if !oracleversion.MatchesFamily(version, options.OracleMajor, 9, 2) {
+		return datasetSelection{}, ErrUnsupportedVersion
 	}
 	query := strings.Replace(CPUCountSQL, "SELECT VALUE FROM", "SELECT VALUE AS VALUE FROM", 1)
 	return datasetSelection{sql: query, args: nil, schema: []rowset.Column{{Name: "VALUE", Kind: rowset.Text}}, provenance: DatasetProvenance{Source: "V$PARAMETER", OracleMajor: options.OracleMajor, Scope: "current_session_configured_cpu_count_not_host_capacity"}}, nil
@@ -48,7 +63,13 @@ func cPUCountDatasetPlan(options CPUCountOptions) (datasetSelection, error) {
 
 // DecodeCPUCount validates the entire shape and every row before returning facts.
 func DecodeCPUCount(result session.Result, options CPUCountOptions) (CPUCountResult, error) {
-	p, err := cPUCountDatasetPlan(options)
+	return DecodeCPUCountForRelease(result, options, "")
+}
+
+// DecodeCPUCountForRelease admits the documented 9.2 and later families
+// with matching numeric version and major. Empty version retains DecodeCPUCount admission.
+func DecodeCPUCountForRelease(result session.Result, options CPUCountOptions, version string) (CPUCountResult, error) {
+	p, err := cPUCountDatasetPlanForRelease(options, version)
 	if err != nil {
 		return CPUCountResult{}, err
 	}
@@ -73,7 +94,13 @@ func decodeDatasetCPUCount(result session.Result, p datasetSelection) (CPUCountR
 // ReadCPUCount executes once through an admitted complete bounded reader.
 // Query/terminal/close/cancellation/domain failures publish no successful prefix.
 func ReadCPUCount(ctx context.Context, reader Reader, request CPUCountRequest) (CPUCountResult, error) {
-	p, err := cPUCountDatasetPlan(request.Options)
+	return ReadCPUCountForRelease(ctx, reader, request, "")
+}
+
+// ReadCPUCountForRelease admits the documented 9.2 and later families
+// with matching numeric version and major. Empty version retains ReadCPUCount admission.
+func ReadCPUCountForRelease(ctx context.Context, reader Reader, request CPUCountRequest, version string) (CPUCountResult, error) {
+	p, err := cPUCountDatasetPlanForRelease(request.Options, version)
 	if err != nil {
 		return CPUCountResult{}, err
 	}
@@ -98,7 +125,13 @@ func ReadCPUCount(ctx context.Context, reader Reader, request CPUCountRequest) (
 // CPUCountRows returns the actual caller-native cursor; its caller owns
 // Next/Scan/Err/Close, affinity, cancellation and finite stream budgets.
 func CPUCountRows(ctx context.Context, q rowset.Queryer, options CPUCountOptions) (*sql.Rows, error) {
-	p, err := cPUCountDatasetPlan(options)
+	return CPUCountRowsForRelease(ctx, q, options, "")
+}
+
+// CPUCountRowsForRelease admits the documented 9.2 and later families
+// with matching numeric version and major. Empty version retains CPUCountRows admission.
+func CPUCountRowsForRelease(ctx context.Context, q rowset.Queryer, options CPUCountOptions, version string) (*sql.Rows, error) {
+	p, err := cPUCountDatasetPlanForRelease(options, version)
 	if err != nil {
 		return nil, err
 	}
@@ -112,7 +145,13 @@ func CPUCountRows(ctx context.Context, q rowset.Queryer, options CPUCountOptions
 // CPUCountJSON consumes an independent complete cursor through shared rowset,
 // validates domain facts and publishes nothing on any failure or budget overflow.
 func CPUCountJSON(ctx context.Context, q rowset.Queryer, options CPUCountOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := cPUCountDatasetPlan(options)
+	return CPUCountJSONForRelease(ctx, q, options, limits, "")
+}
+
+// CPUCountJSONForRelease admits the documented 9.2 and later families
+// with matching numeric version and major. Empty version retains CPUCountJSON admission.
+func CPUCountJSONForRelease(ctx context.Context, q rowset.Queryer, options CPUCountOptions, limits rowset.Limits, version string) (json.RawMessage, error) {
+	p, err := cPUCountDatasetPlanForRelease(options, version)
 	if err != nil {
 		return nil, err
 	}

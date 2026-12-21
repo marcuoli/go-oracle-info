@@ -4,14 +4,48 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"slices"
+	"strconv"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/marcuoli/go-oracle-info/internal/projection"
 
 	"github.com/marcuoli/go-oracle-info/internal/oracleversion"
 	"github.com/marcuoli/go-oracle-session/rowset"
 	"github.com/marcuoli/go-oracle-session/session"
 	"github.com/marcuoli/go-sqltemplate/reference"
 )
+
+const batchLOBScope = "connected_container_exact_tables_lob_dictionary"
+
+// LOBOwnershipBatchOptions selects one exact owner and 1 to 1000 distinct tables.
+type LOBOwnershipBatchOptions struct {
+	OracleVersion string
+	Owner         string
+	Tables        []string
+}
+
+// LOBOwnershipBatchRequest bounds a single selection on the caller's handle.
+type LOBOwnershipBatchRequest struct {
+	Options   LOBOwnershipBatchOptions
+	Reference reference.Reference
+	Limits    rowset.Limits
+}
+
+// LOBOwnershipBatchProvenance retains the selection even for an empty result.
+type LOBOwnershipBatchProvenance struct {
+	Provenance
+	Owner         string   `json:"owner"`
+	Tables        []string `json:"tables"`
+	OracleVersion string   `json:"oracle_version"`
+}
+
+// LOBOwnershipBatchResult retains ambiguous mappings in source order.
+type LOBOwnershipBatchResult struct {
+	Provenance LOBOwnershipBatchProvenance
+	Rows       []LOBOwnership
+}
 
 // LOBOwnershipLevel identifies the dictionary row's granularity.
 type LOBOwnershipLevel string
@@ -58,11 +92,29 @@ type LOBOwnershipResult struct {
 }
 
 func lobOwnershipPlan(options LOBOwnershipOptions) (selection, error) {
-	major, ok := oracleversion.LegacyFactMajor(options.OracleVersion)
+	return lobSelection(options.OracleVersion, options.Owner, []string{options.Table}, false)
+}
+
+func lobSelection(version, owner string, tables []string, batch bool) (selection, error) {
+	major, ok := oracleversion.LegacyFactMajor(version)
 	if !ok {
 		return selection{}, ErrUnsupportedVersion
 	}
-	for _, name := range []string{options.Owner, options.Table} {
+	if len(tables) == 0 || len(tables) > 1000 {
+		return selection{}, ErrInvalidRequest
+	}
+	args := []any{owner}
+	binds := make([]string, len(tables))
+	seen := make(map[string]bool, len(tables))
+	for i, table := range tables {
+		if seen[table] {
+			return selection{}, ErrInvalidRequest
+		}
+		seen[table] = true
+		args = append(args, table)
+		binds[i] = "NLSSORT(:" + strconv.Itoa(i+2) + ", 'NLS_SORT=BINARY')"
+	}
+	for _, name := range append([]string{owner}, tables...) {
 		if name == "" || len(name) > 128 || !utf8.ValidString(name) || strings.ContainsRune(name, 0) {
 			return selection{}, ErrInvalidRequest
 		}
@@ -75,12 +127,16 @@ func lobOwnershipPlan(options LOBOwnershipOptions) (selection, error) {
 	if major >= 10 {
 		lobFlag, resultFlag = "PARTITIONED", "PARTITIONED AS PARTITIONED, "
 	}
+	filter := "= " + binds[0]
+	if batch {
+		filter = "IN (" + strings.Join(binds, ", ") + ")"
+	}
 	query := `WITH selected_lobs AS (
  SELECT OWNER AS OWNER, TABLE_NAME AS TABLE_NAME, COLUMN_NAME AS COLUMN_NAME,
         ` + lobFlag + ` AS PARTITIONED, SEGMENT_NAME AS SEGMENT_NAME, INDEX_NAME AS INDEX_NAME
  FROM DBA_LOBS
  WHERE NLSSORT(OWNER, 'NLS_SORT=BINARY') = NLSSORT(:1, 'NLS_SORT=BINARY')
-   AND NLSSORT(TABLE_NAME, 'NLS_SORT=BINARY') = NLSSORT(:2, 'NLS_SORT=BINARY')
+   AND NLSSORT(TABLE_NAME, 'NLS_SORT=BINARY') ` + filter + `
 ), selected_partitions AS (
  SELECT l.OWNER AS OWNER, l.TABLE_NAME AS TABLE_NAME, l.COLUMN_NAME AS COLUMN_NAME,
         l.PARTITIONED AS PARTITIONED, l.SEGMENT_NAME AS DATA_SEGMENT_NAME, l.INDEX_NAME AS INDEX_SEGMENT_NAME,
@@ -142,9 +198,18 @@ SELECT MAPPING_LEVEL AS MAPPING_LEVEL, OWNER AS OWNER, TABLE_NAME AS TABLE_NAME,
 		schema = append(schema, rowset.Column{Name: "SOURCE_CON_ID", Kind: rowset.Integer})
 		provenance.OptionalColumns = append(provenance.OptionalColumns, "SOURCE_CON_ID")
 	}
-	query += " FROM ownership ORDER BY NLSSORT(COLUMN_NAME, 'NLS_SORT=BINARY'), MAPPING_LEVEL, " +
+	if batch {
+		provenance.Scope = batchLOBScope
+		// The additive selector resolves only the SYS views, even with a changed current schema.
+		query = strings.NewReplacer("FROM DBA_LOBS", "FROM SYS.DBA_LOBS", "JOIN DBA_LOB_PARTITIONS", "JOIN SYS.DBA_LOB_PARTITIONS", "JOIN DBA_LOB_SUBPARTITIONS", "JOIN SYS.DBA_LOB_SUBPARTITIONS").Replace(query)
+	}
+	query += " FROM ownership ORDER BY "
+	if batch {
+		query += "NLSSORT(TABLE_NAME, 'NLS_SORT=BINARY'), "
+	}
+	query += "NLSSORT(COLUMN_NAME, 'NLS_SORT=BINARY'), MAPPING_LEVEL, " +
 		"NLSSORT(TABLE_PARTITION_NAME, 'NLS_SORT=BINARY'), NLSSORT(TABLE_SUBPARTITION_NAME, 'NLS_SORT=BINARY')"
-	return selection{sql: query, args: []any{options.Owner, options.Table}, schema: schema, provenance: provenance}, nil
+	return selection{sql: query, args: args, schema: schema, provenance: provenance}, nil
 }
 
 // LOBOwnershipStatement selects scoped logical and physical LOB identities.
@@ -163,9 +228,17 @@ func DecodeLOBOwnership(result session.Result, options LOBOwnershipOptions) (LOB
 }
 
 func decodeLOBOwnership(result session.Result, plan selection, options LOBOwnershipOptions) (LOBOwnershipResult, error) {
+	return decodeSelectedLOBs(result, plan, options.Owner, []string{options.Table})
+}
+
+func decodeSelectedLOBs(result session.Result, plan selection, owner string, tables []string) (LOBOwnershipResult, error) {
 	index, err := columns(result, plan)
 	if err != nil {
 		return LOBOwnershipResult{}, err
+	}
+	selected := make(map[string]bool, len(tables))
+	for _, table := range tables {
+		selected[table] = true
 	}
 	rows := make([]LOBOwnership, len(result.Rows))
 	for i, values := range result.Rows {
@@ -188,9 +261,12 @@ func decodeLOBOwnership(result session.Result, plan selection, options LOBOwners
 		case LOBSubpartition:
 			validLevel = row.TableSubpartition.Text != "" && knownPartitioned
 		}
-		if !validLevel || row.Owner.Text != options.Owner || row.Table.Text != options.Table || row.Column.Text == "" ||
+		if !validLevel || row.Owner.Text != owner || !selected[row.Table.Text] || row.Column.Text == "" ||
 			!validFlag ||
 			(row.SourceContainer != nil && row.SourceContainer.Null) {
+			return LOBOwnershipResult{}, &Error{plan.provenance.Source, ErrInvalidEvidence}
+		}
+		if plan.provenance.Scope == batchLOBScope && row.SourceContainer != nil && i > 0 && rows[0].SourceContainer.Text != row.SourceContainer.Text {
 			return LOBOwnershipResult{}, &Error{plan.provenance.Source, ErrInvalidEvidence}
 		}
 		rows[i] = row
@@ -238,4 +314,86 @@ func LOBOwnershipJSON(ctx context.Context, q rowset.Queryer, options LOBOwnershi
 		_, err := decodeLOBOwnership(result, plan, options)
 		return err
 	})
+}
+
+// LOBOwnershipBatchStatement binds the owner once and every selected table by name.
+func LOBOwnershipBatchStatement(o LOBOwnershipBatchOptions) (string, []any, error) {
+	p, err := lobSelection(o.OracleVersion, o.Owner, o.Tables, true)
+	return p.sql, p.args, err
+}
+
+func batchProvenance(p selection, o LOBOwnershipBatchOptions) LOBOwnershipBatchProvenance {
+	return LOBOwnershipBatchProvenance{Provenance: p.provenance, Owner: o.Owner, Tables: slices.Clone(o.Tables), OracleVersion: o.OracleVersion}
+}
+
+// DecodeLOBOwnershipBatch verifies the complete shape and exact membership.
+func DecodeLOBOwnershipBatch(result session.Result, o LOBOwnershipBatchOptions) (LOBOwnershipBatchResult, error) {
+	p, err := lobSelection(o.OracleVersion, o.Owner, o.Tables, true)
+	if err != nil {
+		return LOBOwnershipBatchResult{}, err
+	}
+	return decodeLOBBatch(result, p, o)
+}
+
+func decodeLOBBatch(result session.Result, p selection, o LOBOwnershipBatchOptions) (LOBOwnershipBatchResult, error) {
+	facts, err := decodeSelectedLOBs(result, p, o.Owner, o.Tables)
+	if err != nil {
+		return LOBOwnershipBatchResult{}, err
+	}
+	return LOBOwnershipBatchResult{Provenance: batchProvenance(p, o), Rows: facts.Rows}, nil
+}
+
+// ReadLOBOwnershipBatch reads all selected tables in one bounded statement.
+func ReadLOBOwnershipBatch(ctx context.Context, reader Reader, req LOBOwnershipBatchRequest) (LOBOwnershipBatchResult, error) {
+	o := req.Options
+	p, err := lobSelection(o.OracleVersion, o.Owner, o.Tables, true)
+	if err != nil {
+		return LOBOwnershipBatchResult{}, err
+	}
+	limits, err := rowset.Resolve(req.Limits)
+	if err != nil {
+		return LOBOwnershipBatchResult{}, err
+	}
+	result, err := query(ctx, reader, req.Reference, p)
+	if err != nil {
+		return LOBOwnershipBatchResult{}, err
+	}
+	if !projection.FitsBufferedLimits(result, limits) {
+		return LOBOwnershipBatchResult{}, &Error{p.provenance.Source, rowset.ErrCapacity}
+	}
+	facts, err := decodeLOBBatch(result, p, o)
+	if err != nil {
+		return LOBOwnershipBatchResult{}, err
+	}
+	if err = ctx.Err(); err != nil {
+		return LOBOwnershipBatchResult{}, &Error{p.provenance.Source, err}
+	}
+	facts.Provenance.Complete = true
+	return facts, nil
+}
+
+// LOBOwnershipBatchRows transfers native cursor ownership to the caller.
+func LOBOwnershipBatchRows(ctx context.Context, q rowset.Queryer, o LOBOwnershipBatchOptions) (*sql.Rows, error) {
+	p, err := lobSelection(o.OracleVersion, o.Owner, o.Tables, true)
+	if err != nil {
+		return nil, err
+	}
+	return open(ctx, q, p)
+}
+
+// LOBOwnershipBatchJSON validates all rows and closes the cursor before publishing.
+func LOBOwnershipBatchJSON(ctx context.Context, q rowset.Queryer, o LOBOwnershipBatchOptions, limits rowset.Limits) (json.RawMessage, error) {
+	p, err := lobSelection(o.OracleVersion, o.Owner, o.Tables, true)
+	if err != nil {
+		return nil, err
+	}
+	p.provenance.Complete = true
+	payload, err := rowset.QueryEnvelopeJSON(ctx, rowset.OpenQuery(q, p.sql, p.args...), p.schema, limits, rowset.EnvelopeOptions{
+		Provenance: batchProvenance(p, o),
+		Validate: projection.ValidateRowset(ErrInvalidEvidence, func(result session.Result) error {
+			_, err := decodeSelectedLOBs(result, p, o.Owner, o.Tables)
+			return err
+		}),
+	})
+	return payload, projection.WrapEnvelopeErrorExcept(err, func(cause error) error { return &Error{p.provenance.Source, cause} }, "limits")
 }
