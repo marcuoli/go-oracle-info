@@ -246,7 +246,8 @@ when the dictionary column is absent. OptionalColumns records actual source
 column admission: typed Type=nil means unavailable; nonnil Null means selected
 source NULL. Raw JSON retains the native projection plus that provenance.
 ConnectedCells genuinely omits the unadmitted column and requires either
-IncludeType or CellTypeKnownAbsent. Its limit remains a sample bound.
+IncludeType or CellTypeKnownAbsent. A finite limit remains a sample bound.
+See [row count options](observation-limits.md) for the explicit all-rows request.
 
 Alerts explicitly retains scalar/XML layouts and nil unselected fields.
 Configuration/XML alerts validate complete native lengths in UCS2 units

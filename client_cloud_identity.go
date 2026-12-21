@@ -7,6 +7,7 @@ import (
 
 	"github.com/marcuoli/go-oracle-info/identity"
 	"github.com/marcuoli/go-oracle-info/objects"
+	"github.com/marcuoli/go-oracle-session/rowset"
 )
 
 // CloudIdentity returns the borrowed cursor on a caller-admitted OPEN ADB PDB.
@@ -52,5 +53,9 @@ func (c *Client) TableAccessStatsJSON(ctx context.Context, limits ...JSONLimits)
 	if err != nil {
 		return nil, err
 	}
-	return objects.TableAccessStatsJSON(ctx, c.native(), objects.TableAccessStatsOptions{OracleVersion: version}, resolved)
+	options := objects.TableAccessStatsOptions{OracleVersion: version}
+	if resolved.MaxRows == rowset.UnlimitedRows {
+		return objects.TableAccessStatsJSONWithLimit(ctx, c.native(), options, rowset.UnlimitedRows, resolved)
+	}
+	return objects.TableAccessStatsJSON(ctx, c.native(), options, resolved)
 }

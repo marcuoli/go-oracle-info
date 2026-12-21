@@ -42,21 +42,27 @@ type TableAccessStatsResult struct {
 	Rows       []TableAccessStatsRow
 }
 
-func tableAccessStatsPlan(options TableAccessStatsOptions) (datasetSelection, error) {
+func tableAccessStatsPlan(options TableAccessStatsOptions, limit int) (datasetSelection, error) {
 	major, ok := oracleversion.AutonomousServiceMajor(options.OracleVersion)
 	if !ok {
 		return datasetSelection{}, ErrUnsupportedVersion
 	}
-	return datasetSelection{
-		sql: `SELECT v.TABLE_OWNER AS TABLE_OWNER,
+	if limit != rowset.UnlimitedRows && (limit < 1 || limit > rowset.MaxRows) {
+		return datasetSelection{}, ErrInvalidRequest
+	}
+	query := `SELECT v.TABLE_OWNER AS TABLE_OWNER,
        v.TABLE_NAME AS TABLE_NAME,
        v.PARTITION_NAME AS PARTITION_NAME,
        TO_CHAR(v.INSTANCE_ID,'TM9') AS INSTANCE_ID,
        TO_CHAR(v.READ_COUNT,'TM9') AS READ_COUNT,
        SYS_CONTEXT('USERENV','CON_ID') AS CON_ID
 FROM SYS.DBA_TABLE_ACCESS_STATS v
-WHERE TO_NUMBER(SYS_CONTEXT('USERENV','CON_ID')) > 2 AND ROWNUM <= 1001
-ORDER BY v.TABLE_OWNER, v.TABLE_NAME, v.PARTITION_NAME NULLS FIRST, v.INSTANCE_ID`,
+WHERE TO_NUMBER(SYS_CONTEXT('USERENV','CON_ID')) > 2`
+	if limit != rowset.UnlimitedRows {
+		query += " AND ROWNUM <= " + strconv.Itoa(limit+1)
+	}
+	return datasetSelection{
+		sql: query + "\nORDER BY v.TABLE_OWNER, v.TABLE_NAME, v.PARTITION_NAME NULLS FIRST, v.INSTANCE_ID",
 		schema: []rowset.Column{
 			{Name: "TABLE_OWNER", Kind: rowset.Text},
 			{Name: "TABLE_NAME", Kind: rowset.Text},
@@ -69,27 +75,38 @@ ORDER BY v.TABLE_OWNER, v.TABLE_NAME, v.PARTITION_NAME NULLS FIRST, v.INSTANCE_I
 	}, nil
 }
 
-// TableAccessStatsStatement selects the bounded table-scan observation.
+// TableAccessStatsStatement selects table scans within the admitted PDB.
 func TableAccessStatsStatement(options TableAccessStatsOptions) (string, []any, error) {
-	p, err := tableAccessStatsPlan(options)
+	return TableAccessStatsStatementWithLimit(options, tableAccessStatsLimit)
+}
+
+// TableAccessStatsStatementWithLimit uses a finite positive cap and an overflow
+// sentinel row, or rowset.UnlimitedRows for all visible rows in the current PDB.
+func TableAccessStatsStatementWithLimit(options TableAccessStatsOptions, limit int) (string, []any, error) {
+	p, err := tableAccessStatsPlan(options, limit)
 	return p.sql, p.args, err
 }
 
 // DecodeTableAccessStats validates complete shape and scope after a caller-owned read.
 func DecodeTableAccessStats(result session.Result, options TableAccessStatsOptions) (TableAccessStatsResult, error) {
-	p, err := tableAccessStatsPlan(options)
+	return DecodeTableAccessStatsWithLimit(result, options, tableAccessStatsLimit)
+}
+
+// DecodeTableAccessStatsWithLimit validates all rows using the selected cap.
+func DecodeTableAccessStatsWithLimit(result session.Result, options TableAccessStatsOptions, limit int) (TableAccessStatsResult, error) {
+	p, err := tableAccessStatsPlan(options, limit)
 	if err != nil {
 		return TableAccessStatsResult{}, err
 	}
-	return decodeTableAccessStats(result, p)
+	return decodeTableAccessStats(result, p, limit)
 }
 
-func decodeTableAccessStats(result session.Result, p datasetSelection) (TableAccessStatsResult, error) {
+func decodeTableAccessStats(result session.Result, p datasetSelection, limit int) (TableAccessStatsResult, error) {
 	index, err := datasetColumns(result, p, "READ_COUNT", "INSTANCE_ID", "CON_ID")
 	if err != nil {
 		return TableAccessStatsResult{}, err
 	}
-	if len(result.Rows) > tableAccessStatsLimit {
+	if len(result.Rows) > limit {
 		return TableAccessStatsResult{}, rowset.ErrCapacity
 	}
 	out := TableAccessStatsResult{Provenance: p.provenance, Rows: make([]TableAccessStatsRow, 0, len(result.Rows))}
@@ -115,7 +132,13 @@ func decodeTableAccessStats(result session.Result, p datasetSelection) (TableAcc
 
 // ReadTableAccessStats executes once through the caller-admitted complete reader.
 func ReadTableAccessStats(ctx context.Context, reader Reader, request TableAccessStatsRequest) (TableAccessStatsResult, error) {
-	p, err := tableAccessStatsPlan(request.Options)
+	return ReadTableAccessStatsWithLimit(ctx, reader, request, tableAccessStatsLimit)
+}
+
+// ReadTableAccessStatsWithLimit uses a finite count or rowset.UnlimitedRows.
+// The caller's reader still owns its own count and byte budgets.
+func ReadTableAccessStatsWithLimit(ctx context.Context, reader Reader, request TableAccessStatsRequest, limit int) (TableAccessStatsResult, error) {
+	p, err := tableAccessStatsPlan(request.Options, limit)
 	if err != nil {
 		return TableAccessStatsResult{}, err
 	}
@@ -129,7 +152,7 @@ func ReadTableAccessStats(ctx context.Context, reader Reader, request TableAcces
 	if err = datasetReadError(ctx, p, err); err != nil {
 		return TableAccessStatsResult{}, err
 	}
-	facts, err := decodeTableAccessStats(result, p)
+	facts, err := decodeTableAccessStats(result, p, limit)
 	if err = datasetReadError(ctx, p, err); err != nil {
 		return TableAccessStatsResult{}, err
 	}
@@ -139,7 +162,13 @@ func ReadTableAccessStats(ctx context.Context, reader Reader, request TableAcces
 
 // TableAccessStatsRows returns the actual caller-owned cursor for the same SQL.
 func TableAccessStatsRows(ctx context.Context, q rowset.Queryer, options TableAccessStatsOptions) (*sql.Rows, error) {
-	p, err := tableAccessStatsPlan(options)
+	return TableAccessStatsRowsWithLimit(ctx, q, options, tableAccessStatsLimit)
+}
+
+// TableAccessStatsRowsWithLimit returns the actual cursor. When limit is finite,
+// the caller must check for the extra sentinel row before accepting the result.
+func TableAccessStatsRowsWithLimit(ctx context.Context, q rowset.Queryer, options TableAccessStatsOptions, limit int) (*sql.Rows, error) {
+	p, err := tableAccessStatsPlan(options, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -153,9 +182,15 @@ func TableAccessStatsRows(ctx context.Context, q rowset.Queryer, options TableAc
 // TableAccessStatsJSON owns a separate bounded cursor and publishes only after
 // successful validation, iteration and close.
 func TableAccessStatsJSON(ctx context.Context, q rowset.Queryer, options TableAccessStatsOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := tableAccessStatsPlan(options)
+	return TableAccessStatsJSONWithLimit(ctx, q, options, tableAccessStatsLimit, limits)
+}
+
+// TableAccessStatsJSONWithLimit preserves the selected SQL cap and separate
+// transport limits. Both must allow the result before any JSON is returned.
+func TableAccessStatsJSONWithLimit(ctx context.Context, q rowset.Queryer, options TableAccessStatsOptions, limit int, limits rowset.Limits) (json.RawMessage, error) {
+	p, err := tableAccessStatsPlan(options, limit)
 	if err != nil {
 		return nil, err
 	}
-	return readDatasetJSON(ctx, q, p, limits, func(r session.Result) error { _, err := decodeTableAccessStats(r, p); return err })
+	return readDatasetJSON(ctx, q, p, limits, func(r session.Result) error { _, err := decodeTableAccessStats(r, p, limit); return err })
 }

@@ -71,9 +71,12 @@ Oracle-maintained schemas from the DBA view. The source reports counts since
 the reporting instance started. It also preserves the owner, table, nullable
 partition and reporting instance. Each row includes the connected PDB ID.
 
-The bound is 1,000 rows. An extra sentinel row returns a capacity error in
-the typed or bounded JSON read. Raw cursor callers own their iteration and
-limits. Do not use this count to fill optimizer statistics or live table
+The original table-scan functions retain a 1,000-row bound. The corresponding
+`WithLimit` functions read one extra row for a finite count and fail the
+entire typed or JSON read on overflow. Pass `rowset.UnlimitedRows` to remove
+the SQL and decode count guard. Apply the same count policy to the reader or
+JSON limits. The client JSON facade selects the uncapped SQL for the same
+explicit count policy. Raw cursor callers own iteration and limits. Do not use this count to fill optimizer statistics or live table
 counts. [Oracle scan-count observations](https://docs.oracle.com/en-us/iaas/autonomous-database-serverless/doc/scancount-tracking-views.html)
 
 Read-only Go validation used go-oracle-session v0.28.0 with the default V2

@@ -559,6 +559,15 @@ class ReviewTests(unittest.TestCase):
         self.assertEqual(set(receipt["catalogs"]), set(refresh.PRODUCTS))
         self.assertEqual(receipt["catalogs"]["oda"], sha((self.root / "expected/oda.json").read_bytes()))
 
+    def test_catalog_git_reads_ignore_local_replacements(self):
+        with mock.patch.object(refresh.subprocess, "check_output",
+                               side_effect=[b"HEAD", b"catalog", b"{}"]) as run:
+            self.assertEqual(refresh.git("rev-parse", "HEAD"), "HEAD")
+            self.assertEqual(refresh.committed("HEAD", "oda"), b"{}")
+            self.assertEqual(run.call_count, 3)
+            for call in run.call_args_list:
+                self.assertEqual(call.args[0][:2], ["git", "--no-replace-objects"])
+
     def test_resume_checks_the_exact_tag_and_catalog_bytes(self):
         receipt = self.run_publish_verifier()
         receipt["tag_object"] = "5" * 40
