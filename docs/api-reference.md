@@ -3191,6 +3191,29 @@ type RoleGrant struct {
 	Privilege  session.Value
 	Grantable  session.Value
 }
+type RoleIdentitiesOptions struct {
+	OracleRelease string
+	Names         []string
+}
+type RoleIdentitiesProvenance struct {
+	Provenance
+	OracleRelease string `json:"oracle_release"`
+	Complete      bool   `json:"complete"`
+}
+type RoleIdentitiesRequest struct {
+	Options   RoleIdentitiesOptions
+	Reference reference.Reference
+	Limits    rowset.Limits
+}
+type RoleIdentitiesResult struct {
+	Provenance RoleIdentitiesProvenance
+	Records    []RoleIdentity
+}
+type RoleIdentity struct {
+	Role             session.Value
+	OracleMaintained session.Value
+	Common           session.Value
+}
 type RoleMembership struct {
 	Grantee                     session.Value
 	GranteeKind                 session.Value
@@ -3260,6 +3283,7 @@ func DecodeDirectSystem(result session.Result, options Options) (DirectSystemRes
 func DecodeObjectPrivilegeGrants(result session.Result, options ClassifiedOptions) (ObjectPrivilegeGrantsResult, error)
 func DecodeRole(result session.Result, options Options) (RoleResult, error)
 func DecodeRoleCatalog(result session.Result, oracleRelease string) (RoleCatalogResult, error)
+func DecodeRoleIdentities(result session.Result, options RoleIdentitiesOptions) (RoleIdentitiesResult, error)
 func DecodeRoleMemberships(result session.Result, options ClassifiedOptions) (RoleMembershipsResult, error)
 func DecodeSchemaPrivileges(result session.Result, o SchemaPrivilegesOptions) (SchemaPrivilegesResult, error)
 func DirectColumnJSON(ctx context.Context, q rowset.Queryer, options Options, limits rowset.Limits) (json.RawMessage, error)
@@ -3288,6 +3312,7 @@ func ReadObjectPrivilegeGrantsForRelease(ctx context.Context, reader Reader, req
 func ReadObjectPrivilegeGrantsWithOptions(ctx context.Context, reader Reader, request ClassifiedRequest) (ObjectPrivilegeGrantsResult, error)
 func ReadRole(ctx context.Context, reader Reader, request Request) (RoleResult, error)
 func ReadRoleCatalog(ctx context.Context, reader Reader, request RoleCatalogRequest) (RoleCatalogResult, error)
+func ReadRoleIdentities(ctx context.Context, reader Reader, request RoleIdentitiesRequest) (RoleIdentitiesResult, error)
 func ReadRoleMemberships(ctx context.Context, reader Reader, request Request) (RoleMembershipsResult, error)
 func ReadRoleMembershipsForRelease(ctx context.Context, reader Reader, request Request, oracleRelease string) (RoleMembershipsResult, error)
 func ReadRoleMembershipsWithOptions(ctx context.Context, reader Reader, request ClassifiedRequest) (RoleMembershipsResult, error)
@@ -3296,6 +3321,9 @@ func RetainAutonomousGrant(owner, grantor, grantee AutonomousPrincipalClass) boo
 func RoleCatalogJSON(ctx context.Context, q rowset.Queryer, oracleRelease string, limits rowset.Limits) (json.RawMessage, error)
 func RoleCatalogRows(ctx context.Context, q rowset.Queryer, oracleRelease string) (*sql.Rows, error)
 func RoleCatalogStatement(oracleRelease string) (string, []any, error)
+func RoleIdentitiesJSON(ctx context.Context, q rowset.Queryer, options RoleIdentitiesOptions, limits rowset.Limits) (json.RawMessage, error)
+func RoleIdentitiesRows(ctx context.Context, q rowset.Queryer, options RoleIdentitiesOptions) (*sql.Rows, error)
+func RoleIdentitiesStatement(options RoleIdentitiesOptions) (string, []any, error)
 func RoleJSON(ctx context.Context, q rowset.Queryer, options Options, limits rowset.Limits) (json.RawMessage, error)
 func RoleMembershipsJSON(ctx context.Context, q rowset.Queryer, options ClassifiedOptions, limits rowset.Limits) (json.RawMessage, error)
 func RoleMembershipsRows(ctx context.Context, q rowset.Queryer, options ClassifiedOptions) (*sql.Rows, error)
