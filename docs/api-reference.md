@@ -1103,6 +1103,21 @@ type ResourceCPUSamplesResult struct {
 	Provenance Provenance
 	Rows       []ResourceCPUSample
 }
+type ResourceComponentUsageRequest struct {
+	Options   ResourceOptions
+	Reference reference.Reference
+}
+type ResourceComponentUsageResult struct {
+	Provenance Provenance
+	Rows       []ResourceComponentUsageRow
+}
+type ResourceComponentUsageRow struct {
+	InstanceID        session.Value
+	ContainerID       session.Value
+	SourceContainerID session.Value
+	BufferCacheBytes  session.Value
+	SharedPoolBytes   session.Value
+}
 type ResourceOptions struct {
 	OracleVersion string
 	Scope         Scope
@@ -1236,6 +1251,7 @@ func DecodeLegacyAuditTablePlacement(result session.Result, options RootDictiona
 func DecodePlugInViolations(result session.Result, options PlugInViolationsOptions) (PlugInViolationsResult, error)
 func DecodeRegistryComponents(result session.Result, options RootDictionaryOptions) (RegistryComponentsResult, error)
 func DecodeResourceCPUSamples(result session.Result, options ResourceOptions) (ResourceCPUSamplesResult, error)
+func DecodeResourceComponentUsage(result session.Result, options ResourceOptions) (ResourceComponentUsageResult, error)
 func DecodeResourcePlanCagingHistory(result session.Result, options ResourceOptions) (ResourcePlanCagingHistoryResult, error)
 func DecodeResourceSamples(result session.Result, options ResourceOptions) (ResourceSamplesResult, error)
 func DecodeResourceUsage(result session.Result, options ResourceOptions) (ResourceUsageResult, error)
@@ -1262,6 +1278,7 @@ func ReadLegacyAuditTablePlacement(ctx context.Context, reader Reader, request L
 func ReadPlugInViolations(ctx context.Context, reader Reader, request PlugInViolationsRequest) (PlugInViolationsResult, error)
 func ReadRegistryComponents(ctx context.Context, reader Reader, request RegistryComponentsRequest) (RegistryComponentsResult, error)
 func ReadResourceCPUSamples(ctx context.Context, reader Reader, request ResourceCPUSamplesRequest) (ResourceCPUSamplesResult, error)
+func ReadResourceComponentUsage(ctx context.Context, reader Reader, request ResourceComponentUsageRequest) (ResourceComponentUsageResult, error)
 func ReadResourcePlanCagingHistory(ctx context.Context, reader Reader, request ResourcePlanCagingHistoryRequest) (ResourcePlanCagingHistoryResult, error)
 func ReadResourceSamples(ctx context.Context, reader Reader, request ResourceSamplesRequest) (ResourceSamplesResult, error)
 func ReadResourceUsage(ctx context.Context, reader Reader, request ResourceUsageRequest) (ResourceUsageResult, error)
@@ -1276,6 +1293,9 @@ func RegistryComponentsStatement(options RootDictionaryOptions) (string, error)
 func ResourceCPUSamplesJSON(ctx context.Context, q rowset.Queryer, options ResourceOptions, limits rowset.Limits) (json.RawMessage, error)
 func ResourceCPUSamplesRows(ctx context.Context, q rowset.Queryer, options ResourceOptions) (*sql.Rows, error)
 func ResourceCPUSamplesStatement(options ResourceOptions) (string, error)
+func ResourceComponentUsageJSON(ctx context.Context, q rowset.Queryer, options ResourceOptions, limits rowset.Limits) (json.RawMessage, error)
+func ResourceComponentUsageRows(ctx context.Context, q rowset.Queryer, options ResourceOptions) (*sql.Rows, error)
+func ResourceComponentUsageStatement(options ResourceOptions) (string, error)
 func ResourcePlanCagingHistoryJSON(ctx context.Context, q rowset.Queryer, options ResourceOptions, limits rowset.Limits) (json.RawMessage, error)
 func ResourcePlanCagingHistoryRows(ctx context.Context, q rowset.Queryer, options ResourceOptions) (*sql.Rows, error)
 func ResourcePlanCagingHistoryStatement(options ResourceOptions) (string, error)
@@ -1456,6 +1476,19 @@ type NLSInstanceRow struct {
 	Value session.Value
 }
 type NLSParameter struct {
+	Name  session.Value
+	Value session.Value
+}
+type NLSSessionOptions struct{ OracleVersion string }
+type NLSSessionRequest struct {
+	Options   NLSSessionOptions
+	Reference reference.Reference
+}
+type NLSSessionResult struct {
+	Provenance DatasetProvenance
+	Rows       []NLSSessionRow
+}
+type NLSSessionRow struct {
 	Name  session.Value
 	Value session.Value
 }
@@ -1718,6 +1751,7 @@ func DecodeEndian(result session.Result, options EndianOptions) (EndianResult, e
 func DecodeEndianForRelease(result session.Result, options EndianOptions, version string) (EndianResult, error)
 func DecodeNLSDatabase(result session.Result, major int) (NLSDatabaseResult, error)
 func DecodeNLSInstance(result session.Result, options NLSInstanceOptions) (NLSInstanceResult, error)
+func DecodeNLSSession(result session.Result, options NLSSessionOptions) (NLSSessionResult, error)
 func DecodeOptions(result session.Result, major int) (OptionsResult, error)
 func DecodePDBCount(result session.Result, options PDBCountOptions) (PDBCountResult, error)
 func DecodePDBCountForRelease(result session.Result, options PDBCountOptions, version string) (PDBCountResult, error)
@@ -1759,6 +1793,9 @@ func NLSDatabaseStatement(major int) (string, error)
 func NLSInstanceJSON(ctx context.Context, q rowset.Queryer, options NLSInstanceOptions, limits rowset.Limits) (json.RawMessage, error)
 func NLSInstanceRows(ctx context.Context, q rowset.Queryer, options NLSInstanceOptions) (*sql.Rows, error)
 func NLSInstanceStatement(options NLSInstanceOptions) (string, []any, error)
+func NLSSessionJSON(ctx context.Context, q rowset.Queryer, options NLSSessionOptions, limits rowset.Limits) (json.RawMessage, error)
+func NLSSessionRows(ctx context.Context, q rowset.Queryer, options NLSSessionOptions) (*sql.Rows, error)
+func NLSSessionStatement(options NLSSessionOptions) (string, []any, error)
 func OptionsJSON(ctx context.Context, q rowset.Queryer, major int, limits rowset.Limits) (json.RawMessage, error)
 func OptionsRows(ctx context.Context, q rowset.Queryer, major int) (*sql.Rows, error)
 func OptionsStatement(major int) (string, error)
@@ -1794,6 +1831,7 @@ func ReadEndian(ctx context.Context, reader Reader, request EndianRequest) (Endi
 func ReadEndianForRelease(ctx context.Context, reader Reader, request EndianRequest, version string) (EndianResult, error)
 func ReadNLSDatabase(ctx context.Context, reader Reader, request NLSDatabaseRequest) (NLSDatabaseResult, error)
 func ReadNLSInstance(ctx context.Context, reader Reader, request NLSInstanceRequest) (NLSInstanceResult, error)
+func ReadNLSSession(ctx context.Context, reader Reader, request NLSSessionRequest) (NLSSessionResult, error)
 func ReadOptions(ctx context.Context, reader Reader, request OptionsRequest) (OptionsResult, error)
 func ReadPDBCount(ctx context.Context, reader Reader, request PDBCountRequest) (PDBCountResult, error)
 func ReadPDBCountForRelease(ctx context.Context, reader Reader, request PDBCountRequest, version string) (PDBCountResult, error)
