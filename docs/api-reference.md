@@ -5010,6 +5010,16 @@ type DatasetProvenance struct {
 	Owner                  string   `json:"owner,omitempty"`
 	Complete               bool     `json:"complete"`
 }
+type DefinitionIdentity struct {
+	Owner, Name, ObjectType, ObjectID, Status session.Value
+	EditionName, CurrentEdition, Editionable  session.Value
+	ContainerID, OriginContainerID            session.Value
+}
+type DefinitionOptions struct {
+	OracleVersion, Owner, Name            string
+	ExpectedObjectID, ExpectedContainerID string
+	ExpectedEdition                       *session.Value
+}
 type EncryptedColumn struct{ Owner, TableName, ColumnName session.Value }
 type EncryptedColumnsOptions struct{ OracleVersion string }
 type EncryptedColumnsRequest struct {
@@ -5304,6 +5314,23 @@ type OptimizedTableCountResult struct {
 	MetadataComplete bool
 	IndexOwner       string
 	IndexName        string
+}
+type ProgramSourceLine struct {
+	Identity   DefinitionIdentity
+	Line, Text session.Value
+}
+type ProgramSourceOptions struct {
+	DefinitionOptions
+	ObjectType string
+}
+type ProgramSourceRequest struct {
+	Options   ProgramSourceOptions
+	Reference reference.Reference
+	Limits    rowset.Limits
+}
+type ProgramSourceResult struct {
+	Provenance DatasetProvenance
+	Rows       []ProgramSourceLine
 }
 type Provenance struct {
 	Source      string   `json:"source"`
@@ -5655,6 +5682,34 @@ type ViewCollationResult struct {
 	Provenance DatasetProvenance
 	Rows       []ViewCollation
 }
+type ViewColumn struct {
+	Identity                  DefinitionIdentity
+	ColumnID, Name, Collation session.Value
+}
+type ViewColumnsRequest struct {
+	Options   DefinitionOptions
+	Reference reference.Reference
+	Limits    rowset.Limits
+}
+type ViewColumnsResult struct {
+	Provenance DatasetProvenance
+	Rows       []ViewColumn
+}
+type ViewDefinition struct {
+	Identity                                             DefinitionIdentity
+	Text, TextLength, Charset                            session.Value
+	EditioningView, ReadOnly, Bequeath, DefaultCollation session.Value
+	ContainerData, ContainersDefault, ContainerMap       session.Value
+}
+type ViewDefinitionRequest struct {
+	Options   DefinitionOptions
+	Reference reference.Reference
+	Limits    rowset.Limits
+}
+type ViewDefinitionResult struct {
+	Provenance DatasetProvenance
+	Rows       []ViewDefinition
+}
 ~~~
 
 ### Functions
@@ -5722,6 +5777,7 @@ func DecodeObjectTotals(result session.Result, options ObjectTotalsOptions) (Obj
 func DecodeObjectTotalsForRelease(result session.Result, options ObjectTotalsOptions, version string) (ObjectTotalsResult, error)
 func DecodeOldestStatistics(result session.Result, options StatisticsOptions, owners ...string) (OldestStatisticsResult, error)
 func DecodeOldestStatisticsWithOptions(result session.Result, options OldestStatisticsOptions) (OldestStatisticsResult, error)
+func DecodeProgramSource(result session.Result, o ProgramSourceOptions) (ProgramSourceResult, error)
 func DecodePublicSynonymMaintenance(result session.Result, options PublicSynonymMaintenanceOptions) (PublicSynonymMaintenanceResult, error)
 func DecodeRecycleBinCounts(result session.Result, options RecycleBinCountsOptions) (RecycleBinCountsResult, error)
 func DecodeSchema(result session.Result, options SchemaOptions) (SchemaResult, error)
@@ -5747,6 +5803,8 @@ func DecodeTablesStatistics(result session.Result, options TablesStatisticsOptio
 func DecodeTablesStatisticsForRelease(result session.Result, options TablesStatisticsOptions, version string) (TablesStatisticsResult, error)
 func DecodeTimeZoneColumns(result session.Result, options TimeZoneColumnsOptions) (TimeZoneColumnsResult, error)
 func DecodeViewCollations(result session.Result, options ViewCollationOptions) (ViewCollationResult, error)
+func DecodeViewColumns(result session.Result, o DefinitionOptions) (ViewColumnsResult, error)
+func DecodeViewDefinition(result session.Result, o DefinitionOptions) (ViewDefinitionResult, error)
 func EncryptedColumnsJSON(ctx context.Context, q rowset.Queryer, options EncryptedColumnsOptions, limits rowset.Limits) (json.RawMessage, error)
 func EncryptedColumnsRows(ctx context.Context, q rowset.Queryer, options EncryptedColumnsOptions) (*sql.Rows, error)
 func EncryptedColumnsStatement(options EncryptedColumnsOptions) (string, error)
@@ -5806,6 +5864,9 @@ func OldestStatisticsRows(ctx context.Context, q rowset.Queryer, options Statist
 func OldestStatisticsRowsWithOptions(ctx context.Context, q rowset.Queryer, options OldestStatisticsOptions) (*sql.Rows, error)
 func OldestStatisticsStatement(options StatisticsOptions, owners ...string) (string, []any, error)
 func OldestStatisticsStatementWithOptions(options OldestStatisticsOptions) (string, []any, error)
+func ProgramSourceJSON(ctx context.Context, q rowset.Queryer, o ProgramSourceOptions, budget rowset.Limits) (json.RawMessage, error)
+func ProgramSourceRows(ctx context.Context, q rowset.Queryer, o ProgramSourceOptions) (*sql.Rows, error)
+func ProgramSourceStatement(o ProgramSourceOptions) (string, []any, error)
 func PublicSynonymMaintenanceJSON(ctx context.Context, q rowset.Queryer, options PublicSynonymMaintenanceOptions, limits rowset.Limits) (json.RawMessage, error)
 func PublicSynonymMaintenanceRows(ctx context.Context, q rowset.Queryer, options PublicSynonymMaintenanceOptions) (*sql.Rows, error)
 func PublicSynonymMaintenanceStatement(options PublicSynonymMaintenanceOptions) (string, []any, error)
@@ -5838,6 +5899,7 @@ func ReadObjectTotals(ctx context.Context, reader Reader, request ObjectTotalsRe
 func ReadObjectTotalsForRelease(ctx context.Context, reader Reader, request ObjectTotalsRequest, version string) (ObjectTotalsResult, error)
 func ReadOldestStatistics(ctx context.Context, reader Reader, request OldestStatisticsRequest) (OldestStatisticsResult, error)
 func ReadOptimizedTableCount(ctx context.Context, reader Reader, request OptimizedTableCountRequest) (OptimizedTableCountResult, error)
+func ReadProgramSource(ctx context.Context, reader Reader, request ProgramSourceRequest) (ProgramSourceResult, error)
 func ReadPublicSynonymMaintenance(ctx context.Context, reader Reader, request PublicSynonymMaintenanceRequest) (PublicSynonymMaintenanceResult, error)
 func ReadRecycleBinCounts(ctx context.Context, reader Reader, request RecycleBinCountsRequest) (RecycleBinCountsResult, error)
 func ReadSchema(ctx context.Context, reader Reader, request SchemaRequest) (SchemaResult, error)
@@ -5862,6 +5924,8 @@ func ReadTablesStatistics(ctx context.Context, reader Reader, request TablesStat
 func ReadTablesStatisticsForRelease(ctx context.Context, reader Reader, request TablesStatisticsRequest, version string) (TablesStatisticsResult, error)
 func ReadTimeZoneColumns(ctx context.Context, reader Reader, request TimeZoneColumnsRequest) (TimeZoneColumnsResult, error)
 func ReadViewCollations(ctx context.Context, reader Reader, request ViewCollationRequest) (ViewCollationResult, error)
+func ReadViewColumns(ctx context.Context, reader Reader, request ViewColumnsRequest) (ViewColumnsResult, error)
+func ReadViewDefinition(ctx context.Context, reader Reader, request ViewDefinitionRequest) (ViewDefinitionResult, error)
 func RecycleBinCountsJSON(ctx context.Context, q rowset.Queryer, options RecycleBinCountsOptions, limits rowset.Limits) (json.RawMessage, error)
 func RecycleBinCountsRows(ctx context.Context, q rowset.Queryer, options RecycleBinCountsOptions) (*sql.Rows, error)
 func RecycleBinCountsStatement(options RecycleBinCountsOptions) (string, error)
@@ -5931,6 +5995,12 @@ func TimeZoneColumnsStatement(options TimeZoneColumnsOptions) (string, error)
 func ViewCollationJSON(ctx context.Context, q rowset.Queryer, options ViewCollationOptions, limits rowset.Limits) (json.RawMessage, error)
 func ViewCollationRows(ctx context.Context, q rowset.Queryer, options ViewCollationOptions) (*sql.Rows, error)
 func ViewCollationStatement(options ViewCollationOptions) (string, []any, error)
+func ViewColumnsJSON(ctx context.Context, q rowset.Queryer, o DefinitionOptions, budget rowset.Limits) (json.RawMessage, error)
+func ViewColumnsRows(ctx context.Context, q rowset.Queryer, o DefinitionOptions) (*sql.Rows, error)
+func ViewColumnsStatement(o DefinitionOptions) (string, []any, error)
+func ViewDefinitionJSON(ctx context.Context, q rowset.Queryer, o DefinitionOptions, budget rowset.Limits) (json.RawMessage, error)
+func ViewDefinitionRows(ctx context.Context, q rowset.Queryer, o DefinitionOptions) (*sql.Rows, error)
+func ViewDefinitionStatement(o DefinitionOptions) (string, []any, error)
 ~~~
 
 ### Methods
@@ -6012,6 +6082,9 @@ func (e *ReadError) Unwrap() error
 
 ### Variables
 
+- `ErrDefinitionEncoding`
+- `ErrDefinitionKind`
+- `ErrDefinitionOrigin`
 - `ErrInvalidEvidence`
 - `ErrInvalidRequest`
 - `ErrInvalidStatisticsEvidence`

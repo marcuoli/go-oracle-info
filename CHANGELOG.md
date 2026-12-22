@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Read selected PL/SQL source, full view bodies and ordered visible view columns from the connected dictionary.
+
 - Read effective session NLS settings and per-member PDB buffer cache and shared pool usage.
 
 - Expose common and local role identity and Oracle maintenance flags from the connected dictionary.
