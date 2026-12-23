@@ -19,6 +19,14 @@ An empty inventory, rollback without an effective release, absent release
 fields or inconclusive evidence stays unverified. A match covers release level
 within the selected reporting scope.
 
+Use `EvaluateTechnicalPDBConsistency` with the same request to compare admitted
+release-level evidence independently of site management. Each PDB still needs
+its own verified scope and fresh, complete root registry evidence. When only
+qualified member coverage is missing, the technical finding can retain that
+PDB's effective SQL release while the comparison stays unknown. Any observed
+`INITIALIZE` row requires a matching later `SUCCESS` in that same PDB. See the
+[technical comparison contract](patch-consistency.md#evaluate-admitted-observations).
+
 ## Query compatibility checked 2026-11-27
 
 The projection uses SYS.CDB_REGISTRY_SQLPATCH and the original RAC-safe outer

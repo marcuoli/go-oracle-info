@@ -17,10 +17,23 @@ import (
 // is evidence to investigate incomplete patching, never proof that datapatch was
 // omitted or authority to run it. Raw attempts remain intact in the report.
 func EvaluateConsistency(ctx context.Context, request ConsistencyRequest) (ConsistencyReport, error) {
-	return evaluateConsistency(ctx, request, false)
+	return evaluateConsistency(ctx, request, consistencyMode{})
 }
 
-func evaluateConsistency(ctx context.Context, request ConsistencyRequest, root bool) (ConsistencyReport, error) {
+// EvaluateTechnicalConsistency compares admitted release-level evidence independently
+// of site management. It retains the default evaluator's technical evidence
+// requirements. When only member coverage is unverified, a finding may retain
+// its effective SQL release without a comparison verdict.
+func EvaluateTechnicalConsistency(ctx context.Context, request ConsistencyRequest) (ConsistencyReport, error) {
+	return evaluateConsistency(ctx, request, consistencyMode{technicalOnly: true})
+}
+
+type consistencyMode struct {
+	root          bool
+	technicalOnly bool
+}
+
+func evaluateConsistency(ctx context.Context, request ConsistencyRequest, mode consistencyMode) (ConsistencyReport, error) {
 	if err := ctx.Err(); err != nil {
 		return ConsistencyReport{}, err
 	}
@@ -39,27 +52,36 @@ func evaluateConsistency(ctx context.Context, request ConsistencyRequest, root b
 			return ConsistencyReport{}, err
 		}
 		level := releaseLevel{}
-		scopeReason := scopeAdmission(request, scope, root)
+		scopeReason := scopeAdmission(request, scope, mode.root)
 		if scopeReason == "" {
-			level = effectiveRelease(ctx, scope.Patches.Rows)
+			level = effectiveRelease(ctx, scope.Patches.Rows, mode.technicalOnly)
 		}
 		for mi, member := range request.Versions.Rows {
 			if err := ctx.Err(); err != nil {
 				return ConsistencyReport{}, err
 			}
 			finding := ConsistencyFinding{MemberIndex: mi, ScopeIndex: si, State: ConsistencyUnknown}
-			reason := memberAdmission(request, member)
+			reason := memberAdmission(request, member, mode.technicalOnly)
 			if reason == "" {
 				reason = scopeReason
 			}
 			if reason == "" {
-				reason = memberScope(member, scope, root)
+				reason = memberScope(member, scope, mode.root)
 			}
 			if reason == "" && ambiguousMember(request.Versions.Rows, mi) {
 				reason = ConsistencyAmbiguous
 			}
 			if reason != "" {
 				finding.Reason = reason
+				if mode.technicalOnly && reason == ConsistencyUnverifiedCoverage && scopeReason == "" && level.reason == "" &&
+					memberObservationAdmission(request, member) == "" && memberScope(member, scope, mode.root) == "" &&
+					!ambiguousMember(request.Versions.Rows, mi) {
+					target, _ := releaseVersion(level.target.Text)
+					if target[0] == uint64(request.Versions.Provenance.OracleMajor) {
+						finding.SQLTargetVersion = cloneConsistencyValue(level.target)
+						finding.CandidateRows = append([]int(nil), level.candidates...)
+					}
+				}
 				report.Findings = append(report.Findings, finding)
 				continue
 			}
@@ -108,16 +130,17 @@ func freshConsistency(at time.Time, maxAge time.Duration, e ConsistencyEvidence)
 	}
 	return ""
 }
-func memberAdmission(r ConsistencyRequest, m instances.VersionRow) ConsistencyReason {
-	if m.CloudService != nil && !m.CloudService.Null {
-		return ConsistencyManaged
-	}
-	if !r.SelfManaged {
+func memberAdmission(r ConsistencyRequest, m instances.VersionRow, technicalOnly bool) ConsistencyReason {
+	if !technicalOnly && (!r.SelfManaged || (m.CloudService != nil && !m.CloudService.Null)) {
 		return ConsistencyManaged
 	}
 	if !r.CoverageVerified {
 		return ConsistencyUnverifiedCoverage
 	}
+	return memberObservationAdmission(r, m)
+}
+
+func memberObservationAdmission(r ConsistencyRequest, m instances.VersionRow) ConsistencyReason {
 	if reason := freshConsistency(r.At, r.MaxAge, r.VersionsEvidence); reason != "" {
 		return reason
 	}
@@ -265,9 +288,10 @@ type patchAttempt struct {
 	tied  bool
 }
 
-func effectiveRelease(ctx context.Context, rows []SQLPatch) releaseLevel {
+func effectiveRelease(ctx context.Context, rows []SQLPatch, technicalOnly bool) releaseLevel {
 	latest := make(map[[2]int64]patchAttempt)
 	keys := make([][2]int64, 0)
+	var initialized []int
 	for i, row := range rows {
 		if ctx.Err() != nil {
 			return releaseLevel{reason: ConsistencyIncomplete}
@@ -278,7 +302,17 @@ func effectiveRelease(ctx context.Context, rows []SQLPatch) releaseLevel {
 		if !ok || !uidOK || row.ActionTime.Null || err != nil || parsed.Format("2006-01-02T15:04:05.000000") != row.ActionTime.Text {
 			return releaseLevel{reason: ConsistencyMalformed}
 		}
-		if row.Action.Null || (row.Action.Text != "APPLY" && row.Action.Text != "ROLLBACK") || row.Status.Null || (row.Status.Text != "SUCCESS" && row.Status.Text != "WITH ERRORS") {
+		if row.Action.Null || (row.Action.Text != "APPLY" && row.Action.Text != "ROLLBACK") || row.Status.Null {
+			return releaseLevel{reason: ConsistencyMalformed}
+		}
+		switch row.Status.Text {
+		case "SUCCESS", "WITH ERRORS":
+		case "INITIALIZE":
+			if !technicalOnly {
+				return releaseLevel{reason: ConsistencyMalformed}
+			}
+			initialized = append(initialized, i)
+		default:
 			return releaseLevel{reason: ConsistencyMalformed}
 		}
 		if row.PatchType == nil || row.PatchType.Null {
@@ -305,6 +339,11 @@ func effectiveRelease(ctx context.Context, rows []SQLPatch) releaseLevel {
 		} else if row.ActionTime.Text == before.ActionTime.Text {
 			prior.tied = true
 			latest[key] = prior
+		}
+	}
+	if len(initialized) > 0 {
+		if reason := admitSupersededInitializations(ctx, rows, initialized); reason != "" {
+			return releaseLevel{reason: reason}
 		}
 	}
 	selected := -1
@@ -392,6 +431,74 @@ func effectiveRelease(ctx context.Context, rows []SQLPatch) releaseLevel {
 		level.reason = ConsistencyNoRelease
 	}
 	return level
+}
+
+type initializationKey struct {
+	patch         [2]int64
+	action, kind  string
+	target, flags string
+}
+
+// admitSupersededInitializations examines only rows already validated by the
+// release evaluator. INITIALIZE never establishes an outcome. A strictly
+// later SUCCESS must corroborate the same attempt attributes in this scope.
+func admitSupersededInitializations(ctx context.Context, rows []SQLPatch, initialized []int) ConsistencyReason {
+	successes := make(map[initializationKey]int)
+	times := make(map[[2]int64]map[string]int)
+	for _, index := range initialized {
+		row := rows[index]
+		key := initializationIdentity(row)
+		if _, ok := releaseVersion(key.target); !ok || row.Flags.Null {
+			return ConsistencyIncomplete
+		}
+		successes[key] = -1
+		if times[key.patch] == nil {
+			times[key.patch] = make(map[string]int)
+		}
+	}
+	for i, row := range rows {
+		if ctx.Err() != nil {
+			return ConsistencyIncomplete
+		}
+		key := initializationIdentity(row)
+		stamps, relevant := times[key.patch]
+		if !relevant {
+			continue
+		}
+		stamps[row.ActionTime.Text]++
+		if row.Status.Text != "SUCCESS" || row.Flags.Null {
+			continue
+		}
+		if prior, tracked := successes[key]; tracked && (prior < 0 || row.ActionTime.Text > rows[prior].ActionTime.Text) {
+			successes[key] = i
+		}
+	}
+	for _, index := range initialized {
+		row := rows[index]
+		key := initializationIdentity(row)
+		stamps := times[key.patch]
+		success := successes[key]
+		if stamps[row.ActionTime.Text] > 1 {
+			return ConsistencyAmbiguous
+		}
+		if success < 0 || rows[success].ActionTime.Text <= row.ActionTime.Text {
+			return ConsistencyIncomplete
+		}
+		if stamps[rows[success].ActionTime.Text] > 1 {
+			return ConsistencyAmbiguous
+		}
+	}
+	return ""
+}
+
+func initializationIdentity(row SQLPatch) initializationKey {
+	id, _ := consistencyID(row.PatchID, 1)
+	uid, _ := consistencyID(row.PatchUID, 1)
+	key := initializationKey{patch: [2]int64{id, uid}, action: row.Action.Text, kind: row.PatchType.Text, flags: row.Flags.Text}
+	if row.TargetVersion != nil && !row.TargetVersion.Null {
+		key.target = row.TargetVersion.Text
+	}
+	return key
 }
 
 func validConsistencyText(r ConsistencyRequest) bool {

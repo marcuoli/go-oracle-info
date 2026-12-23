@@ -44,6 +44,53 @@ func TestPDBConsistencyKeepsRootAndPDBEvidenceIndependent(t *testing.T) {
 	if got.Versions.Rows[0].CurrentContainerID.Text != "1" || got.Scopes[0].Patches.Provenance.Source != "CDB_REGISTRY_SQLPATCH" {
 		t.Fatalf("provenance changed: %+v, %+v", got.Versions, got.Scopes[0])
 	}
+	technical := r
+	technical.SelfManaged = false
+	got, err = EvaluateTechnicalPDBConsistency(t.Context(), technical)
+	if err != nil || len(got.Findings) != len(want) {
+		t.Fatalf("unexpected technical PDB results: %+v, %v", got.Findings, err)
+	}
+	for i, finding := range got.Findings {
+		if finding.State != want[i] {
+			t.Errorf("technical PDB %s got %+v, want %s", r.ContainerIDs[i].Text, finding, want[i])
+		}
+	}
+
+	technical.CoverageVerified = false
+	got, err = EvaluateTechnicalPDBConsistency(t.Context(), technical)
+	if err != nil || len(got.Findings) != len(want) {
+		t.Fatalf("unexpected coverage results: %+v, %v", got.Findings, err)
+	}
+	for i, finding := range got.Findings {
+		if finding.State != ConsistencyUnknown || finding.Reason != ConsistencyUnverifiedCoverage || finding.ComparedComponents != 0 {
+			t.Fatalf("unverified PDB coverage got a verdict: %+v", finding)
+		}
+		if i < 2 {
+			if finding.SQLTargetVersion == nil || finding.SQLTargetVersion.Text != got.Scopes[i].Patches.Rows[len(got.Scopes[i].Patches.Rows)-1].TargetVersion.Text {
+				t.Fatalf("effective PDB release missing: %+v", finding)
+			}
+		} else if finding.SQLTargetVersion != nil {
+			t.Fatalf("unadmitted PDB release: %+v", finding)
+		}
+	}
+
+	add("3", "104", "04:00:00", "INITIALIZE", "19.32.0.0.0")
+	add("4", "104", "05:00:00", "SUCCESS", "19.32.0.0.0")
+	technical = r
+	technical.SelfManaged = false
+	got, err = EvaluateTechnicalPDBConsistency(t.Context(), technical)
+	if err != nil || len(got.Findings) != len(want) || got.Findings[0].State != ConsistencyUnknown ||
+		got.Findings[0].Reason != ConsistencyIncomplete || got.Findings[1].State != ConsistencyMatches {
+		t.Fatalf("a retry in another PDB qualified the initializer: %+v, %v", got.Findings, err)
+	}
+	add("3", "104", "06:00:00", "SUCCESS", "19.32.0.0.0")
+	technical.Inventory = r.Inventory
+	got, err = EvaluateTechnicalPDBConsistency(t.Context(), technical)
+	if err != nil || len(got.Findings) != len(want) || got.Findings[0].State != ConsistencyMatches ||
+		len(got.Findings[0].CandidateRows) != 1 || got.Findings[0].CandidateRows[0] != 3 {
+		t.Fatalf("matching same-PDB retry failed: %+v, %v", got.Findings, err)
+	}
+
 	r.Versions.Rows[0].ContainerID = consistencyValue("1")
 	got, err = EvaluatePDBConsistency(t.Context(), r)
 	if err != nil || got.Findings[0].State != ConsistencyUnknown || got.Findings[0].Reason != ConsistencySourceMismatch {

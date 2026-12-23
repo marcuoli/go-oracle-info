@@ -154,6 +154,167 @@ func TestConsistencySublevelsAndInvalidAdmissionNeverBecomeMismatch(t *testing.T
 	}
 }
 
+func TestTechnicalConsistencyIgnoresSiteManagement(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		selfManaged bool
+		cloud       *session.Value
+	}{
+		{"management unverified", false, nil},
+		{"cloud service present", true, consistencyValue("OLTP")},
+		{"unrecognized cloud service present", false, consistencyValue("future")},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := consistencyRequest()
+			r.SelfManaged = tc.selfManaged
+			r.Versions.Rows[0].CloudService = tc.cloud
+			raw, err := EvaluateConsistency(t.Context(), r)
+			if err != nil || len(raw.Findings) != 1 || raw.Findings[0].Reason != ConsistencyManaged {
+				t.Fatalf("default admission changed: %+v, %v", raw.Findings, err)
+			}
+			technical, err := EvaluateTechnicalConsistency(t.Context(), r)
+			if err != nil || len(technical.Findings) != 1 || technical.Findings[0].State != ConsistencyMatches {
+				t.Fatalf("technical evaluation failed: %+v, %v", technical.Findings, err)
+			}
+			if got := technical.Versions.Rows[0].CloudService; tc.cloud != nil &&
+				(got == nil || got == tc.cloud || *got != *tc.cloud) {
+				t.Fatalf("raw cloud observation changed: %+v", got)
+			}
+
+			r.Scopes[0].Evidence.ObservedAt = r.At.Add(-2 * time.Hour)
+			stale, err := EvaluateTechnicalConsistency(t.Context(), r)
+			if err != nil || len(stale.Findings) != 1 || stale.Findings[0].Reason != ConsistencyStale {
+				t.Fatalf("technical evaluation admitted stale scope: %+v, %v", stale.Findings, err)
+			}
+		})
+	}
+}
+
+func TestTechnicalConsistencySQLReleaseWithUnverifiedCoverage(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		change func(*ConsistencyRequest)
+	}{
+		{"coverage only", nil},
+		{"scope", func(r *ConsistencyRequest) { r.Scopes[0].Verified = false }},
+		{"other execution container", func(r *ConsistencyRequest) { r.Versions.Rows[0].CurrentContainerID = consistencyValue("4") }},
+		{"incomplete history", func(r *ConsistencyRequest) { r.Scopes[0].Evidence.Complete = false }},
+		{"stale member", func(r *ConsistencyRequest) { r.VersionsEvidence.ObservedAt = r.At.Add(-2 * time.Hour) }},
+		{"unavailable full version", func(r *ConsistencyRequest) { r.Versions.Rows[0].VersionFull = nil }},
+		{"unsupported precision", func(r *ConsistencyRequest) { r.Versions.Precision = instances.LegacyPrecision }},
+		{"duplicate member", func(r *ConsistencyRequest) { r.Versions.Rows = append(r.Versions.Rows, r.Versions.Rows[0]) }},
+		{"mounted", func(r *ConsistencyRequest) { r.Versions.Rows[0].Status = coreText("MOUNTED") }},
+		{"failed apply", func(r *ConsistencyRequest) { r.Scopes[0].Patches.Rows[0].Status = coreText("WITH ERRORS") }},
+		{"different major", func(r *ConsistencyRequest) {
+			r.Scopes[0].Patches.Rows[0].TargetVersion = consistencyValue("19.33.0.0.0")
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := consistencyRequest()
+			r.SelfManaged, r.CoverageVerified = false, false
+			r.Versions.Provenance.OracleMajor = 23
+			r.Versions.Rows[0].Version = coreText("23.0.0.0.0")
+			r.Versions.Rows[0].VersionFull = consistencyValue("23.26.4.2.0")
+			r.Versions.Rows[0].CurrentContainerID = consistencyValue("3")
+			r.Versions.Rows[0].CloudService = consistencyValue("OLTP")
+			r.Scopes[0].ContainerID = coreText("3")
+			r.Scopes[0].Patches.Provenance.OracleMajor = 23
+			r.Scopes[0].Patches.Rows[0].TargetVersion = consistencyValue("23.26.4.1.0")
+			if tc.change != nil {
+				tc.change(&r)
+			}
+			report, err := EvaluateTechnicalConsistency(t.Context(), r)
+			if err != nil || len(report.Findings) != len(r.Versions.Rows) {
+				t.Fatalf("unexpected technical findings: %+v, %v", report.Findings, err)
+			}
+			for _, found := range report.Findings {
+				if found.State != ConsistencyUnknown || found.Reason != ConsistencyUnverifiedCoverage || found.ComparedComponents != 0 {
+					t.Fatalf("unverified coverage got a verdict: %+v", found)
+				}
+				if tc.change == nil {
+					if found.SQLTargetVersion == nil || found.SQLTargetVersion.Text != "23.26.4.1.0" ||
+						len(found.CandidateRows) != 1 || found.CandidateRows[0] != 0 {
+						t.Fatalf("effective SQL release missing: %+v", found)
+					}
+				} else if found.SQLTargetVersion != nil || len(found.CandidateRows) != 0 {
+					t.Fatalf("unadmitted SQL release: %+v", found)
+				}
+			}
+		})
+	}
+}
+
+func TestTechnicalConsistencySupersededInitialization(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		change func([]SQLPatch) []SQLPatch
+		state  ConsistencyState
+		reason ConsistencyReason
+	}{
+		{"exact later success", nil, ConsistencyMatches, ConsistencyEqualRelease},
+		{"no corresponding success", func(rows []SQLPatch) []SQLPatch { return []SQLPatch{rows[0], rows[2]} }, ConsistencyUnknown, ConsistencyIncomplete},
+		{"different UID", func(rows []SQLPatch) []SQLPatch { rows[1].PatchUID = coreText("901"); return rows }, ConsistencyUnknown, ConsistencyIncomplete},
+		{"different action", func(rows []SQLPatch) []SQLPatch { rows[1].Action = coreText("ROLLBACK"); return rows }, ConsistencyUnknown, ConsistencyIncomplete},
+		{"different type", func(rows []SQLPatch) []SQLPatch { rows[1].PatchType = consistencyValue("RUR"); return rows }, ConsistencyUnknown, ConsistencyAmbiguous},
+		{"different target", func(rows []SQLPatch) []SQLPatch { rows[1].TargetVersion = consistencyValue("19.12.0.0.0"); return rows }, ConsistencyUnknown, ConsistencyIncomplete},
+		{"different flags", func(rows []SQLPatch) []SQLPatch { rows[1].Flags = coreText("J"); return rows }, ConsistencyUnknown, ConsistencyIncomplete},
+		{"unknown flags", func(rows []SQLPatch) []SQLPatch {
+			rows[1].Flags, rows[2].Flags = session.Value{Null: true}, session.Value{Null: true}
+			return rows
+		}, ConsistencyUnknown, ConsistencyIncomplete},
+		{"equal timestamps", func(rows []SQLPatch) []SQLPatch { rows[1].ActionTime = rows[2].ActionTime; return rows }, ConsistencyUnknown, ConsistencyAmbiguous},
+		{"success earlier", func(rows []SQLPatch) []SQLPatch {
+			rows[1].ActionTime, rows[2].ActionTime = rows[2].ActionTime, rows[1].ActionTime
+			return rows
+		}, ConsistencyUnknown, ConsistencyIncomplete},
+		{"success timestamp collision", func(rows []SQLPatch) []SQLPatch {
+			other := rows[1]
+			other.Action = coreText("ROLLBACK")
+			return append(rows, other)
+		}, ConsistencyUnknown, ConsistencyAmbiguous},
+		{"initialization timestamp collision", func(rows []SQLPatch) []SQLPatch { return append(rows, rows[2]) }, ConsistencyUnknown, ConsistencyAmbiguous},
+		{"later failed attempt remains a failure", func(rows []SQLPatch) []SQLPatch {
+			failed := rows[1]
+			failed.Status = coreText("WITH ERRORS")
+			failed.ActionTime = coreText("2026-11-15T04:00:00.000000")
+			return append(rows, failed)
+		}, ConsistencySQLErrors, ConsistencyLatestErrors},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := consistencyRequest()
+			r.Versions.Rows[0].VersionFull = consistencyValue("19.33.0.1.0")
+			current := consistencyPatch("200", "03:00:00", "RU", "APPLY", "SUCCESS", "19.33.0.1.0")
+			retry := consistencyPatch("100", "02:00:00", "RU", "APPLY", "SUCCESS", "19.12.0.1.0")
+			initial := consistencyPatch("100", "01:00:00", "RU", "APPLY", "INITIALIZE", "19.12.0.1.0")
+			retry.InstallID, initial.InstallID = consistencyValue("15"), consistencyValue("14")
+			rows := []SQLPatch{current, retry, initial}
+			if tc.change != nil {
+				rows = tc.change(rows)
+			}
+			r.Scopes[0].Patches.Rows = rows
+			technical, err := EvaluateTechnicalConsistency(t.Context(), r)
+			if err != nil || len(technical.Findings) != 1 || technical.Findings[0].State != tc.state ||
+				technical.Findings[0].Reason != tc.reason {
+				t.Fatalf("unexpected technical result: %+v, %v", technical.Findings, err)
+			}
+			if tc.change == nil {
+				finding := technical.Findings[0]
+				initialRaw := technical.Scopes[0].Patches.Rows[2]
+				if finding.SQLTargetVersion == nil || finding.SQLTargetVersion.Text != "19.33.0.1.0" ||
+					len(finding.CandidateRows) != 1 || finding.CandidateRows[0] != 0 ||
+					initialRaw.Status.Text != "INITIALIZE" || initialRaw.InstallID.Text != "14" {
+					t.Fatalf("release or raw initialization evidence changed: %+v, %+v", finding, initialRaw)
+				}
+				legacy, err := EvaluateConsistency(t.Context(), r)
+				if err != nil || len(legacy.Findings) != 1 || legacy.Findings[0].State != ConsistencyUnknown ||
+					legacy.Findings[0].Reason != ConsistencyMalformed {
+					t.Fatalf("default evaluator admitted INITIALIZE: %+v, %v", legacy.Findings, err)
+				}
+			}
+		})
+	}
+}
+
 func TestConsistencyKeepsSuccessfulEmptyRawInventory(t *testing.T) {
 	r := consistencyRequest()
 	r.Scopes[0].Patches.Rows = []SQLPatch{}
