@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "product": "database",
-  "as_of": "2026-12-22",
+  "as_of": "2026-12-23",
   "sources": [
     {"id": "39898799", "title": "Patch 39898799: WINDOWS DATABASE BUNDLE PATCH 19.33.0.0.261020", "url": "https://support.oracle.com/support/?patchId=39898799", "revision": "2026-10-28", "checked_utc": "2026-12-14T18:35:45Z", "sha256": "4b0aa946b3653d2bca03b2d7342dbcd676aef2527de4a0c3db9676529ea68d7b"},
     {"id": "40375086", "title": "Patch 40375086: DATABASE CSPU 21.24.0.0.261215", "url": "https://support.oracle.com/support/?patchId=40375086", "revision": "2026-12-15", "checked_utc": "2026-12-17T17:06:39+00:00", "sha256": "20ad5b861b548d0fc02fbb01cadbbd93d2ead95a8c626fc4dae9951c853d83da"},

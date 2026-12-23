@@ -31,6 +31,17 @@ type PDBConsistencyRequest struct {
 // capture. It preserves PDB-local order, SQL NULLs and truthful provenance.
 // A missing effective release remains unknown, even on a complete query.
 func EvaluatePDBConsistency(ctx context.Context, r PDBConsistencyRequest) (ConsistencyReport, error) {
+	return evaluatePDBConsistency(ctx, r, false)
+}
+
+// EvaluateTechnicalPDBConsistency compares release-level evidence for caller-
+// admitted PDBs from the root capture independently of site management. It uses
+// the same technical evidence rules as EvaluateTechnicalConsistency.
+func EvaluateTechnicalPDBConsistency(ctx context.Context, r PDBConsistencyRequest) (ConsistencyReport, error) {
+	return evaluatePDBConsistency(ctx, r, true)
+}
+
+func evaluatePDBConsistency(ctx context.Context, r PDBConsistencyRequest, technicalOnly bool) (ConsistencyReport, error) {
 	provenance := r.Inventory.Provenance
 	major, _ := oracleversion.LegacyFactMajor(provenance.OracleVersion)
 	if err := ctx.Err(); err != nil {
@@ -77,5 +88,5 @@ func EvaluatePDBConsistency(ctx context.Context, r PDBConsistencyRequest) (Consi
 	return evaluateConsistency(ctx, ConsistencyRequest{
 		At: r.At, MaxAge: r.MaxAge, Versions: r.Versions, VersionsEvidence: r.VersionsEvidence,
 		CoverageVerified: r.CoverageVerified, SelfManaged: r.SelfManaged, Scopes: scopes,
-	}, true)
+	}, consistencyMode{root: true, technicalOnly: technicalOnly})
 }

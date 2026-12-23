@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add opt-in technical SQL patch release comparisons for connected databases and root-observed PDBs.
+
 - Read selected PL/SQL source, full view bodies and ordered visible view columns from the connected dictionary.
 
 - Read effective session NLS settings and per-member PDB buffer cache and shared pool usage.

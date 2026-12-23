@@ -6839,6 +6839,8 @@ func DecodeHistory(result session.Result, options HistoryOptions) (HistoryResult
 func DecodeSQLPatch(result session.Result, options SQLPatchOptions) (SQLPatchResult, error)
 func EvaluateConsistency(ctx context.Context, request ConsistencyRequest) (ConsistencyReport, error)
 func EvaluatePDBConsistency(ctx context.Context, r PDBConsistencyRequest) (ConsistencyReport, error)
+func EvaluateTechnicalConsistency(ctx context.Context, request ConsistencyRequest) (ConsistencyReport, error)
+func EvaluateTechnicalPDBConsistency(ctx context.Context, r PDBConsistencyRequest) (ConsistencyReport, error)
 func HistoryJSON(ctx context.Context, q rowset.Queryer, options HistoryOptions, limits rowset.Limits) (json.RawMessage, error)
 func HistoryRows(ctx context.Context, q rowset.Queryer, options HistoryOptions) (*sql.Rows, error)
 func HistoryStatement(options HistoryOptions) (string, error)

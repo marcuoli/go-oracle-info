@@ -63,7 +63,8 @@ type SQLPatchScope struct {
 // ConsistencyRequest supplies independently admitted observations of one database.
 // CoverageVerified means coverage of the caller's qualified visible/reachable set,
 // never proof of physical RAC membership. SelfManaged is false for unqualified
-// managed services. At and positive MaxAge make freshness explicit and testable.
+// managed services using EvaluateConsistency. At and positive MaxAge make
+// freshness explicit and testable.
 type ConsistencyRequest struct {
 	At               time.Time
 	MaxAge           time.Duration
@@ -77,6 +78,8 @@ type ConsistencyRequest struct {
 // ConsistencyFinding refers to raw report slices by index, retaining source order.
 // CandidateRows identify effective release-level evidence; FailedRows identify
 // latest unresolved recorded failures, not a diagnosis that datapatch was omitted.
+// A technical finding can retain its effective SQLTargetVersion when member
+// coverage alone is unverified and no comparison verdict can be issued.
 type ConsistencyFinding struct {
 	// ComparedComponents is5 for exact full-version equality,3 for a differing
 	// RU/RUR component, and0 when sublevel semantics cannot be qualified.

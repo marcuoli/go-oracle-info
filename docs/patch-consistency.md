@@ -33,10 +33,10 @@ The source is explicit in `VersionResult.ContextSource` and the JSON envelope.
 `CURRENT_CONTAINER_ID` remains VARCHAR2 text in native JSON, not an invented
 native NUMBER. Integer member columns retain numeric JSON meaning.
 
-The documented cloud-service values identify Autonomous services; an unknown
-non-NULL value is also unqualified. A NULL value alone does **not** establish that
-the customer manages the database. The caller must supply positive evidence
-for `SelfManaged` and retain its proof. With the [platform classifier](database-platform-classification.md),
+The documented cloud-service values identify Autonomous services. By default,
+a non-NULL cloud-service value or missing positive customer-management evidence
+yields `managed_service_unqualified`. A caller using `EvaluateConsistency`
+supplies positive evidence for `SelfManaged` and retains its proof. With the [platform classifier](database-platform-classification.md),
 require known customer management and verify the scope of the operation.
 Generic or conflicting management cannot qualify the check. Neither
 wallet/service-name absence nor a default Boolean provides that admission.
@@ -88,6 +88,20 @@ unverified or unsupported comparison can still return the patch outcome
 `unknown`. That outcome is separate from the platform fallback `generic`.
 A mounted database or SQL NULL full version also prevents a verdict.
 
+For a technical comparison independent of site management, call
+`EvaluateTechnicalConsistency` with the same request. This entry point ignores
+`SelfManaged` and the cloud-service veto. It keeps the raw cloud-service value
+and applies the same technical admission and release selection. Dictionary
+access and dataset completeness still depend on the admitted session.
+
+If qualified member coverage is the only missing evidence, the technical
+finding stays `unknown` with reason `coverage_unverified`. A successful
+effective SQL release of the admitted numeric major can still appear in
+`SQLTargetVersion` and `CandidateRows` for that exact scope. In this case
+`ComparedComponents` is zero and the finding provides only the observed SQL
+release. Failed or inconclusive SQL release selection leaves the target absent
+in this coverage-only case.
+
 The evaluator selects numeric 18, 19, 21 and 23 metadata layouts. Each needs
 separate native qualification. Releases 11g and 12c retain raw inventories
 without establishing this modern RU comparison. Oracle 26ai uses its observed
@@ -98,6 +112,16 @@ using the source-local civil `ACTION_TIME`. IDs and `INSTALL_ID` are not chronol
 A later successful retry repairs that patch's earlier failed attempt. A successful
 rollback removes its apply. Tied latest attempts remain unknown, including
 conflicting actions; no arbitrary tie-breaker or timestamp timezone is invented.
+
+The technical evaluators also accept an observed `INITIALIZE` row when a
+strictly later `SUCCESS` in the same admitted container has the same patch
+ID, UID, action, patch type, exact target version and flags. Both attempt
+times must be unambiguous for that patch. The initializer remains in the raw
+history and contributes no terminal outcome. An unresolved initializer makes
+the comparison unknown. Oracle's registry reference documents terminal
+`SUCCESS` and `WITH ERRORS` statuses. The default evaluators keep that
+status admission.
+
 A later successful cumulative release transition can supersede an older failed
 release APPLY transition of the same major at an equal/higher numeric target level. Failed rollbacks require their own successful retry; no unrelated target-only apply proves their repair.
 No such repair relation is inferred for an unrelated interim/JVM patch.
