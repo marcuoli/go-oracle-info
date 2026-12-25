@@ -7143,6 +7143,24 @@ type InventoryRejection struct {
 	Reason string `json:"reason"`
 }
 type Management string
+type OCIHostMetadata struct {
+	State       OCIHostMetadataState `json:"state"`
+	Region      OCIRegionID          `json:"region,omitempty"`
+	Shape       string               `json:"shape,omitempty"`
+	InstanceID  int                  `json:"instance_id,omitempty"`
+	ContainerID int                  `json:"container_id"`
+}
+type OCIHostMetadataExecutor interface {
+	Exec(context.Context, session.Statement, session.ExecOptions) (sql.Result, error)
+}
+type OCIHostMetadataRequest struct {
+	Enabled       bool
+	OracleVersion string
+	InstanceID    int
+	ContainerID   int
+	Reference     reference.Reference
+}
+type OCIHostMetadataState string
 type OCIRegion struct {
 	ID       OCIRegionID   `json:"id"`
 	Name     string        `json:"name"`
@@ -7181,6 +7199,9 @@ func Classify(observations Observations) Classification
 func Identify(observations Observations) Identification
 func IsAutonomousService(value string) bool
 func LookupOCIRegion(id OCIRegionID) (OCIRegion, bool)
+func OCIHostMetadataStatement() string
+func ReadOCIHostMetadata(ctx context.Context, executor OCIHostMetadataExecutor, request OCIHostMetadataRequest) (OCIHostMetadata, error)
+func ValidOCIHostShape(shape string) bool
 ~~~
 
 ### Constants
@@ -7213,6 +7234,11 @@ func LookupOCIRegion(id OCIRegionID) (OCIRegion, bool)
 - `ManagementCoManaged`
 - `ManagementCustomer`
 - `ManagementOracle`
+- `OCIHostMetadataDenied`
+- `OCIHostMetadataDisabled`
+- `OCIHostMetadataObserved`
+- `OCIHostMetadataUnavailable`
+- `OCIHostMetadataUnsupported`
 - `ProviderOCI`
 - `ServiceAutonomous`
 - `ServiceBaseDatabase`
@@ -7230,6 +7256,12 @@ func LookupOCIRegion(id OCIRegionID) (OCIRegion, bool)
 - `WorkloadAJD`
 - `WorkloadAPEX`
 - `WorkloadATP`
+
+### Variables
+
+- `ErrOCIHostMetadataCleanup`
+- `ErrOCIHostMetadataRead`
+- `ErrOCIHostMetadataScope`
 
 ## redo
 
