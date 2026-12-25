@@ -256,6 +256,10 @@ remains evidence; normalization/acceptance stays in the existing pure model.
 These source APIs require no physical hardware lab. Unperformed nonempty native
 and driver combinations remain unqualified.
 
+[OCI Compute host metadata](oci-host-metadata.md) uses fixed, opt-in
+procedural OUT binds on the admitted session. It exposes an observation of
+the executing host and has no native cursor counterpart.
+
 OracleHomeEnvironmentStatement is procedural OUT-bind SQL, not a query cursor.
 Its existing admitted OracleHome property/JSON route remains; no fabricated Rows
 API is added. Pure models/evaluators/expression/quoting helpers are not SQL-only

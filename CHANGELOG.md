@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add opt-in OCI Compute host region and shape observation on an admitted Oracle session.
+
 - Add opt-in technical SQL patch release comparisons for connected databases and root-observed PDBs.
 
 - Read selected PL/SQL source, full view bodies and ordered visible view columns from the connected dictionary.
