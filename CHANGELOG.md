@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Resolve Cloud deployment from admitted Autonomous Serverless evidence and retain conflicting placement claims.
+- Add an opt-in complete, caller-private Autonomous Cloud Identity document read with application and Data Guard counts from the same row.
+
 - Add opt-in OCI Compute host region and shape observation on an admitted Oracle session.
 
 - Add opt-in technical SQL patch release comparisons for connected databases and root-observed PDBs.

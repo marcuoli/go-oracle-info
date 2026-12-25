@@ -45,6 +45,40 @@ runtime coverage requirements.
 [Oracle Serverless client errors](https://docs.oracle.com/en/cloud/paas/autonomous-database/serverless/adbsb/v-client-errors.html)
 
 
+## Complete, caller-private document
+
+Use `identity.ReadCloudIdentityDocument` to retain the entire Oracle
+`CLOUD_IDENTITY` document from the same admitted current OPEN PDB read.
+`result.Identity` carries the existing typed projection and can be used with
+`platform.Identify`. A returned row's `result.Payload` preserves SQL NULL or
+the exact Oracle JSON text, including unknown keys, JSON nulls, absent keys,
+arrays, strings, numeric text and original whitespace. The SDK never rebuilds
+the document from its known fields. Ordinary marshaling of the typed result
+omits `Payload`. The explicit `CloudIdentityDocumentRows` and
+`CloudIdentityDocumentJSON` companions include the original document as a text
+column. Keep the full payload, related IDs and topology data private to the
+caller. Reports and logs should select only their required safe fields.
+
+The statement selects Oracle's `VARCHAR2(32767)` directly without substring or
+narrowing conversion and checks the returned UTF-8 code-point count against
+`LENGTH4`. The typed and JSON paths reject inconsistent length/NULL, invalid
+UTF-8 or malformed JSON, and enforce the source size limit. A complete
+zero-row result and SQL NULL document are distinct. The JSON envelope also
+enforces its caller's separate byte budget. Raw cursor callers own validation,
+iteration and close. [Oracle LENGTH semantics](https://docs.oracle.com/en/database/oracle/oracle-database/19/sqlrf/LENGTH.html)
+
+`ApplicationsCount` and `AutonomousDataGuardCount` count items in exact,
+unique top-level `APPLICATIONS` and `AUTONOMOUS_DATA_GUARD` arrays. An empty
+array counts as zero. Missing, null, wrong-type or duplicate keys have no
+count. A valid JSON document without a top-level object is retained without
+named counts. A count gives no information about application status or Data
+Guard configuration.
+
+The original projection, numeric release-family and session predicates
+remain unchanged. Static tests cover numeric 19.x and 23.26.x selection, with
+all previously unsupported families rejected before SQL. The complete-document
+path has separate runtime qualification from the fixed projection.
+
 ## OCI database name
 
 Use `identity.ReadOCIDatabaseName` when only the configured OCI database name

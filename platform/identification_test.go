@@ -32,13 +32,15 @@ func autonomousIdentityObservation() platform.Observations {
 	}
 }
 
-func TestIdentifySeparatesCloudIdentityAndPlacement(t *testing.T) {
+func TestIdentifyCloudIdentityFindings(t *testing.T) {
 	observation := autonomousIdentityObservation()
 	got := platform.Identify(observation)
-	if !reflect.DeepEqual(got.Classification, platform.Classify(observation)) ||
-		got.Service.Value != platform.ServiceAutonomous || got.Hardware.Value != platform.HardwareExadata ||
-		got.Deployment.State != platform.Generic {
-		t.Fatalf("changed classification or inferred placement: %+v", got)
+	legacy := platform.Classify(observation)
+	otherFindings := got.Classification
+	otherFindings.Deployment = legacy.Deployment
+	if !reflect.DeepEqual(otherFindings, legacy) || legacy.Deployment.State != platform.Generic ||
+		got.Service.Value != platform.ServiceAutonomous || got.Hardware.Value != platform.HardwareExadata {
+		t.Fatalf("changed existing classification: %+v / %+v", got, legacy)
 	}
 	if got.AutonomousModel.Value != platform.AutonomousServerless ||
 		got.Workload.Value != platform.WorkloadATP || got.Region.Value != "sa-saopaulo-1" ||
@@ -63,6 +65,62 @@ func TestIdentifySeparatesCloudIdentityAndPlacement(t *testing.T) {
 		got.AutonomousModel.Value != platform.AutonomousDedicated || got.Workload.Value != platform.WorkloadADW ||
 		got.Region.Value != "sa-saopaulo-1" {
 		t.Fatalf("placement conflict affected independent observations: %+v", got)
+	}
+}
+
+func TestIdentifyDeploymentClaims(t *testing.T) {
+	cloudIdentityClaim := platform.Claim[platform.Deployment]{
+		Value: platform.DeploymentCloud, Source: platform.SourceCloudIdentity,
+		Reference: "V$PDBS.CLOUD_IDENTITY.INFRASTRUCTURE",
+	}
+	cloudInventoryClaim := platform.Claim[platform.Deployment]{
+		Value: platform.DeploymentCloud, Source: platform.SourceOCIInventory, Reference: "inventory",
+	}
+	customerInventoryClaim := platform.Claim[platform.Deployment]{
+		Value: platform.DeploymentCloudAtCustomer, Source: platform.SourceOCIInventory, Reference: "inventory",
+	}
+
+	for _, tc := range []struct {
+		name           string
+		major          int
+		infrastructure session.Value
+		inventory      platform.InventoryKind
+		want           platform.Finding[platform.Deployment]
+	}{
+		{"19c Serverless", 19, session.Value{Text: "Serverless"}, "", platform.Finding[platform.Deployment]{
+			State: platform.Known, Value: platform.DeploymentCloud, Claims: []platform.Claim[platform.Deployment]{cloudIdentityClaim},
+		}},
+		{"23c Serverless", 23, session.Value{Text: "Serverless"}, "", platform.Finding[platform.Deployment]{
+			State: platform.Known, Value: platform.DeploymentCloud, Claims: []platform.Claim[platform.Deployment]{cloudIdentityClaim},
+		}},
+		{"Dedicated only", 23, session.Value{Text: "Dedicated"}, "", platform.Finding[platform.Deployment]{State: platform.Generic, Value: platform.Deployment(platform.Generic)}},
+		{"NULL model", 23, session.Value{Null: true, Text: "Serverless"}, "", platform.Finding[platform.Deployment]{State: platform.Generic, Value: platform.Deployment(platform.Generic)}},
+		{"wrong case", 23, session.Value{Text: "serverless"}, "", platform.Finding[platform.Deployment]{State: platform.Generic, Value: platform.Deployment(platform.Generic)}},
+		{"corroborated Cloud", 23, session.Value{Text: "Serverless"}, platform.InventoryAutonomousCloud, platform.Finding[platform.Deployment]{
+			State: platform.Known, Value: platform.DeploymentCloud,
+			Claims: []platform.Claim[platform.Deployment]{cloudInventoryClaim, cloudIdentityClaim},
+		}},
+		{"conflicting placement", 23, session.Value{Text: "Serverless"}, platform.InventoryAutonomousCloudAtCustomer, platform.Finding[platform.Deployment]{
+			State: platform.Conflict, Claims: []platform.Claim[platform.Deployment]{customerInventoryClaim, cloudIdentityClaim},
+		}},
+		{"Dedicated with verified placement", 23, session.Value{Text: "Dedicated"}, platform.InventoryAutonomousCloudAtCustomer, platform.Finding[platform.Deployment]{
+			State: platform.Known, Value: platform.DeploymentCloudAtCustomer, Claims: []platform.Claim[platform.Deployment]{customerInventoryClaim},
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			observation := autonomousIdentityObservation()
+			observation.CloudIdentity.Provenance.OracleMajor = tc.major
+			observation.CloudIdentity.Rows[0].Infrastructure = tc.infrastructure
+			observation.CloudIdentity.Rows[0].Region = session.Value{Null: true}
+			if tc.inventory != "" {
+				observation.Inventory = []platform.InventoryEvidence{{
+					TargetID: observation.TargetID, Source: platform.SourceOCIInventory, Reference: "inventory", Kind: tc.inventory,
+				}}
+			}
+			if got := platform.Identify(observation).Deployment; !reflect.DeepEqual(got, tc.want) {
+				t.Fatalf("deployment = %+v, want %+v", got, tc.want)
+			}
+		})
 	}
 }
 
@@ -127,7 +185,7 @@ func TestIdentifyRequiresAdmittedCloudIdentity(t *testing.T) {
 			tc.change(&o)
 			got := platform.Identify(o)
 			if got.AutonomousModel.State != platform.Generic || got.Workload.State != platform.Generic ||
-				got.Region.State != platform.Generic || got.RegionDetails != nil {
+				got.Region.State != platform.Generic || got.RegionDetails != nil || got.Deployment.State != platform.Generic {
 				t.Fatalf("inadmissible evidence was enriched: %+v", got)
 			}
 		})

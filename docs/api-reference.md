@@ -124,6 +124,8 @@ func (c *Client) CDBRegistryComponentsJSON(ctx context.Context, scope containers
 func (c *Client) CDBSQLPatchHistory(ctx context.Context, scope containers.Scope) (*sql.Rows, error)
 func (c *Client) CDBSQLPatchHistoryJSON(ctx context.Context, scope containers.Scope, limits ...JSONLimits) (json.RawMessage, error)
 func (c *Client) CloudIdentity(ctx context.Context) (*sql.Rows, error)
+func (c *Client) CloudIdentityDocument(ctx context.Context) (*sql.Rows, error)
+func (c *Client) CloudIdentityDocumentJSON(ctx context.Context, limits ...JSONLimits) (json.RawMessage, error)
 func (c *Client) CloudIdentityJSON(ctx context.Context, limits ...JSONLimits) (json.RawMessage, error)
 func (c *Client) ClusterInterconnects(ctx context.Context) (*sql.Rows, error)
 func (c *Client) ClusterInterconnectsJSON(ctx context.Context, limits ...JSONLimits) (json.RawMessage, error)
@@ -3437,6 +3439,12 @@ type BannersSourceRow struct {
 	Full   session.Value
 }
 type BorrowedSampleIdentity struct{ Version, User, IsDBA, Container, DatabaseRole, OpenMode, Protocol string }
+type CloudIdentityDocumentResult struct {
+	Identity                 CloudIdentityResult
+	Payload                  session.Value `json:"-"`
+	ApplicationsCount        *int
+	AutonomousDataGuardCount *int
+}
 type CloudIdentityOptions struct{ OracleVersion string }
 type CloudIdentityRequest struct {
 	Options   CloudIdentityOptions
@@ -3937,6 +3945,9 @@ func BannersSourceJSON(ctx context.Context, q rowset.Queryer, options BannersSou
 func BannersSourceRows(ctx context.Context, q rowset.Queryer, options BannersSourceOptions) (*sql.Rows, error)
 func BannersSourceStatement(options BannersSourceOptions) (string, []any, error)
 func BannersStatement(major int) (string, error)
+func CloudIdentityDocumentJSON(ctx context.Context, q rowset.Queryer, options CloudIdentityOptions, limits rowset.Limits) (json.RawMessage, error)
+func CloudIdentityDocumentRows(ctx context.Context, q rowset.Queryer, options CloudIdentityOptions) (*sql.Rows, error)
+func CloudIdentityDocumentStatement(options CloudIdentityOptions) (string, []any, error)
 func CloudIdentityJSON(ctx context.Context, q rowset.Queryer, options CloudIdentityOptions, limits rowset.Limits) (json.RawMessage, error)
 func CloudIdentityRows(ctx context.Context, q rowset.Queryer, options CloudIdentityOptions) (*sql.Rows, error)
 func CloudIdentityStatement(options CloudIdentityOptions) (string, []any, error)
@@ -3962,6 +3973,7 @@ func DatabaseStatement(major int) (string, error)
 func DecodeBanners(result session.Result, major int) ([]VersionBanner, error)
 func DecodeBannersSource(result session.Result, options BannersSourceOptions) (BannersSourceResult, error)
 func DecodeCloudIdentity(result session.Result, options CloudIdentityOptions) (CloudIdentityResult, error)
+func DecodeCloudIdentityDocument(result session.Result, options CloudIdentityOptions) (CloudIdentityDocumentResult, error)
 func DecodeCloudService(result session.Result, options CloudServiceOptions) (CloudServiceResult, error)
 func DecodeConnectedArchitecture(result session.Result, options ConnectedArchitectureOptions) (ConnectedArchitectureResult, error)
 func DecodeContainerSource(result session.Result, options ContainerSourceOptions) (ContainerSourceResult, error)
@@ -4055,6 +4067,7 @@ func ReadArchitecture(ctx context.Context, reader Reader, refs ArchitectureRefer
 func ReadBannersSource(ctx context.Context, reader Reader, request BannersSourceRequest) (BannersSourceResult, error)
 func ReadBorrowedSampleIdentity(ctx context.Context, conn *sql.Conn) (BorrowedSampleIdentity, error)
 func ReadCloudIdentity(ctx context.Context, reader Reader, request CloudIdentityRequest) (CloudIdentityResult, error)
+func ReadCloudIdentityDocument(ctx context.Context, reader Reader, request CloudIdentityRequest) (CloudIdentityDocumentResult, error)
 func ReadCloudService(ctx context.Context, reader Reader, request CloudServiceRequest) (CloudServiceResult, error)
 func ReadConnectedArchitecture(ctx context.Context, reader Reader, request ConnectedArchitectureRequest) (ConnectedArchitectureResult, error)
 func ReadContainerSource(ctx context.Context, reader Reader, request ContainerSourceRequest) (ContainerSourceResult, error)

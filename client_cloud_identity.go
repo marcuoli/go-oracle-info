@@ -33,6 +33,30 @@ func (c *Client) CloudIdentityJSON(ctx context.Context, limits ...JSONLimits) (j
 	return identity.CloudIdentityJSON(ctx, c.native(), identity.CloudIdentityOptions{OracleVersion: version}, resolved)
 }
 
+// CloudIdentityDocument returns the borrowed cursor for the complete
+// caller-private document on the caller-admitted OPEN Autonomous PDB.
+func (c *Client) CloudIdentityDocument(ctx context.Context) (*sql.Rows, error) {
+	version, err := c.observedNumericVersion(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return identity.CloudIdentityDocumentRows(ctx, c.native(), identity.CloudIdentityOptions{OracleVersion: version})
+}
+
+// CloudIdentityDocumentJSON reads the complete caller-private document through
+// a separate bounded cursor.
+func (c *Client) CloudIdentityDocumentJSON(ctx context.Context, limits ...JSONLimits) (json.RawMessage, error) {
+	resolved, err := jsonLimits(limits)
+	if err != nil {
+		return nil, err
+	}
+	version, err := c.observedNumericVersion(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return identity.CloudIdentityDocumentJSON(ctx, c.native(), identity.CloudIdentityOptions{OracleVersion: version}, resolved)
+}
+
 // TableAccessStats returns the borrowed cursor for application table scans on a caller-admitted OPEN Autonomous Serverless PDB.
 // Its caller owns iteration and Close.
 func (c *Client) TableAccessStats(ctx context.Context) (*sql.Rows, error) {
