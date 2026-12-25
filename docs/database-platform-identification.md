@@ -7,14 +7,19 @@ their existing contracts.
 
 | Finding | Evidence | Interpretation |
 | --- | --- | --- |
-| Service, hardware, deployment and management | The existing classifier and its admitted inputs | Preserve each finding and its claims, including conflicts |
+| Service, hardware and management | The existing classifier and its admitted inputs | Preserve each finding and its claims, including conflicts |
+| Deployment | Existing placement claims and admitted `V$PDBS.CLOUD_IDENTITY.INFRASTRUCTURE` | Record Cloud for exact `Serverless` and retain any conflicting placement claims |
 | Autonomous model | `V$PDBS.CLOUD_IDENTITY.INFRASTRUCTURE` | `Serverless` and `Dedicated` identify the Autonomous infrastructure model |
 | Workload | `V$PDBS.CLOUD_IDENTITY.SERVICE` | Preserve the admitted `ATP`, `ADW`, `AJD` or `APEX` workload code |
 | Region | `V$PDBS.CLOUD_IDENTITY.REGION` | Preserve a well-formed region ID and enrich it on an exact catalog match |
 
-An observed model, workload or region does not establish Cloud, Cloud@Customer
-or on-premises placement. A catalog hit identifies OCI as the source of the
-region details. An unlisted but well-formed ID remains an observation without
+After current OPEN PDB admission, an exact `Serverless` model supports a Cloud
+placement claim even without region evidence. An explicit Cloud claim
+corroborates it, and a different admitted placement produces Conflict with both
+claims retained. Oracle offers `Dedicated` in public cloud and on Exadata
+Cloud@Customer, so that model alone leaves deployment Generic. Service,
+workload and region alone leave placement to the explicit claims. A catalog
+hit identifies OCI as the source of the region details. An unlisted but well-formed ID remains an observation without
 provider or location metadata. A region name, abbreviation, URL or IP address
 is insufficient to establish a region ID. An unsupported or NULL model or
 workload stays Generic. The original typed row retains all raw observations.

@@ -67,7 +67,7 @@ WHERE p.CON_ID = TO_NUMBER(SYS_CONTEXT('USERENV','CON_ID')) AND p.CON_ID > 2
   AND p.OPEN_MODE IN ('READ WRITE', 'READ ONLY', 'READ ONLY WITH APPLY')
   AND SYS_CONTEXT('USERENV','CLOUD_SERVICE') IN ('DWCS', 'OLTP', 'JDCS')`
 
-const cloudIdentitySQL = `SELECT TO_CHAR(p.CON_ID,'TM9') AS CON_ID,
+const cloudIdentityProjection = `SELECT TO_CHAR(p.CON_ID,'TM9') AS CON_ID,
        p.OPEN_MODE AS OPEN_MODE,
        SYS_CONTEXT('USERENV','SESSION_USER') AS SESSION_USER,
        SYS_CONTEXT('USERENV','ISDBA') AS ISDBA,
@@ -90,8 +90,9 @@ const cloudIdentitySQL = `SELECT TO_CHAR(p.CON_ID,'TM9') AS CON_ID,
        JSON_VALUE(p.CLOUD_IDENTITY, '$.TENANT_ACCOUNT_NAME') AS TENANT_ACCOUNT_NAME,
        JSON_QUERY(p.CLOUD_IDENTITY, '$.OUTBOUND_IP_ADDRESS') AS OUTBOUND_IP_ADDRESS,
        JSON_QUERY(p.CLOUD_IDENTITY, '$.APPLICATIONS') AS APPLICATIONS,
-       JSON_QUERY(p.CLOUD_IDENTITY, '$.AUTONOMOUS_DATA_GUARD') AS AUTONOMOUS_DATA_GUARD
-` + cloudIdentityCurrentPDB
+       JSON_QUERY(p.CLOUD_IDENTITY, '$.AUTONOMOUS_DATA_GUARD') AS AUTONOMOUS_DATA_GUARD`
+
+const cloudIdentitySQL = cloudIdentityProjection + "\n" + cloudIdentityCurrentPDB
 
 func cloudIdentityPlan(options CloudIdentityOptions) (datasetSelection, error) {
 	major, ok := oracleversion.AutonomousServiceMajor(options.OracleVersion)
@@ -150,10 +151,14 @@ func decodeCloudIdentity(result session.Result, p datasetSelection) (CloudIdenti
 	if err != nil {
 		return CloudIdentityResult{}, err
 	}
+	return decodeCloudIdentityRows(result, p.provenance, index)
+}
+
+func decodeCloudIdentityRows(result session.Result, provenance DatasetProvenance, index map[string]int) (CloudIdentityResult, error) {
 	if len(result.Rows) > 1 {
 		return CloudIdentityResult{}, ErrInvalidEvidence
 	}
-	out := CloudIdentityResult{Provenance: p.provenance, Rows: make([]CloudIdentityRow, 0, len(result.Rows))}
+	out := CloudIdentityResult{Provenance: provenance, Rows: make([]CloudIdentityRow, 0, len(result.Rows))}
 	for _, row := range result.Rows {
 		id := row[index["CON_ID"]]
 		conID, err := strconv.ParseInt(id.Text, 10, 32)

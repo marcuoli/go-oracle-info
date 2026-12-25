@@ -2,8 +2,7 @@ package platform
 
 import "regexp"
 
-// AutonomousModel identifies the Autonomous infrastructure model, independent
-// of the placement of that infrastructure.
+// AutonomousModel identifies the observed Autonomous infrastructure model.
 type AutonomousModel string
 
 const (
@@ -78,6 +77,12 @@ func Identify(observations Observations) Identification {
 		AutonomousModel: cloudIdentityFinding(model, "INFRASTRUCTURE"),
 		Workload:        cloudIdentityFinding(workload, "SERVICE"),
 		Region:          cloudIdentityFinding(region, "REGION"),
+	}
+	if model == AutonomousServerless {
+		// Use the admitted model as placement evidence alongside inventory claims.
+		result.Deployment = resolve(append(result.Deployment.Claims, Claim[Deployment]{
+			Value: DeploymentCloud, Source: SourceCloudIdentity, Reference: cloudIdentitySource + ".INFRASTRUCTURE",
+		}))
 	}
 	if details, ok := LookupOCIRegion(region); ok {
 		result.RegionDetails = &details
