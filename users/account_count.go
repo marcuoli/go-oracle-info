@@ -3,7 +3,6 @@ package users
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"strings"
 
@@ -101,20 +100,12 @@ func ReadAccountCount(ctx context.Context, reader Reader, request Request) (Acco
 
 // AccountCountRows returns the actual caller-owned native cursor, without row truncation.
 // The caller owns Next/Scan/Err/Close, budgets and source/session affinity.
+//
+//oracleinfo:json AccountCountJSON execute readJSON plan
 func AccountCountRows(ctx context.Context, q rowset.Queryer, options Options) (*sql.Rows, error) {
 	plan, err := accountCountPlan(options)
 	if err != nil {
 		return nil, err
 	}
 	return rowset.Query(ctx, q, plan.sql, plan.args...)
-}
-
-// AccountCountJSON independently consumes the same selection through shared rowset
-// lifecycle and finite encoded-byte/row budgets. No bytes are returned on failure.
-func AccountCountJSON(ctx context.Context, q rowset.Queryer, options Options, limits rowset.Limits) (json.RawMessage, error) {
-	plan, err := accountCountPlan(options)
-	if err != nil {
-		return nil, err
-	}
-	return readJSON(ctx, q, plan, limits)
 }

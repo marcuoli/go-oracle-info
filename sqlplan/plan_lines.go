@@ -3,7 +3,6 @@ package sqlplan
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -190,19 +189,12 @@ func ReadPlanLines(ctx context.Context, reader Reader, request PlanLinesRequest)
 }
 
 // PlanLinesRows returns the actual caller-owned plan cursor.
+//
+//oracleinfo:json PlanLinesJSON check sqlPerformanceJSON p decodePlanLines
 func PlanLinesRows(ctx context.Context, q rowset.Queryer, options PlanLinesOptions) (*sql.Rows, error) {
 	p, err := planLinesPlan(options)
 	if err != nil {
 		return nil, err
 	}
 	return rowset.Query(ctx, q, p.sql, p.args...)
-}
-
-// PlanLinesJSON preserves the Oracle-rendered lines in a bounded JSON rowset.
-func PlanLinesJSON(ctx context.Context, q rowset.Queryer, options PlanLinesOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := planLinesPlan(options)
-	if err != nil {
-		return nil, err
-	}
-	return sqlPerformanceJSON(ctx, q, p, limits, decodePlanLines)
 }

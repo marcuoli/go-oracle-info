@@ -49,7 +49,7 @@ func TestMetadataObservationPreservesOptionalNullAndSource(t *testing.T) {
 			options := baseOptions
 			options.IncludeExascale = extra
 			result := metadataResult(extra)
-			got, err := passwordfile.Decode(result, options)
+			got, err := passwordfile.DecodeInfo(result, options)
 			if err != nil || got.State != passwordfile.Available || got.Value == nil || got.Value.FileName.Text != " /dbs/orapwDEMO " || got.Value.Format.Text != "future" || got.Value.IsASM.Text != "FALSE" || got.Value.ContainerID.Text != "0" || got.Provenance.Source != "V$PASSWORDFILE_INFO" || got.Provenance.ExascaleColumn != extra {
 				t.Fatal(got, err)
 			}
@@ -63,18 +63,18 @@ func TestMetadataObservationPreservesOptionalNullAndSource(t *testing.T) {
 			for i := range result.Rows[0] {
 				result.Rows[0][i] = session.Value{Null: true}
 			}
-			got, err = passwordfile.Decode(result, options)
+			got, err = passwordfile.DecodeInfo(result, options)
 			if err != nil || got.State != passwordfile.Available || !got.Value.FileName.Null || !got.Value.Format.Null {
 				t.Fatal("NULL row inferred absent", got, err)
 			}
 			result.Rows = nil
-			got, err = passwordfile.Decode(result, options)
+			got, err = passwordfile.DecodeInfo(result, options)
 			if err != nil || got.State != passwordfile.NoRows || got.Value != nil {
 				t.Fatal("successful empty conflated", got, err)
 			}
 		})
 	}
-	got, err := passwordfile.Decode(metadataResult(false), passwordfile.Options{OracleVersion: "12.1.0.2.0"})
+	got, err := passwordfile.DecodeInfo(metadataResult(false), passwordfile.Options{OracleVersion: "12.1.0.2.0"})
 	if !errors.Is(err, passwordfile.ErrUnsupportedVersion) || got.State != passwordfile.Unsupported || got.Value != nil {
 		t.Fatal(got, err)
 	}
@@ -96,7 +96,7 @@ func TestMetadataRejectsMalformedWholeObservation(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			r := metadataResult(false)
 			tc.change(&r)
-			got, err := passwordfile.Decode(r, baseOptions)
+			got, err := passwordfile.DecodeInfo(r, baseOptions)
 			if !errors.Is(err, passwordfile.ErrInvalidEvidence) || got.State != passwordfile.Unavailable || got.Value != nil {
 				t.Fatal(got, err)
 			}
@@ -107,7 +107,7 @@ func TestReadMetadataReferenceFailureAndCancellation(t *testing.T) {
 	t.Parallel()
 	ref := metadataReference(t)
 	request := passwordfile.Request{Options: baseOptions, Reference: ref}
-	sql, err := passwordfile.Statement(baseOptions)
+	sql, err := passwordfile.InfoStatement(baseOptions)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -119,7 +119,7 @@ func TestReadMetadataReferenceFailureAndCancellation(t *testing.T) {
 		}
 		return metadataResult(false), nil
 	})
-	got, err := passwordfile.Read(t.Context(), reader, request)
+	got, err := passwordfile.ReadInfo(t.Context(), reader, request)
 	if err != nil || got.Value == nil || calls != 1 {
 		t.Fatal(got, err, calls)
 	}
@@ -127,7 +127,7 @@ func TestReadMetadataReferenceFailureAndCancellation(t *testing.T) {
 	reader = func(context.Context, session.Statement) (session.Result, error) {
 		return metadataResult(false), failure
 	}
-	got, err = passwordfile.Read(t.Context(), reader, request)
+	got, err = passwordfile.ReadInfo(t.Context(), reader, request)
 	if !errors.Is(err, failure) || got.State != passwordfile.Unavailable || got.Value != nil || strings.Contains(err.Error(), failure.Error()) {
 		t.Fatal(got, err)
 	}
@@ -136,7 +136,7 @@ func TestReadMetadataReferenceFailureAndCancellation(t *testing.T) {
 		cancel()
 		return metadataResult(false), nil
 	}
-	got, err = passwordfile.Read(ctx, reader, request)
+	got, err = passwordfile.ReadInfo(ctx, reader, request)
 	if !errors.Is(err, context.Canceled) || got.Value != nil {
 		t.Fatal(got, err)
 	}
@@ -145,13 +145,13 @@ func TestReadMetadataReferenceFailureAndCancellation(t *testing.T) {
 		calls++
 		return session.Result{}, nil
 	}
-	if _, err = passwordfile.Read(t.Context(), reader, passwordfile.Request{Options: baseOptions}); !errors.Is(err, passwordfile.ErrInvalidRequest) {
+	if _, err = passwordfile.ReadInfo(t.Context(), reader, passwordfile.Request{Options: baseOptions}); !errors.Is(err, passwordfile.ErrInvalidRequest) {
 		t.Fatal(err)
 	}
-	if _, err = passwordfile.Read(ctx, reader, request); !errors.Is(err, context.Canceled) {
+	if _, err = passwordfile.ReadInfo(ctx, reader, request); !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
 	}
-	if _, err = passwordfile.Read(t.Context(), reader, passwordfile.Request{Options: passwordfile.Options{OracleVersion: "11.2.0.2.0"}, Reference: ref}); !errors.Is(err, passwordfile.ErrUnsupportedVersion) {
+	if _, err = passwordfile.ReadInfo(t.Context(), reader, passwordfile.Request{Options: passwordfile.Options{OracleVersion: "11.2.0.2.0"}, Reference: ref}); !errors.Is(err, passwordfile.ErrUnsupportedVersion) {
 		t.Fatal(err)
 	}
 	if calls != 0 {
@@ -187,14 +187,14 @@ func TestNativeRowsAreBorrowedAndJSONIsIndependent(t *testing.T) {
 	step := metadataStep(true)
 	db, state := testsql.New(t, step, step)
 	spy := &metadataSpy{db: db}
-	rows, err := passwordfile.Rows(t.Context(), spy, options)
+	rows, err := passwordfile.InfoRows(t.Context(), spy, options)
 	if err != nil || rows != spy.last || !rows.Next() {
 		t.Fatal("native pointer/lifetime changed", err)
 	}
 	if err = rows.Close(); err != nil {
 		t.Fatal(err)
 	}
-	data, err := passwordfile.JSON(t.Context(), spy, options, rowset.Limits{})
+	data, err := passwordfile.InfoJSON(t.Context(), spy, options, rowset.Limits{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -218,15 +218,15 @@ func TestMetadataJSONIsAtomicAndByteBounded(t *testing.T) {
 	t.Parallel()
 	step := metadataStep(false)
 	db, _ := testsql.New(t, step, step, step)
-	data, err := passwordfile.JSON(t.Context(), db, baseOptions, rowset.Limits{})
+	data, err := passwordfile.InfoJSON(t.Context(), db, baseOptions, rowset.Limits{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	exact, err := passwordfile.JSON(t.Context(), db, baseOptions, rowset.Limits{MaxBytes: len(data)})
+	exact, err := passwordfile.InfoJSON(t.Context(), db, baseOptions, rowset.Limits{MaxBytes: len(data)})
 	if err != nil || string(exact) != string(data) {
 		t.Fatal("exact byte budget refused", err)
 	}
-	data, err = passwordfile.JSON(t.Context(), db, baseOptions, rowset.Limits{MaxBytes: len(exact) - 1})
+	data, err = passwordfile.InfoJSON(t.Context(), db, baseOptions, rowset.Limits{MaxBytes: len(exact) - 1})
 	if !errors.Is(err, rowset.ErrCapacity) || data != nil {
 		t.Fatal("overbudget success/prefix", string(data), err)
 	}
@@ -237,7 +237,7 @@ func TestMetadataJSONIsAtomicAndByteBounded(t *testing.T) {
 	}{{"terminal", func() testsql.Step { s := step; s.NextErr = failure; return s }()}, {"close", func() testsql.Step { s := step; s.CloseErr = failure; return s }()}, {"two-rows", func() testsql.Step { s := step; s.Values = append(s.Values, s.Values[0]); return s }()}} {
 		t.Run(tc.name, func(t *testing.T) {
 			db, state := testsql.New(t, tc.step)
-			got, err := passwordfile.JSON(t.Context(), db, baseOptions, rowset.Limits{})
+			got, err := passwordfile.InfoJSON(t.Context(), db, baseOptions, rowset.Limits{})
 			if err == nil || got != nil || strings.Contains(err.Error(), failure.Error()) {
 				t.Fatal("failed metadata escaped", string(got), err)
 			}
@@ -251,7 +251,7 @@ func TestMetadataJSONIsAtomicAndByteBounded(t *testing.T) {
 		})
 	}
 	db, state := testsql.New(t)
-	if _, err = passwordfile.JSON(t.Context(), db, baseOptions, rowset.Limits{MaxBytes: -1}); err == nil || len(state.Calls()) != 0 {
+	if _, err = passwordfile.InfoJSON(t.Context(), db, baseOptions, rowset.Limits{MaxBytes: -1}); err == nil || len(state.Calls()) != 0 {
 		t.Fatal("invalid budget queried", err)
 	}
 }

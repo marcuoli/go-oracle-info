@@ -3,7 +3,6 @@ package objects
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"strconv"
 	"strings"
 
@@ -145,22 +144,12 @@ func ReadViewDefinition(ctx context.Context, reader Reader, request ViewDefiniti
 
 // ViewDefinitionRows returns the actual native cursor. Callers own full
 // LONG transport, length validation, terminal errors, and closure.
+//
+//oracleinfo:json ViewDefinitionJSON validate readDatasetJSON p decodeViewDefinition p o
 func ViewDefinitionRows(ctx context.Context, q rowset.Queryer, o DefinitionOptions) (*sql.Rows, error) {
 	p, err := viewDefinitionPlan(o)
 	if err != nil {
 		return nil, err
 	}
 	return scopedDictionaryRows(ctx, q, p)
-}
-
-// ViewDefinitionJSON withholds the payload unless the full definition validates.
-func ViewDefinitionJSON(ctx context.Context, q rowset.Queryer, o DefinitionOptions, budget rowset.Limits) (json.RawMessage, error) {
-	p, err := viewDefinitionPlan(o)
-	if err != nil {
-		return nil, err
-	}
-	return readDatasetJSON(ctx, q, p, budget, func(r session.Result) error {
-		_, err := decodeViewDefinition(r, p, o)
-		return err
-	})
 }

@@ -3,7 +3,6 @@ package storage
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 
 	"github.com/marcuoli/go-oracle-session/rowset"
 	"github.com/marcuoli/go-oracle-session/session"
@@ -86,22 +85,12 @@ func ReadFileBackupModes(ctx context.Context, reader Reader, request FileHealthR
 }
 
 // FileBackupModesRows returns the caller's native cursor. The caller consumes and closes it.
+//
+//oracleinfo:json FileBackupModesJSON validate readJSON p decodeFileBackupModes p
 func FileBackupModesRows(ctx context.Context, q rowset.Queryer, options FileHealthOptions) (*sql.Rows, error) {
 	p, err := fileBackupModesPlan(options)
 	if err != nil {
 		return nil, err
 	}
 	return open(ctx, q, p)
-}
-
-// FileBackupModesJSON independently consumes and validates one complete bounded cursor.
-func FileBackupModesJSON(ctx context.Context, q rowset.Queryer, options FileHealthOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := fileBackupModesPlan(options)
-	if err != nil {
-		return nil, err
-	}
-	return readJSON(ctx, q, p, limits, func(r session.Result) error {
-		_, err := decodeFileBackupModes(r, p)
-		return err
-	})
 }

@@ -3,7 +3,7 @@ package parameters
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
+	"encoding/json/jsontext"
 	"errors"
 	"slices"
 	"strconv"
@@ -174,6 +174,8 @@ func ReadLegacyPDBStored(ctx context.Context, reader Reader, req LegacyPDBStored
 
 // LegacyPDBStoredRows returns the caller-native cursor, including the scope row
 // when an admitted PDB has no matching clauses.
+//
+//oracleinfo:json LegacyPDBStoredJSON execute encodeLegacyPDBStoredJSON plan o
 func LegacyPDBStoredRows(ctx context.Context, q rowset.Queryer, o LegacyPDBStoredOptions) (*sql.Rows, error) {
 	plan, err := legacyPDBStoredPlan(o)
 	if err != nil {
@@ -182,12 +184,7 @@ func LegacyPDBStoredRows(ctx context.Context, q rowset.Queryer, o LegacyPDBStore
 	return open(ctx, q, plan)
 }
 
-// LegacyPDBStoredJSON returns a bounded raw observation with separate root provenance.
-func LegacyPDBStoredJSON(ctx context.Context, q rowset.Queryer, o LegacyPDBStoredOptions, limits rowset.Limits) (json.RawMessage, error) {
-	plan, err := legacyPDBStoredPlan(o)
-	if err != nil {
-		return nil, err
-	}
+func encodeLegacyPDBStoredJSON(ctx context.Context, q rowset.Queryer, plan selection, o LegacyPDBStoredOptions, limits rowset.Limits) (jsontext.Value, error) {
 	provenance := struct {
 		Source  string                 `json:"source"`
 		Options LegacyPDBStoredOptions `json:"options"`

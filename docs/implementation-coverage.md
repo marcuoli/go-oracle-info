@@ -116,12 +116,12 @@ provides Statement, Decode, Read, Rows and JSON as listed in [fact APIs](fact-ap
 | database.ProductsSQL / EncryptionSQL | database.Products / EncryptionCounts |
 | database.DatafileSizeSQL / StorageSQL | storage.DatafileSize / FileNames. `storage.StorageTypeSQL` retains the original classification selector. |
 | database.SGAAllocatedSQL / PGAAllocatedSQL / PDBCountSQL | memory.SGAAllocated / memory.PGAAllocated / database.PDBCount. Allocation and admitted root scope remain distinct. |
-| storage.SGAComponents | memory.SGAComponents with the same admitted component rows and legacy storage errors |
+| storage.SGAComponents | memory.SGAComponents with the same admitted component rows and memory errors |
 | database.ParametersSQL / ParametersWithDefaultsSQL | SessionParameters / SessionParametersWithDefaults; not instance or SPFILE |
 | database.NLSDatabaseSQL / NLSInstanceSQL | Existing NLSDatabase / new NLSInstance |
 | services.NamesSQL | Names; original V$SERVICES source/filter retained |
 | objects.InvalidStatement / InventoryStatement / TotalsSQL | InvalidObjects / ObjectInventory / ObjectTotals |
-| objects.CountStatement / CountStatementWithOptions | TableCount; explicit quoted ordinary-table/workload admission |
+| objects.CountStatement | TableCount; explicit quoted ordinary-table/workload admission |
 | objects.SchemaSQL / TablesSQL / TableSQL | Schema / Tables / Table |
 | objects.TablesStatisticsSQL / TableStatisticsSQL | TablesStatistics / TableStatistics; raw optimizer estimates |
 | objects.OldestStatisticsStatement / DecodeStatistics | OldestStatistics uses existing selector/options/nullable model; new DecodeOldestStatistics/Read/native/JSON adapters |
@@ -131,7 +131,7 @@ provides Statement, Decode, Read, Rows and JSON as listed in [fact APIs](fact-ap
 | identity unknown-version VERSION bootstrap | VersionBootstrap; explicit major0 admission; no fabricated RU precision |
 | identity.OracleHomeStatement | Existing OracleHome native/JSON/property paths; do not duplicate the source |
 | identity.OracleHomeEnvironmentStatement | Procedural GET_ENV OUT binds have no native cursor; existing typed property/JSON route; never fabricate Rows |
-| memory.Statement / Decode / PDBStatement / DecodePDB / RACStatement / DecodeRAC | Read/Rows/JSON, ReadPDB/PDBRows/PDBJSON, ReadRAC/RACRows/RACJSON; preserve independent aggregate evidence |
+| memory.ParameterStatement / DecodeParameter / DirectPDBStatement / DecodeDirectPDB / RACStatement / DecodeRAC | Read/Rows/JSON, ReadPDB/PDBRows/PDBJSON, ReadRAC/RACRows/RACJSON; preserve independent aggregate evidence |
 | engineeredsystem/catalog exported selectors | Metadata / Configuration (config or info) / VisibleCellCount / Cells / Alerts / ConnectedCells; caller-admitted actual schema, raw payload/LOB/layout evidence |
 
 ## Pure and procedural responsibilities

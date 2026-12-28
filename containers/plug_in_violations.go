@@ -3,7 +3,6 @@ package containers
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"time"
 
@@ -154,6 +153,8 @@ func ReadPlugInViolations(ctx context.Context, reader Reader, request PlugInViol
 }
 
 // PlugInViolationsRows transfers the actual native cursor to its caller.
+//
+//oracleinfo:json PlugInViolationsJSON validate readJSON p decodePlugInViolations p
 func PlugInViolationsRows(ctx context.Context, q rowset.Queryer, options PlugInViolationsOptions) (*sql.Rows, error) {
 	p, err := plugInViolationsPlan(options)
 	if err != nil {
@@ -161,16 +162,4 @@ func PlugInViolationsRows(ctx context.Context, q rowset.Queryer, options PlugInV
 	}
 	rows, err := rowset.Query(ctx, q, p.sql)
 	return rows, sourceFailure(p.provenance.Source, err, true)
-}
-
-// PlugInViolationsJSON returns an independently consumed complete bounded dataset.
-func PlugInViolationsJSON(ctx context.Context, q rowset.Queryer, options PlugInViolationsOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := plugInViolationsPlan(options)
-	if err != nil {
-		return nil, err
-	}
-	return readJSON(ctx, q, p, limits, func(result session.Result) error {
-		_, err := decodePlugInViolations(result, p)
-		return err
-	})
 }

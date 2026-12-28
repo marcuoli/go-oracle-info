@@ -3,7 +3,6 @@ package oracleinfo
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 
 	"github.com/marcuoli/go-oracle-info/identity"
 	"github.com/marcuoli/go-oracle-session/rowset"
@@ -41,23 +40,12 @@ func (c *Client) OCIDatabaseName(ctx context.Context) (identity.Text, error) {
 
 // OCIDatabaseNameRows returns the caller-native one-column property cursor.
 // Its caller owns iteration, Err, Close and finite stream budgets.
+//
+//oracleinfo:json OCIDatabaseNameJSON client
 func (c *Client) OCIDatabaseNameRows(ctx context.Context) (*sql.Rows, error) {
 	version, err := c.observedNumericVersion(ctx)
 	if err != nil {
 		return nil, err
 	}
 	return identity.OCIDatabaseNameRows(ctx, c.native(), identity.OCIDatabaseNameOptions{OracleVersion: version})
-}
-
-// OCIDatabaseNameJSON reads an independent complete bounded property cursor.
-func (c *Client) OCIDatabaseNameJSON(ctx context.Context, limits ...JSONLimits) (json.RawMessage, error) {
-	resolved, err := jsonLimits(limits)
-	if err != nil {
-		return nil, err
-	}
-	version, err := c.observedNumericVersion(ctx)
-	if err != nil {
-		return nil, err
-	}
-	return identity.OCIDatabaseNameJSON(ctx, c.native(), identity.OCIDatabaseNameOptions{OracleVersion: version}, resolved)
 }

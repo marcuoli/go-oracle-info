@@ -12,7 +12,7 @@ func TestPDBStatementsBindScopeAndEffectiveValueGuards(t *testing.T) {
 	for _, parameter := range []memory.Parameter{memory.SGA, memory.PGA} {
 		t.Run(string(parameter), func(t *testing.T) {
 			for _, options := range []memory.PDBOptions{{}, {AllowInherited: true}, {AllowInherited: true, EffectiveADB: true}} {
-				statement, err := memory.PDBStatement(parameter, options)
+				statement, err := memory.DirectPDBStatement(parameter, options)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -52,7 +52,7 @@ func TestPDBStatementsBindScopeAndEffectiveValueGuards(t *testing.T) {
 func TestPDBStatementsRejectDynamicParameterNames(t *testing.T) {
 	for _, parameter := range []memory.Parameter{"", "memory_target", "sga'; SELECT password FROM users"} {
 		t.Run(string(parameter), func(t *testing.T) {
-			statement, err := memory.PDBStatement(parameter, memory.PDBOptions{})
+			statement, err := memory.DirectPDBStatement(parameter, memory.PDBOptions{})
 			if !errors.Is(err, memory.ErrUnsupportedParameter) || statement != "" {
 				t.Fatal("dynamic parameter accepted", err)
 			}

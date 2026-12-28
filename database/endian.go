@@ -3,7 +3,7 @@ package database
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
+	"github.com/marcuoli/go-oracle-info/internal/projection"
 
 	"github.com/marcuoli/go-oracle-info/internal/oracleversion"
 	"github.com/marcuoli/go-oracle-session/rowset"
@@ -103,7 +103,7 @@ func ReadEndianForRelease(ctx context.Context, reader Reader, request EndianRequ
 	if err != nil {
 		return EndianResult{}, err
 	}
-	if !validDatasetReader(reader) || request.Reference.Validate() != nil {
+	if !projection.ValidReader(reader) || request.Reference.Validate() != nil {
 		return EndianResult{}, ErrInvalidRequest
 	}
 	if err = datasetReadError(ctx, p, nil); err != nil {
@@ -123,12 +123,16 @@ func ReadEndianForRelease(ctx context.Context, reader Reader, request EndianRequ
 
 // EndianRows returns the actual caller-native cursor; its caller owns
 // Next/Scan/Err/Close, affinity, cancellation and finite stream budgets.
+//
+//oracleinfo:json EndianJSON forward
 func EndianRows(ctx context.Context, q rowset.Queryer, options EndianOptions) (*sql.Rows, error) {
 	return EndianRowsForRelease(ctx, q, options, "")
 }
 
 // EndianRowsForRelease admits the documented 10.1 and later families
 // with matching numeric version and major. Empty version retains EndianRows admission.
+//
+//oracleinfo:json EndianJSONForRelease validate readDatasetJSON p decodeDatasetEndian p
 func EndianRowsForRelease(ctx context.Context, q rowset.Queryer, options EndianOptions, version string) (*sql.Rows, error) {
 	p, err := endianDatasetPlanForRelease(options, version)
 	if err != nil {
@@ -139,22 +143,6 @@ func EndianRowsForRelease(ctx context.Context, q rowset.Queryer, options EndianO
 		return nil, &DatasetError{p.provenance.Source, err}
 	}
 	return r, nil
-}
-
-// EndianJSON consumes an independent complete cursor through shared rowset,
-// validates domain facts and publishes nothing on any failure or budget overflow.
-func EndianJSON(ctx context.Context, q rowset.Queryer, options EndianOptions, limits rowset.Limits) (json.RawMessage, error) {
-	return EndianJSONForRelease(ctx, q, options, limits, "")
-}
-
-// EndianJSONForRelease admits the documented 10.1 and later families
-// with matching numeric version and major. Empty version retains EndianJSON admission.
-func EndianJSONForRelease(ctx context.Context, q rowset.Queryer, options EndianOptions, limits rowset.Limits, version string) (json.RawMessage, error) {
-	p, err := endianDatasetPlanForRelease(options, version)
-	if err != nil {
-		return nil, err
-	}
-	return readDatasetJSON(ctx, q, p, limits, func(r session.Result) error { _, err := decodeDatasetEndian(r, p); return err })
 }
 
 // EndianSQL reads the database platform's byte order.

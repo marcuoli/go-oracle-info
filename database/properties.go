@@ -3,7 +3,6 @@ package database
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 
 	"github.com/marcuoli/go-oracle-info/internal/numeric"
 	"github.com/marcuoli/go-oracle-info/internal/oracleversion"
@@ -110,7 +109,7 @@ func ReadProperties(ctx context.Context, reader Reader, request PropertiesReques
 	if err != nil {
 		return PropertiesResult{}, err
 	}
-	if !validDatasetReader(reader) || request.Reference.Validate() != nil {
+	if !projection.ValidReader(reader) || request.Reference.Validate() != nil {
 		return PropertiesResult{}, ErrInvalidRequest
 	}
 	limits, err := rowset.Resolve(request.Limits)
@@ -136,6 +135,8 @@ func ReadProperties(ctx context.Context, reader Reader, request PropertiesReques
 }
 
 // PropertiesRows transfers the actual native cursor to its owner.
+//
+//oracleinfo:json PropertiesJSON validate readDatasetJSON p decodeProperties p
 func PropertiesRows(ctx context.Context, q rowset.Queryer, options PropertiesOptions) (*sql.Rows, error) {
 	p, err := propertiesPlan(options)
 	if err != nil {
@@ -146,16 +147,4 @@ func PropertiesRows(ctx context.Context, q rowset.Queryer, options PropertiesOpt
 		return nil, &DatasetError{p.provenance.Source, err}
 	}
 	return rows, nil
-}
-
-// PropertiesJSON consumes a separate complete bounded cursor.
-func PropertiesJSON(ctx context.Context, q rowset.Queryer, options PropertiesOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := propertiesPlan(options)
-	if err != nil {
-		return nil, err
-	}
-	return readDatasetJSON(ctx, q, p, limits, func(r session.Result) error {
-		_, err := decodeProperties(r, p)
-		return err
-	})
 }

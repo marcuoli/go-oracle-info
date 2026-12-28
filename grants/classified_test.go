@@ -3,7 +3,7 @@ package grants
 import (
 	"context"
 	"database/sql/driver"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"reflect"
 	"strings"
@@ -175,8 +175,8 @@ func TestClassifiedMembershipReadAndJSONRejectInvalidObservation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	request := Request{Options: Options{OracleMajor: 12}, Reference: ref}
-	options := ClassifiedOptions{Options: request.Options, OracleRelease: "12.2.0.1.0"}
+	request := ClassifiedRequest{Options: ClassifiedOptions{Options: Options{OracleMajor: 12}, OracleRelease: "12.2.0.1.0"}, Reference: ref}
+	options := request.Options
 	plan, err := roleMembershipsPlan(options)
 	if err != nil {
 		t.Fatal(err)
@@ -189,7 +189,7 @@ func TestClassifiedMembershipReadAndJSONRejectInvalidObservation(t *testing.T) {
 		}
 		return result, nil
 	})
-	facts, err := ReadRoleMembershipsForRelease(t.Context(), reader, request, options.OracleRelease)
+	facts, err := ReadRoleMemberships(t.Context(), reader, request)
 	if err != nil || len(facts.Records) != 1 || facts.Records[0].DelegateOption == nil ||
 		facts.Records[0].Inherited == nil || !facts.Records[0].Inherited.Null ||
 		facts.Provenance.Scope != "connected_container_dba_dictionary" {
@@ -205,9 +205,9 @@ func TestClassifiedMembershipReadAndJSONRejectInvalidObservation(t *testing.T) {
 	payload, err := RoleMembershipsJSON(t.Context(), db, options, rowset.Limits{})
 	var envelope struct {
 		Data struct {
-			Columns []rowset.Column
-			Rows    [][]*string
-		}
+			Columns []rowset.Column `json:"columns"`
+			Rows    [][]*string     `json:"rows"`
+		} `json:"data"`
 	}
 	jsonErr := json.Unmarshal(payload, &envelope)
 	data := envelope.Data
@@ -222,7 +222,7 @@ func TestClassifiedMembershipReadAndJSONRejectInvalidObservation(t *testing.T) {
 		{"GRANTEE_KIND": "USER"},
 	} {
 		result = classifiedFixture(plan, good, invalid)
-		facts, err := ReadRoleMembershipsForRelease(t.Context(), reader, request, options.OracleRelease)
+		facts, err := ReadRoleMemberships(t.Context(), reader, request)
 		if !errors.Is(err, ErrInvalidEvidence) || facts.Records != nil || facts.Provenance.Source != "" {
 			t.Fatalf("read published a valid prefix: %+v, %v", facts, err)
 		}
@@ -233,7 +233,7 @@ func TestClassifiedMembershipReadAndJSONRejectInvalidObservation(t *testing.T) {
 		cancel()
 		return result, nil
 	})
-	facts, err = ReadRoleMembershipsForRelease(cancelled, cancelling, request, options.OracleRelease)
+	facts, err = ReadRoleMemberships(cancelled, cancelling, request)
 	if !errors.Is(err, context.Canceled) || facts.Records != nil {
 		t.Fatalf("read published after cancellation: %+v, %v", facts, err)
 	}

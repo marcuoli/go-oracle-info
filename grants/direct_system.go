@@ -3,7 +3,6 @@ package grants
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"strings"
 
@@ -123,20 +122,12 @@ func ReadDirectSystem(ctx context.Context, reader Reader, request Request) (Dire
 
 // DirectSystemRows returns the actual caller-native cursor. Its caller owns
 // iteration, Err/Close, finite stream budgets, deadlines and source affinity.
+//
+//oracleinfo:json DirectSystemJSON execute readJSON p
 func DirectSystemRows(ctx context.Context, q rowset.Queryer, options Options) (*sql.Rows, error) {
 	p, err := directSystemPlan(options)
 	if err != nil {
 		return nil, err
 	}
 	return rowset.Query(ctx, q, p.sql, p.args...)
-}
-
-// DirectSystemJSON independently consumes/finalizes the selected cursor and
-// emits the standard complete dataset envelope. Any failure returns no bytes.
-func DirectSystemJSON(ctx context.Context, q rowset.Queryer, options Options, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := directSystemPlan(options)
-	if err != nil {
-		return nil, err
-	}
-	return readJSON(ctx, q, p, limits)
 }

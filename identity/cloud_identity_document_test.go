@@ -3,7 +3,7 @@ package identity
 import (
 	"context"
 	"database/sql/driver"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"reflect"
 	"strconv"
@@ -259,8 +259,8 @@ func TestCloudIdentityDocumentNativeCursorAndAtomicJSON(t *testing.T) {
 				return
 			}
 			var envelope struct {
-				Provenance DatasetProvenance
-				Data       rowset.Table
+				Provenance DatasetProvenance `json:"provenance"`
+				Data       rowset.Table      `json:"data"`
 			}
 			if err != nil || json.Unmarshal(payload, &envelope) != nil || !envelope.Provenance.Complete ||
 				len(envelope.Data.Rows) != 1 || len(envelope.Data.Rows[0]) != 26 || envelope.Data.Rows[0][24] != original ||

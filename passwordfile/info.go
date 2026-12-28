@@ -5,9 +5,8 @@ package passwordfile
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
+	"encoding/json/jsontext"
 	"errors"
-	"reflect"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -72,13 +71,13 @@ func (e *Error) Unwrap() error { return e.cause }
 
 // JSONEnvelope separates domain provenance from the ordered native rowset.
 type JSONEnvelope struct {
-	Provenance Provenance      `json:"provenance"`
-	Data       json.RawMessage `json:"data"`
+	Provenance Provenance     `json:"provenance"`
+	Data       jsontext.Value `json:"data"`
 }
 
-// Decode validates an entire source observation, retaining successful empty and
+// DecodeInfo validates an entire source observation, retaining successful empty and
 // NULL states. The documented view is singular; extra rows are invalid evidence.
-func Decode(result session.Result, options Options) (Observation, error) {
+func DecodeInfo(result session.Result, options Options) (Observation, error) {
 	plan, err := selectMetadata(options)
 	if err != nil {
 		return Observation{State: Unsupported}, err
@@ -86,15 +85,15 @@ func Decode(result session.Result, options Options) (Observation, error) {
 	return decode(result, plan)
 }
 
-// Read queries once through the admitted owned reader. No failed prefix, retry,
+// ReadInfo queries once through the admitted owned reader. No failed prefix, retry,
 // fallback, cache flush or file/credential access occurs here.
-func Read(ctx context.Context, reader Reader, request Request) (Observation, error) {
+func ReadInfo(ctx context.Context, reader Reader, request Request) (Observation, error) {
 	plan, err := selectMetadata(request.Options)
 	if err != nil {
 		return Observation{State: Unsupported}, err
 	}
 	unavailable := Observation{State: Unavailable, Provenance: plan.provenance}
-	if reader == nil || (reflect.ValueOf(reader).Kind() == reflect.Pointer && reflect.ValueOf(reader).IsNil()) || request.Reference.Validate() != nil {
+	if !projection.ValidReader(reader) || request.Reference.Validate() != nil {
 		return unavailable, ErrInvalidRequest
 	}
 	if err := ctx.Err(); err != nil {
@@ -111,9 +110,11 @@ func Read(ctx context.Context, reader Reader, request Request) (Observation, err
 	return facts, nil
 }
 
-// Rows returns the exact caller-owned native cursor; its owner must iterate,
+// InfoRows returns the exact caller-owned native cursor; its owner must iterate,
 // inspect Err, close on every path and supply stream deadlines/budgets.
-func Rows(ctx context.Context, q rowset.Queryer, options Options) (*sql.Rows, error) {
+//
+//oracleinfo:json InfoJSON execute encodeInfoJSON plan
+func InfoRows(ctx context.Context, q rowset.Queryer, options Options) (*sql.Rows, error) {
 	plan, err := selectMetadata(options)
 	if err != nil {
 		return nil, err
@@ -121,13 +122,7 @@ func Rows(ctx context.Context, q rowset.Queryer, options Options) (*sql.Rows, er
 	return open(ctx, q, plan)
 }
 
-// JSON independently reads/finalizes the same selected native source. It returns
-// nil on any error/budget failure. All bytes include provenance and escaping.
-func JSON(ctx context.Context, q rowset.Queryer, options Options, limits rowset.Limits) (json.RawMessage, error) {
-	plan, err := selectMetadata(options)
-	if err != nil {
-		return nil, err
-	}
+func encodeInfoJSON(ctx context.Context, q rowset.Queryer, plan selection, limits rowset.Limits) (jsontext.Value, error) {
 	payload, err := rowset.QueryEnvelopeJSON(ctx, rowset.OpenQuery(q, plan.sql), plan.schema, limits, rowset.EnvelopeOptions{
 		MaxRows:    1,
 		Provenance: plan.provenance,
@@ -194,31 +189,6 @@ func decode(result session.Result, plan selection) (Observation, error) {
 	return observation, nil
 }
 
-// InfoStatement is the named form of Statement.
-func InfoStatement(options Options) (string, error) {
-	return Statement(options)
-}
-
-// DecodeInfo is the named form of Decode.
-func DecodeInfo(result session.Result, options Options) (Observation, error) {
-	return Decode(result, options)
-}
-
-// ReadInfo is the named form of Read.
-func ReadInfo(ctx context.Context, reader Reader, request Request) (Observation, error) {
-	return Read(ctx, reader, request)
-}
-
-// InfoRows is the named form of Rows.
-func InfoRows(ctx context.Context, q rowset.Queryer, options Options) (*sql.Rows, error) {
-	return Rows(ctx, q, options)
-}
-
-// InfoJSON is the named form of JSON.
-func InfoJSON(ctx context.Context, q rowset.Queryer, options Options, limits rowset.Limits) (json.RawMessage, error) {
-	return JSON(ctx, q, options, limits)
-}
-
 // Options admits a numeric Oracle release and optional source column. Use
 // DefaultOptions for documented release defaults, or explicitly narrow/admit
 // the projection. No option probes/retries after a source-query failure.
@@ -251,9 +221,9 @@ type selection struct {
 	provenance Provenance
 }
 
-// Statement selects metadata only. The base projection exists from12.2.0.1;
+// InfoStatement selects metadata only. The base projection exists from12.2.0.1;
 // optional IS_EXC requires explicit column admission, not a guessed version gate.
-func Statement(options Options) (string, error) {
+func InfoStatement(options Options) (string, error) {
 	plan, err := selectMetadata(options)
 	return plan.sql, err
 }

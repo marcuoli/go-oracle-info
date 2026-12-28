@@ -3,7 +3,6 @@ package scheduler
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 
 	"github.com/marcuoli/go-oracle-info/internal/numeric"
 	"github.com/marcuoli/go-oracle-info/internal/oracleversion"
@@ -122,7 +121,7 @@ func ReadRunningJobs(ctx context.Context, reader Reader, request RunningJobsRequ
 	if err != nil {
 		return RunningJobsResult{}, err
 	}
-	if !validReader(reader) || request.Reference.Validate() != nil {
+	if !projection.ValidReader(reader) || request.Reference.Validate() != nil {
 		return RunningJobsResult{}, ErrInvalidRequest
 	}
 	limits, err := rowset.Resolve(request.Limits)
@@ -148,6 +147,8 @@ func ReadRunningJobs(ctx context.Context, reader Reader, request RunningJobsRequ
 }
 
 // RunningJobsRows transfers the caller-native cursor.
+//
+//oracleinfo:json RunningJobsJSON validate readJSON p decodeRunningJobs p
 func RunningJobsRows(ctx context.Context, q rowset.Queryer, options RunningJobsOptions) (*sql.Rows, error) {
 	p, err := runningJobsPlan(options)
 	if err != nil {
@@ -158,16 +159,4 @@ func RunningJobsRows(ctx context.Context, q rowset.Queryer, options RunningJobsO
 		return nil, &Error{p.provenance.Source, err}
 	}
 	return rows, nil
-}
-
-// RunningJobsJSON consumes a separate complete bounded cursor.
-func RunningJobsJSON(ctx context.Context, q rowset.Queryer, options RunningJobsOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := runningJobsPlan(options)
-	if err != nil {
-		return nil, err
-	}
-	return readJSON(ctx, q, p, limits, func(r session.Result) error {
-		_, err := decodeRunningJobs(r, p)
-		return err
-	})
 }

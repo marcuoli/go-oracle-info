@@ -3,7 +3,7 @@ package objects
 import (
 	"context"
 	"database/sql/driver"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"strings"
 	"testing"
@@ -112,7 +112,11 @@ func TestAllTableAccessStatsTransports(t *testing.T) {
 			}
 			continue
 		}
-		var doc struct{ Data struct{ Rows [][]any } }
+		var doc struct {
+			Data struct {
+				Rows [][]any `json:"rows"`
+			} `json:"data"`
+		}
 		if err != nil || json.Unmarshal(payload, &doc) != nil || len(doc.Data.Rows) != 1001 {
 			t.Fatal("unlimited JSON", err)
 		}

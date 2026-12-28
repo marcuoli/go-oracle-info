@@ -3,7 +3,7 @@ package grants
 import (
 	"context"
 	"database/sql/driver"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"reflect"
 	"testing"
@@ -154,11 +154,11 @@ func TestRoleCatalogNativeRowsAndJSON(t *testing.T) {
 	db, state = testsql.New(t, step)
 	payload, err := RoleCatalogJSON(t.Context(), db, version, rowset.Limits{})
 	var envelope struct {
-		Provenance RoleCatalogProvenance
+		Provenance RoleCatalogProvenance `json:"provenance"`
 		Data       struct {
-			Columns []rowset.Column
-			Rows    [][]*string
-		}
+			Columns []rowset.Column `json:"columns"`
+			Rows    [][]*string     `json:"rows"`
+		} `json:"data"`
 	}
 	if err != nil || json.Unmarshal(payload, &envelope) != nil || state.Closed() != 1 ||
 		envelope.Provenance.OracleRelease != version || !reflect.DeepEqual(envelope.Data.Columns, roleCatalog.schema) ||

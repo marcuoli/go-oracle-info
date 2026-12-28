@@ -3,7 +3,7 @@ package goldengate
 import (
 	"context"
 	"database/sql/driver"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -68,8 +68,10 @@ func TestAdministratorNativePropertiesAndJSONAreCompleteOrFailed(t *testing.T) {
 			payload, err := AdministratorsJSON(jsonCtx, db, request.OracleVersion, limits)
 			if failure == "valid" {
 				var got struct {
-					Provenance Provenance
-					Data       struct{ Rows [][]any }
+					Provenance Provenance `json:"provenance"`
+					Data       struct {
+						Rows [][]any `json:"rows"`
+					} `json:"data"`
 				}
 				if err != nil || json.Unmarshal(payload, &got) != nil || len(got.Data.Rows) != 20 || got.Data.Rows[19][0] != "Quoted Admin 19" || got.Data.Rows[19][2] != nil || !got.Provenance.Complete || state.Closed() != 1 {
 					t.Fatalf("JSON source changed %s %v", payload, err)

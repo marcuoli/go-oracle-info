@@ -3,7 +3,6 @@ package identity
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 
 	"github.com/marcuoli/go-oracle-info/internal/numeric"
 	"github.com/marcuoli/go-oracle-info/internal/oracleversion"
@@ -101,7 +100,7 @@ func ReadGlobalName(ctx context.Context, reader Reader, request GlobalNameReques
 	if err != nil {
 		return GlobalNameResult{}, err
 	}
-	if !validDatasetReader(reader) || request.Reference.Validate() != nil {
+	if !projection.ValidReader(reader) || request.Reference.Validate() != nil {
 		return GlobalNameResult{}, ErrInvalidRequest
 	}
 	limits, err := rowset.Resolve(request.Limits)
@@ -127,6 +126,8 @@ func ReadGlobalName(ctx context.Context, reader Reader, request GlobalNameReques
 }
 
 // GlobalNameRows transfers the actual native cursor to its owner.
+//
+//oracleinfo:json GlobalNameJSON validate readDatasetJSON p decodeGlobalName p
 func GlobalNameRows(ctx context.Context, q rowset.Queryer, options GlobalNameOptions) (*sql.Rows, error) {
 	p, err := globalNamePlan(options)
 	if err != nil {
@@ -137,16 +138,4 @@ func GlobalNameRows(ctx context.Context, q rowset.Queryer, options GlobalNameOpt
 		return nil, &DatasetError{p.provenance.Source, err}
 	}
 	return rows, nil
-}
-
-// GlobalNameJSON consumes a separate complete bounded cursor.
-func GlobalNameJSON(ctx context.Context, q rowset.Queryer, options GlobalNameOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := globalNamePlan(options)
-	if err != nil {
-		return nil, err
-	}
-	return readDatasetJSON(ctx, q, p, limits, func(r session.Result) error {
-		_, err := decodeGlobalName(r, p)
-		return err
-	})
 }

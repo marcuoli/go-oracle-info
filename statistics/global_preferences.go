@@ -3,7 +3,6 @@ package statistics
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
@@ -125,19 +124,12 @@ func ReadGlobalPreferences(ctx context.Context, reader Reader, request Request[G
 }
 
 // GlobalPreferencesRows transfers the actual caller-native cursor.
+//
+//oracleinfo:json GlobalPreferencesJSON execute p.json
 func GlobalPreferencesRows(ctx context.Context, q rowset.Queryer, options GlobalPreferencesOptions) (*sql.Rows, error) {
 	p, err := globalPreferencesPlan(options)
 	if err != nil {
 		return nil, err
 	}
 	return p.rows(ctx, q)
-}
-
-// GlobalPreferencesJSON consumes a separate cursor within the supplied bounds.
-func GlobalPreferencesJSON(ctx context.Context, q rowset.Queryer, options GlobalPreferencesOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := globalPreferencesPlan(options)
-	if err != nil {
-		return nil, err
-	}
-	return p.json(ctx, q, limits)
 }

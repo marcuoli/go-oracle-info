@@ -29,8 +29,8 @@ count cap on each layer that owns one.
 | Table scans | Unsupported | Unsupported | Serverless PDB | Unsupported | Unsupported | Serverless PDB |
 
 For [V$CELL](https://docs.oracle.com/en/engineered-systems/exadata-database-machine/sagug/using-v-cell-gv-cell-views-display-oracle-exadata-storage-server-identification.html)
-the caller verifies visibility and the presence or confirmed absence of
-`CELL_TYPE`. The compatibility SQL builder has no version input. Its caller
+use [ReadCellInventory](source-resolution.md) to select the layout automatically.
+Raw single-statement callers verify visibility and CELL_TYPE capability. The compatibility SQL builder has no version input. Its caller
 owns admission. The typed selector rejects unsupported numeric majors.
 No local observation establishes cluster-wide inventory.
 

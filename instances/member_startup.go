@@ -3,7 +3,7 @@ package instances
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
+	"encoding/json/jsontext"
 	"errors"
 	"time"
 
@@ -133,6 +133,8 @@ func ReadMemberStartup(ctx context.Context, reader Reader, request MemberStartup
 }
 
 // MemberStartupRows transfers the actual caller-native cursor.
+//
+//oracleinfo:json MemberStartupJSON execute encodeMemberStartupJSON plan options
 func MemberStartupRows(ctx context.Context, q rowset.Queryer, options MemberStartupOptions) (*sql.Rows, error) {
 	plan, err := memberStartupPlan(options)
 	if err != nil {
@@ -141,12 +143,7 @@ func MemberStartupRows(ctx context.Context, q rowset.Queryer, options MemberStar
 	return open(ctx, q, plan)
 }
 
-// MemberStartupJSON independently consumes and validates a bounded cursor.
-func MemberStartupJSON(ctx context.Context, q rowset.Queryer, options MemberStartupOptions, limits rowset.Limits) (json.RawMessage, error) {
-	plan, err := memberStartupPlan(options)
-	if err != nil {
-		return nil, err
-	}
+func encodeMemberStartupJSON(ctx context.Context, q rowset.Queryer, plan selection, options MemberStartupOptions, limits rowset.Limits) (jsontext.Value, error) {
 	p := VisibilityProvenance{Provenance: plan.provenance, OracleVersion: options.OracleVersion, Complete: true}
 	payload, err := rowset.QueryEnvelopeJSON(ctx, rowset.OpenQuery(q, plan.sql), plan.schema, limits, rowset.EnvelopeOptions{
 		Provenance: p,

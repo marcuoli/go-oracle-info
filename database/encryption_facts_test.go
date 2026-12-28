@@ -3,7 +3,8 @@ package database
 import (
 	"context"
 	"database/sql/driver"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"strings"
 	"testing"
@@ -27,7 +28,7 @@ func TestEncryptionSourcesAreIndependentAndScoped(t *testing.T) {
 		{"root_columns", 26, true, ColumnEncryption, "CDB_ENCRYPTED_COLUMNS"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			sql, err := EncryptionStatementWithOptions(EncryptionOptions{OracleMajor: tc.major, Root: tc.root, Kind: tc.kind})
+			sql, err := EncryptionStatement(EncryptionOptions{OracleMajor: tc.major, Root: tc.root, Kind: tc.kind})
 			if err != nil || !strings.Contains(sql, "FROM "+tc.source) || strings.Contains(sql, "V$ENCRYPTED_TABLESPACES") {
 				t.Fatal("wrong scope or mounted-unsafe fallback", sql, err)
 			}
@@ -62,7 +63,7 @@ func TestEncryptionRejectsInvalidOrFailedEvidence(t *testing.T) {
 			}
 		})
 	}
-	if _, err := EncryptionStatement(11, true, TablespaceEncryption); err == nil {
+	if _, err := EncryptionStatement(EncryptionOptions{OracleMajor: 11, Root: true, Kind: TablespaceEncryption}); err == nil {
 		t.Fatal("11g accepted CDB-root scope")
 	}
 	ctx, cancel := context.WithCancel(t.Context())
@@ -74,7 +75,7 @@ func TestEncryptionRejectsInvalidOrFailedEvidence(t *testing.T) {
 	}
 }
 func TestEncryptionJSONOwnsCursorAndPublishesNoFailurePrefix(t *testing.T) {
-	sql, _ := EncryptionStatement(19, true, ColumnEncryption)
+	sql, _ := EncryptionStatement(EncryptionOptions{OracleMajor: 19, Root: true, Kind: ColumnEncryption})
 	failure := errors.New("terminal failure")
 	for _, tc := range []struct {
 		name        string
@@ -86,14 +87,16 @@ func TestEncryptionJSONOwnsCursorAndPublishesNoFailurePrefix(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			db, state := testsql.New(t, testsql.Step{SQL: sql, Columns: []string{"ENCRYPTED_COUNT", "UNKNOWN_COUNT"}, Values: [][]driver.Value{{tc.value, "0"}}, NextErr: tc.next, CloseErr: tc.close})
-			payload, err := EncryptionJSONWithOptions(t.Context(), db, EncryptionOptions{OracleMajor: 19, Root: true, Kind: ColumnEncryption}, rowset.Limits{MaxRows: 2, MaxBytes: 4096})
+			payload, err := EncryptionJSON(t.Context(), db, EncryptionOptions{OracleMajor: 19, Root: true, Kind: ColumnEncryption}, rowset.Limits{MaxRows: 2, MaxBytes: 4096})
 			if tc.fail {
 				if err == nil || len(payload) != 0 {
 					t.Fatal("failed JSON published", string(payload), err)
 				}
 			} else {
 				var envelope struct {
-					Data struct{ Rows [][]json.RawMessage }
+					Data struct {
+						Rows [][]jsontext.Value `json:"rows"`
+					} `json:"data"`
 				}
 				if decodeErr := json.Unmarshal(payload, &envelope); err != nil || decodeErr != nil || len(envelope.Data.Rows) != 1 || len(envelope.Data.Rows[0]) != 2 || string(envelope.Data.Rows[0][0]) != "0" {
 					t.Fatal("numeric measured zero lost", string(payload), err, decodeErr)

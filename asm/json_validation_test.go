@@ -3,7 +3,8 @@ package asm
 import (
 	"context"
 	"database/sql/driver"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"github.com/marcuoli/go-oracle-info/internal/testsql"
 	"github.com/marcuoli/go-oracle-session/rowset"
@@ -18,17 +19,17 @@ func TestJSONDomainAdmissionParity(t *testing.T) {
 		name          string
 		plan          func() (selection, error)
 		decode        func(session.Result) error
-		json          func(rowset.Queryer) (json.RawMessage, error)
+		json          func(rowset.Queryer) (jsontext.Value, error)
 		column, value string
 		single        bool
 	}{
 		{name: "unselected-instance", plan: func() (selection, error) {
 			return clientsPlan(options.OracleMajor, options.Filter)
 		}, decode: func(r session.Result) error {
-			_, e := DecodeClientsWithOptions(r, options)
+			_, e := DecodeClients(r, options)
 			return e
-		}, json: func(q rowset.Queryer) (json.RawMessage, error) {
-			return ClientsJSONWithOptions(t.Context(), q, options, limits)
+		}, json: func(q rowset.Queryer) (jsontext.Value, error) {
+			return ClientsJSON(t.Context(), q, options, limits)
 		}, column: "INST_ID", value: "2"},
 	}
 	for _, tc := range cases {
@@ -107,11 +108,15 @@ func TestJSONDomainValidationPreservesRawASMVersionAndNull(t *testing.T) {
 		}
 	}
 	db, _ := testsql.New(t, step)
-	payload, err := ClientsJSON(context.Background(), db, 19, filter, rowset.Limits{MaxRows: 1, MaxBytes: 16384})
+	payload, err := ClientsJSON(context.Background(), db, ClientsOptions{OracleMajor: 19, Filter: filter}, rowset.Limits{MaxRows: 1, MaxBytes: 16384})
 	if err != nil {
 		t.Fatal(err)
 	}
-	var envelope struct{ Data struct{ Rows [][]any } }
+	var envelope struct {
+		Data struct {
+			Rows [][]any `json:"rows"`
+		} `json:"data"`
+	}
 	if err = json.Unmarshal(payload, &envelope); err != nil {
 		t.Fatal(err)
 	}

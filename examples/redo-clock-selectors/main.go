@@ -3,7 +3,8 @@
 package main
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"flag"
 	"os"
 
@@ -22,7 +23,7 @@ func main() {
 		OracleMajor int    `json:"oracle_major"`
 		SQL         string `json:"sql"`
 	}{*major, statement}
-	if json.NewEncoder(os.Stdout).Encode(selected) != nil {
+	if json.MarshalEncode(jsontext.NewEncoder(os.Stdout, json.FormatNilSliceAsNull(true), jsontext.EscapeForHTML(true), jsontext.EscapeForJS(true)), selected) != nil {
 		os.Exit(1)
 	}
 }

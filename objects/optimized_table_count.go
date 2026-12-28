@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/marcuoli/go-oracle-info/internal/oracleversion"
 	"github.com/marcuoli/go-oracle-info/internal/projection"
 	"github.com/marcuoli/go-oracle-session/rowset"
 	"github.com/marcuoli/go-oracle-session/session"
@@ -95,7 +96,7 @@ func ReadOptimizedTableCount(ctx context.Context, reader Reader, request Optimiz
 	if err != nil {
 		return OptimizedTableCountResult{}, err
 	}
-	if degree < 0 || degree > MaxParallelDegree || !validDatasetReader(reader) ||
+	if degree < 0 || degree > MaxParallelDegree || !projection.ValidReader(reader) ||
 		request.Reference.Validate() != nil || (degree > 0 && request.MetadataReference.Validate() != nil) {
 		return OptimizedTableCountResult{}, ErrInvalidRequest
 	}
@@ -210,4 +211,32 @@ func safeCountIndexHintName(name string) bool {
 		return false
 	}
 	return true
+}
+
+// TableCountMetadataUnsupported means that the requested hint was omitted
+// before execution because its metadata plan does not cover this release.
+const TableCountMetadataUnsupported TableCountMetadata = "unsupported_release"
+
+// ReadOptimizedTableCountForRelease selects the exact unhinted count on older
+// releases. A failed statement never causes a second table scan.
+func ReadOptimizedTableCountForRelease(ctx context.Context, r Reader, req OptimizedTableCountRequest, version string) (OptimizedTableCountResult, error) {
+	o := req.Options
+	if !oracleversion.MatchesFamily(version, o.OracleMajor, 9, 2) {
+		return OptimizedTableCountResult{}, ErrUnsupportedVersion
+	}
+	if o.ParallelDegree < 0 || o.ParallelDegree > MaxParallelDegree {
+		return OptimizedTableCountResult{}, ErrInvalidRequest
+	}
+	if datasetMajor(o.OracleMajor) == nil {
+		return ReadOptimizedTableCount(ctx, r, req)
+	}
+	fact, err := ReadExactCount(ctx, r, ExactCountRequest{Options: ExactCountOptions{OracleVersion: version, Owner: o.Owner, Table: o.Table}, Reference: req.Reference})
+	if err != nil {
+		return OptimizedTableCountResult{}, err
+	}
+	metadata := TableCountMetadataNotRequested
+	if o.ParallelDegree > 0 {
+		metadata = TableCountMetadataUnsupported
+	}
+	return OptimizedTableCountResult{TableCountResult: TableCountResult{Provenance: fact.Provenance.DatasetProvenance, Rows: []TableCountRow{{Count: fact.Count}}}, Strategy: TableCountOptimizer, Metadata: metadata}, nil
 }

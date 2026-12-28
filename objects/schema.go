@@ -3,7 +3,7 @@ package objects
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
+	"github.com/marcuoli/go-oracle-info/internal/projection"
 	"strings"
 
 	"github.com/marcuoli/go-oracle-info/internal/oracleversion"
@@ -117,7 +117,7 @@ func ReadSchemaForRelease(ctx context.Context, reader Reader, request SchemaRequ
 	if err != nil {
 		return SchemaResult{}, err
 	}
-	if !validDatasetReader(reader) || request.Reference.Validate() != nil {
+	if !projection.ValidReader(reader) || request.Reference.Validate() != nil {
 		return SchemaResult{}, ErrInvalidRequest
 	}
 	if err = datasetReadError(ctx, p, nil); err != nil {
@@ -137,12 +137,16 @@ func ReadSchemaForRelease(ctx context.Context, reader Reader, request SchemaRequ
 
 // SchemaRows returns the actual caller-native cursor; its caller owns
 // Next/Scan/Err/Close, affinity, cancellation and finite stream budgets.
+//
+//oracleinfo:json SchemaJSON forward
 func SchemaRows(ctx context.Context, q rowset.Queryer, options SchemaOptions) (*sql.Rows, error) {
 	return SchemaRowsForRelease(ctx, q, options, "")
 }
 
 // SchemaRowsForRelease admits the documented 9.2 and later families
 // with matching numeric version and major. Empty version retains SchemaRows admission.
+//
+//oracleinfo:json SchemaJSONForRelease validate readDatasetJSON p decodeDatasetSchema p
 func SchemaRowsForRelease(ctx context.Context, q rowset.Queryer, options SchemaOptions, version string) (*sql.Rows, error) {
 	p, err := schemaDatasetPlanForRelease(options, version)
 	if err != nil {
@@ -153,22 +157,6 @@ func SchemaRowsForRelease(ctx context.Context, q rowset.Queryer, options SchemaO
 		return nil, &DatasetError{p.provenance.Source, err}
 	}
 	return r, nil
-}
-
-// SchemaJSON consumes an independent complete cursor through shared rowset,
-// validates domain facts and publishes nothing on any failure or budget overflow.
-func SchemaJSON(ctx context.Context, q rowset.Queryer, options SchemaOptions, limits rowset.Limits) (json.RawMessage, error) {
-	return SchemaJSONForRelease(ctx, q, options, limits, "")
-}
-
-// SchemaJSONForRelease admits the documented 9.2 and later families
-// with matching numeric version and major. Empty version retains SchemaJSON admission.
-func SchemaJSONForRelease(ctx context.Context, q rowset.Queryer, options SchemaOptions, limits rowset.Limits, version string) (json.RawMessage, error) {
-	p, err := schemaDatasetPlanForRelease(options, version)
-	if err != nil {
-		return nil, err
-	}
-	return readDatasetJSON(ctx, q, p, limits, func(r session.Result) error { _, err := decodeDatasetSchema(r, p); return err })
 }
 
 // SchemaSQL looks up the exact bound schema (:1).

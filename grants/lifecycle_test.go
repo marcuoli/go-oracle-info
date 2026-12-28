@@ -3,7 +3,7 @@ package grants
 import (
 	"context"
 	"database/sql/driver"
-	"encoding/json"
+	"encoding/json/jsontext"
 	"errors"
 	"strings"
 	"testing"
@@ -181,7 +181,7 @@ func TestNativeCursorAndJSONFailureOwnership(t *testing.T) {
 	}
 	db, _ = testsql.New(t, testsql.Step{Columns: r.Columns, Values: [][]driver.Value{values}})
 	data, err := RoleJSON(t.Context(), db, options, rowset.Limits{})
-	if err != nil || !json.Valid(data) || !strings.Contains(string(data), "provenance") {
+	if err != nil || !jsontext.Value(data).IsValid() || !strings.Contains(string(data), "provenance") {
 		t.Fatal(string(data), err)
 	}
 	ctx, cancel := context.WithCancel(t.Context())

@@ -3,7 +3,8 @@ package objects
 import (
 	"context"
 	"database/sql/driver"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"reflect"
@@ -177,8 +178,10 @@ func TestStructureCursors(t *testing.T) {
 	}
 	body, err := ObjectStructureJSON(t.Context(), db, o, rowset.Limits{})
 	var result struct {
-		Provenance DatasetProvenance
-		Data       struct{ Rows [][]json.RawMessage }
+		Provenance DatasetProvenance `json:"provenance"`
+		Data       struct {
+			Rows [][]jsontext.Value `json:"rows"`
+		} `json:"data"`
 	}
 	if err != nil || state.Closed() != 2 || json.Unmarshal(body, &result) != nil || !result.Provenance.Complete || len(result.Data.Rows) != 1 || string(result.Data.Rows[0][4]) != "1" || string(result.Data.Rows[0][10]) != "\"100\"" {
 		t.Fatalf("envelope %s %v", body, err)

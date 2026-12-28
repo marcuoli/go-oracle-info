@@ -3,7 +3,7 @@ package identity
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
+	"github.com/marcuoli/go-oracle-info/internal/projection"
 
 	"github.com/marcuoli/go-oracle-info/internal/oracleversion"
 	"github.com/marcuoli/go-oracle-session/rowset"
@@ -85,7 +85,7 @@ func ReadSessionServiceName(ctx context.Context, reader Reader, request SessionS
 	if err != nil {
 		return SessionServiceNameResult{}, err
 	}
-	if !validDatasetReader(reader) || request.Reference.Validate() != nil {
+	if !projection.ValidReader(reader) || request.Reference.Validate() != nil {
 		return SessionServiceNameResult{}, ErrInvalidRequest
 	}
 	if err = datasetReadError(ctx, plan, nil); err != nil {
@@ -105,6 +105,8 @@ func ReadSessionServiceName(ctx context.Context, reader Reader, request SessionS
 
 // SessionServiceNameRows returns the caller-native cursor. The caller owns its
 // iteration, close, session affinity and stream budget.
+//
+//oracleinfo:json SessionServiceNameJSON validate readDatasetJSON plan decodeSessionServiceName plan
 func SessionServiceNameRows(ctx context.Context, q rowset.Queryer, options SessionServiceNameOptions) (*sql.Rows, error) {
 	plan, err := sessionServiceNamePlan(options)
 	if err != nil {
@@ -115,17 +117,4 @@ func SessionServiceNameRows(ctx context.Context, q rowset.Queryer, options Sessi
 		return nil, &DatasetError{Source: plan.provenance.Source, cause: err}
 	}
 	return rows, nil
-}
-
-// SessionServiceNameJSON independently consumes the selected source through a
-// bounded native cursor and returns no JSON on query, validation or close failure.
-func SessionServiceNameJSON(ctx context.Context, q rowset.Queryer, options SessionServiceNameOptions, limits rowset.Limits) (json.RawMessage, error) {
-	plan, err := sessionServiceNamePlan(options)
-	if err != nil {
-		return nil, err
-	}
-	return readDatasetJSON(ctx, q, plan, limits, func(result session.Result) error {
-		_, err := decodeSessionServiceName(result, plan)
-		return err
-	})
 }

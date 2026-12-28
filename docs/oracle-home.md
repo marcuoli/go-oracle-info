@@ -6,6 +6,11 @@ JSON counterpart. Both retain the selected source, inference flag and every
 fallback attempt. identity.ReadOracleHome(ctx, reader, request) uses an existing
 admitted complete-result reader without opening or moving connections.
 
+Applications should ask once. Do not call the SQL dataset first and retry
+with the property. That repeats work and may observe a different instant.
+The dataset exists for consumers that require native columns or cursor control.
+See [collection companions](companion-generation.md) for the general policy.
+
 ## Fallback order
 
 1. Oracle 12c+: documented SYS_CONTEXT('USERENV','ORACLE_HOME').
@@ -37,7 +42,7 @@ USERENV values onto GV$INSTANCE rows.
 
 Client.OracleHomeRows(ctx) and Client.OracleHomeRowsJSON(ctx, limits...) expose
 the matching release-selected SQL dataset without procedural fallback. Their
-functional counterparts are identity.OracleHomeRows and OracleHomeRowsJSON.
+functional counterparts are identity.OracleHomeRows and identity.OracleHomeJSON.
 Rows is the actual native *sql.Rows: callers own Next/Scan/Err/Close and budgets.
 A procedural OUT-bind result cannot be fabricated into a native cursor.
 

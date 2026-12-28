@@ -2,7 +2,7 @@ package oracleinfo_test
 
 import (
 	"database/sql/driver"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	info "github.com/marcuoli/go-oracle-info"
 	"github.com/marcuoli/go-oracle-info/goldengate"
@@ -28,8 +28,8 @@ func TestGoldenGatePropertiesAndCompanions(t *testing.T) {
 		}
 	})
 	t.Run("native", func(t *testing.T) {
-		checkClientCursorPair(t, append(versionSteps("19"), administratorStep(t)),
-			(*info.Client).GoldenGateAdministratorsRows, (*info.Client).GoldenGateAdministrators)
+		checkClientCursor(t, append(versionSteps("19"), administratorStep(t)),
+			(*info.Client).GoldenGateAdministrators)
 	})
 	t.Run("propertiesJSON", func(t *testing.T) {
 		db, _ := testsql.New(t, append(versionSteps("19"), administratorStep(t))...)
@@ -43,8 +43,10 @@ func TestGoldenGatePropertiesAndCompanions(t *testing.T) {
 		db, _ := testsql.New(t, append(versionSteps("19"), administratorStep(t))...)
 		data, err := info.New(db).GoldenGateAdministratorsJSON(t.Context())
 		var got struct {
-			Provenance goldengate.Provenance
-			Data       struct{ Rows [][]any }
+			Provenance goldengate.Provenance `json:"provenance"`
+			Data       struct {
+				Rows [][]any `json:"rows"`
+			} `json:"data"`
 		}
 		if err != nil || json.Unmarshal(data, &got) != nil || !got.Provenance.Complete || len(got.Data.Rows) != 2 || got.Data.Rows[1][0] != "Case Sensitive Admin" || got.Data.Rows[1][2] != nil {
 			t.Fatalf("wrong native JSON %s %v", data, err)

@@ -3,7 +3,6 @@ package containers
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"regexp"
 	"time"
@@ -151,6 +150,8 @@ func ReadResourceSamples(ctx context.Context, reader Reader, request ResourceSam
 }
 
 // ResourceSamplesRows returns the actual cursor, with its lifetime owned by the caller.
+//
+//oracleinfo:json ResourceSamplesJSON validate readJSON p decodeResourceSamples p
 func ResourceSamplesRows(ctx context.Context, q rowset.Queryer, options ResourceOptions) (*sql.Rows, error) {
 	p, err := resourceSamplesPlan(options)
 	if err != nil {
@@ -158,16 +159,4 @@ func ResourceSamplesRows(ctx context.Context, q rowset.Queryer, options Resource
 	}
 	rows, err := rowset.Query(ctx, q, p.sql)
 	return rows, sourceFailure(p.provenance.Source, err, true)
-}
-
-// ResourceSamplesJSON returns one complete bounded native observation.
-func ResourceSamplesJSON(ctx context.Context, q rowset.Queryer, options ResourceOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := resourceSamplesPlan(options)
-	if err != nil {
-		return nil, err
-	}
-	return readJSON(ctx, q, p, limits, func(result session.Result) error {
-		_, err := decodeResourceSamples(result, p)
-		return err
-	})
 }

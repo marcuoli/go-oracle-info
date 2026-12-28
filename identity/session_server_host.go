@@ -3,7 +3,7 @@ package identity
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
+	"github.com/marcuoli/go-oracle-info/internal/projection"
 
 	"github.com/marcuoli/go-oracle-info/internal/oracleversion"
 	"github.com/marcuoli/go-oracle-session/rowset"
@@ -106,7 +106,7 @@ func ReadSessionServerHost(ctx context.Context, reader Reader, request SessionSe
 	if err != nil {
 		return SessionServerHostResult{}, err
 	}
-	if !validDatasetReader(reader) || request.Reference.Validate() != nil {
+	if !projection.ValidReader(reader) || request.Reference.Validate() != nil {
 		return SessionServerHostResult{}, ErrInvalidRequest
 	}
 	if err = datasetReadError(ctx, p, nil); err != nil {
@@ -126,6 +126,8 @@ func ReadSessionServerHost(ctx context.Context, reader Reader, request SessionSe
 
 // SessionServerHostRows returns the actual native cursor. The caller owns its
 // iteration, close, session affinity and stream budget.
+//
+//oracleinfo:json SessionServerHostJSON validate readDatasetJSON p decodeSessionServerHost p
 func SessionServerHostRows(ctx context.Context, q rowset.Queryer, options SessionServerHostOptions) (*sql.Rows, error) {
 	p, err := sessionServerHostPlan(options)
 	if err != nil {
@@ -136,17 +138,4 @@ func SessionServerHostRows(ctx context.Context, q rowset.Queryer, options Sessio
 		return nil, &DatasetError{Source: p.provenance.Source, cause: err}
 	}
 	return rows, nil
-}
-
-// SessionServerHostJSON independently consumes a bounded native cursor.
-// A query, validation, cancellation, close or capacity failure returns nil JSON.
-func SessionServerHostJSON(ctx context.Context, q rowset.Queryer, options SessionServerHostOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := sessionServerHostPlan(options)
-	if err != nil {
-		return nil, err
-	}
-	return readDatasetJSON(ctx, q, p, limits, func(result session.Result) error {
-		_, err := decodeSessionServerHost(result, p)
-		return err
-	})
 }

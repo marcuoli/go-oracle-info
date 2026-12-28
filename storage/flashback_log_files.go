@@ -3,7 +3,6 @@ package storage
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 
 	"github.com/marcuoli/go-oracle-info/internal/oracleversion"
 	"github.com/marcuoli/go-oracle-session/rowset"
@@ -106,22 +105,12 @@ func ReadFlashbackLogFiles(ctx context.Context, reader Reader, request PhysicalF
 }
 
 // FlashbackLogFilesRows transfers the actual caller-native cursor.
+//
+//oracleinfo:json FlashbackLogFilesJSON validate readJSON p decodeFlashbackLogFiles p
 func FlashbackLogFilesRows(ctx context.Context, q rowset.Queryer, options PhysicalFileOptions) (*sql.Rows, error) {
 	p, err := flashbackLogFilesPlan(options)
 	if err != nil {
 		return nil, err
 	}
 	return open(ctx, q, p)
-}
-
-// FlashbackLogFilesJSON independently consumes a cursor and returns complete bounded JSON.
-func FlashbackLogFilesJSON(ctx context.Context, q rowset.Queryer, options PhysicalFileOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := flashbackLogFilesPlan(options)
-	if err != nil {
-		return nil, err
-	}
-	return readJSON(ctx, q, p, limits, func(result session.Result) error {
-		_, err := decodeFlashbackLogFiles(result, p)
-		return err
-	})
 }

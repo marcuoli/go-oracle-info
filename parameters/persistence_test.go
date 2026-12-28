@@ -2,7 +2,8 @@ package parameters_test
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"reflect"
 	"strings"
@@ -223,7 +224,7 @@ func TestEvaluatePersistenceRetainsIndependentMembersAndProvenance(t *testing.T)
 func TestPersistenceJSONAndCancellationAreAtomic(t *testing.T) {
 	r := persistenceFixture()
 	payload, err := parameters.PersistenceJSON(t.Context(), r, rowset.Limits{MaxRows: 100, MaxBytes: 32768})
-	if err != nil || !json.Valid(payload) || !strings.Contains(string(payload), "matches") {
+	if err != nil || !jsontext.Value(payload).IsValid() || !strings.Contains(string(payload), "matches") {
 		t.Fatal(string(payload), err)
 	}
 	payload, err = parameters.PersistenceJSON(t.Context(), r, rowset.Limits{MaxRows: 1, MaxBytes: 32768})
@@ -523,7 +524,7 @@ func TestEvaluatePersistenceAdmittedRootWholeAndRootRows(t *testing.T) {
 				t.Fatal("root applicability/raw scope changed", f, err)
 			}
 			payload, err := parameters.PersistenceJSON(t.Context(), r, rowset.Limits{MaxRows: 100, MaxBytes: 32768})
-			if err != nil || !json.Valid(payload) {
+			if err != nil || !jsontext.Value(payload).IsValid() {
 				t.Fatal("root JSON failed", err)
 			}
 			var parsed parameters.PersistenceReport

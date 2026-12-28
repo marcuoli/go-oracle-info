@@ -3,7 +3,6 @@ package redo
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 
 	"github.com/marcuoli/go-oracle-info/internal/datetime"
@@ -42,8 +41,8 @@ type GroupsResult struct {
 }
 
 // GroupsStatement selects the reviewed source without SQL row truncation.
-func GroupsStatement(major int, filter Filter) (string, []any, error) {
-	plan, err := groupsPlan(major, filter)
+func GroupsStatement(selectionOptions LogOptions) (string, []any, error) {
+	plan, err := groupsPlan(selectionOptions.OracleMajor, selectionOptions.Filter)
 	return plan.sql, plan.args, err
 }
 
@@ -107,8 +106,8 @@ func groupsPlan(major int, filter Filter) (selection, error) {
 }
 
 // DecodeGroups validates every supplied row before publishing any typed slice.
-func DecodeGroups(result session.Result, major int, filter Filter) (GroupsResult, error) {
-	plan, err := groupsPlan(major, filter)
+func DecodeGroups(result session.Result, selectionOptions LogOptions) (GroupsResult, error) {
+	plan, err := groupsPlan(selectionOptions.OracleMajor, selectionOptions.Filter)
 	if err != nil {
 		return GroupsResult{}, err
 	}
@@ -163,40 +162,12 @@ func ReadGroups(ctx context.Context, reader Reader, request Request) (GroupsResu
 
 // GroupsRows returns the actual native cursor; callers own iteration, Err,
 // Close, deadlines and finite stream budgets. There is no implicit SQL limit.
-func GroupsRows(ctx context.Context, q rowset.Queryer, major int, filter Filter) (*sql.Rows, error) {
-	plan, err := groupsPlan(major, filter)
+//
+//oracleinfo:json GroupsJSON validate readJSON plan decodeGroups plan
+func GroupsRows(ctx context.Context, q rowset.Queryer, selectionOptions LogOptions) (*sql.Rows, error) {
+	plan, err := groupsPlan(selectionOptions.OracleMajor, selectionOptions.Filter)
 	if err != nil {
 		return nil, err
 	}
 	return open(ctx, q, plan)
-}
-
-// GroupsJSON consumes its own identical cursor through shared rowset lifecycle
-// and finite limits. No bytes are returned on any terminal/close/budget failure.
-func GroupsJSON(ctx context.Context, q rowset.Queryer, major int, filter Filter, limits rowset.Limits) (json.RawMessage, error) {
-	plan, err := groupsPlan(major, filter)
-	if err != nil {
-		return nil, err
-	}
-	return readJSON(ctx, q, plan, limits, func(result session.Result) error { _, err := decodeGroups(result, plan); return err })
-}
-
-// GroupsStatementWithOptions selects the same source as GroupsStatement using one options value.
-func GroupsStatementWithOptions(options LogOptions) (string, []any, error) {
-	return GroupsStatement(options.OracleMajor, options.Filter)
-}
-
-// DecodeGroupsWithOptions selects the same source as DecodeGroups using one options value.
-func DecodeGroupsWithOptions(result session.Result, options LogOptions) (GroupsResult, error) {
-	return DecodeGroups(result, options.OracleMajor, options.Filter)
-}
-
-// GroupsRowsWithOptions selects the same source as GroupsRows using one options value.
-func GroupsRowsWithOptions(ctx context.Context, q rowset.Queryer, options LogOptions) (*sql.Rows, error) {
-	return GroupsRows(ctx, q, options.OracleMajor, options.Filter)
-}
-
-// GroupsJSONWithOptions selects the same source as GroupsJSON using one options value.
-func GroupsJSONWithOptions(ctx context.Context, q rowset.Queryer, options LogOptions, limits rowset.Limits) (json.RawMessage, error) {
-	return GroupsJSON(ctx, q, options.OracleMajor, options.Filter, limits)
 }

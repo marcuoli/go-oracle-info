@@ -3,7 +3,6 @@ package asm
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"strings"
 
@@ -142,23 +141,12 @@ func ReadDatafileStorageHardware(ctx context.Context, reader Reader, request Dat
 
 // DatafileStorageHardwareRows returns the caller-native cursor. The caller
 // owns iteration, closure, cancellation and the admitted database scope.
+//
+//oracleinfo:json DatafileStorageHardwareJSON validate readJSON p decodeDatafileStorageHardware p
 func DatafileStorageHardwareRows(ctx context.Context, q rowset.Queryer, oracleVersion string) (*sql.Rows, error) {
 	p, err := datafileStorageHardwarePlan(oracleVersion)
 	if err != nil {
 		return nil, err
 	}
 	return open(ctx, q, p)
-}
-
-// DatafileStorageHardwareJSON reads a separate bounded cursor and returns the
-// complete aggregate and provenance only when the read and validation succeed.
-func DatafileStorageHardwareJSON(ctx context.Context, q rowset.Queryer, oracleVersion string, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := datafileStorageHardwarePlan(oracleVersion)
-	if err != nil {
-		return nil, err
-	}
-	return readJSON(ctx, q, p, limits, func(result session.Result) error {
-		_, err := decodeDatafileStorageHardware(result, p)
-		return err
-	})
 }

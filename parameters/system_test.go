@@ -25,23 +25,23 @@ func systemResult(modern bool) session.Result {
 
 func TestSystemStatementIsGlobalScalarAndBound(t *testing.T) {
 	for _, major := range []int{11, 12, 19, 23, 26} {
-		sql, args, err := parameters.SystemStatement(major, parameters.Filter{})
+		sql, args, err := parameters.SystemStatement(parameters.SourceOptions{OracleMajor: major, Filter: parameters.Filter{}})
 		if err != nil || len(args) != 0 || !strings.Contains(sql, "FROM GV$SYSTEM_PARAMETER p") || strings.Contains(sql, "ORDINAL") || strings.Contains(sql, "SYSTEM_PARAMETER2") || strings.Contains(sql, "p.INST_ID IN") || strings.Contains(sql, "V$PARAMETER ") {
 			t.Fatal(major, sql, args, err)
 		}
 		if strings.Contains(sql, "CON_ID") != (major >= 12) || strings.Contains(sql, "ISPDB_MODIFIABLE") != (major >= 12) {
 			t.Fatal("wrong version projection", major, sql)
 		}
-		list, _, err := parameters.EffectiveStatement(major, parameters.Filter{})
+		list, _, err := parameters.EffectiveStatement(parameters.SourceOptions{OracleMajor: major, Filter: parameters.Filter{}})
 		if err != nil || !strings.Contains(list, "FROM GV$SYSTEM_PARAMETER2 p") || !strings.HasSuffix(list, ", p.ORDINAL") {
 			t.Fatal("published list contract changed", list, err)
 		}
 	}
-	sql, args, err := parameters.SystemStatement(19, parameters.Filter{Instances: []int64{7, 2, 7}, Names: []string{"sga_target", "a' OR 1=1"}})
+	sql, args, err := parameters.SystemStatement(parameters.SourceOptions{OracleMajor: 19, Filter: parameters.Filter{Instances: []int64{7, 2, 7}, Names: []string{"sga_target", "a' OR 1=1"}}})
 	if err != nil || strings.Contains(sql, "a' OR") || !strings.Contains(sql, "p.INST_ID IN (:1,:2,:3)") || !reflect.DeepEqual(args, []any{int64(7), int64(2), int64(7), "sga_target", "a' OR 1=1"}) {
 		t.Fatal("bind/filter contract", sql, args, err)
 	}
-	if _, _, err = parameters.SystemStatement(10, parameters.Filter{}); !errors.Is(err, parameters.ErrUnsupportedVersion) {
+	if _, _, err = parameters.SystemStatement(parameters.SourceOptions{OracleMajor: 10, Filter: parameters.Filter{}}); !errors.Is(err, parameters.ErrUnsupportedVersion) {
 		t.Fatal(err)
 	}
 }
@@ -56,7 +56,7 @@ func TestSystemDecodePreservesScalarFlagsAndVersionAbsence(t *testing.T) {
 		if major >= 12 {
 			setValue(&source, 0, "CON_ID", session.Value{Null: true})
 		}
-		got, err := parameters.DecodeSystem(source, major, parameters.Filter{Instances: []int64{7}})
+		got, err := parameters.DecodeSystem(source, parameters.SourceOptions{OracleMajor: major, Filter: parameters.Filter{Instances: []int64{7}}})
 		if err != nil || len(got.Rows) != 2 || got.Provenance.Source != "GV$SYSTEM_PARAMETER" || got.Rows[0].Value.Text != " 'one,two', 9007199254740993, 256K " || got.Rows[0].IsModified.Text != "MODIFIED" || !got.Rows[1].IsModified.Null {
 			t.Fatal(got, err)
 		}
@@ -68,7 +68,7 @@ func TestSystemDecodePreservesScalarFlagsAndVersionAbsence(t *testing.T) {
 			t.Fatal("scope/NULL lost")
 		}
 		source.Rows = nil
-		empty, err := parameters.DecodeSystem(source, major, parameters.Filter{})
+		empty, err := parameters.DecodeSystem(source, parameters.SourceOptions{OracleMajor: major, Filter: parameters.Filter{}})
 		if err != nil || empty.Rows == nil || len(empty.Rows) != 0 {
 			t.Fatal("empty is not failed", empty, err)
 		}
@@ -92,7 +92,7 @@ func TestSystemRejectsLateMalformedOrUnselectedRows(t *testing.T) {
 			r := systemResult(true)
 			r.Rows = append(r.Rows, append([]session.Value(nil), r.Rows[0]...))
 			tc.change(&r)
-			got, err := parameters.DecodeSystem(r, 19, parameters.Filter{Instances: []int64{7}, Names: []string{"_candidate"}})
+			got, err := parameters.DecodeSystem(r, parameters.SourceOptions{OracleMajor: 19, Filter: parameters.Filter{Instances: []int64{7}, Names: []string{"_candidate"}}})
 			if !errors.Is(err, parameters.ErrInvalidEvidence) || got.Rows != nil {
 				t.Fatal("prefix escaped", got, err)
 			}
@@ -133,7 +133,7 @@ func TestReadSystemReferenceFailuresAndCancellation(t *testing.T) {
 }
 
 func TestModifiedSystemUsesOnlyLiteralFlagAndCopies(t *testing.T) {
-	source, err := parameters.DecodeSystem(systemResult(true), 19, parameters.Filter{Instances: []int64{7}, Names: []string{"_candidate"}})
+	source, err := parameters.DecodeSystem(systemResult(true), parameters.SourceOptions{OracleMajor: 19, Filter: parameters.Filter{Instances: []int64{7}, Names: []string{"_candidate"}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -173,7 +173,7 @@ func TestSystemKeepsIndependentInstancesAndContainers(t *testing.T) {
 	setValue(&source, 1, "VALUE", session.Value{Text: "peer2"})
 	setValue(&source, 2, "CON_ID", session.Value{Text: "4"})
 	setValue(&source, 2, "VALUE", session.Value{Null: true})
-	got, err := parameters.DecodeSystem(source, 19, parameters.Filter{})
+	got, err := parameters.DecodeSystem(source, parameters.SourceOptions{OracleMajor: 19, Filter: parameters.Filter{}})
 	if err != nil || len(got.Rows) != 3 || got.Rows[0].InstanceID.Text != "7" || got.Rows[0].ContainerID.Text != "0" || got.Rows[1].InstanceID.Text != "2" || got.Rows[1].Value.Text != "peer2" || got.Rows[2].ContainerID.Text != "4" || !got.Rows[2].Value.Null {
 		t.Fatal("instance/container identity collapsed", got, err)
 	}

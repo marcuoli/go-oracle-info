@@ -3,7 +3,7 @@ package database
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
+	"github.com/marcuoli/go-oracle-info/internal/projection"
 
 	"github.com/marcuoli/go-oracle-session/rowset"
 	"github.com/marcuoli/go-oracle-session/session"
@@ -77,7 +77,7 @@ func ReadSessionParametersWithDefaults(ctx context.Context, reader Reader, reque
 	if err != nil {
 		return SessionParametersWithDefaultsResult{}, err
 	}
-	if !validDatasetReader(reader) || request.Reference.Validate() != nil {
+	if !projection.ValidReader(reader) || request.Reference.Validate() != nil {
 		return SessionParametersWithDefaultsResult{}, ErrInvalidRequest
 	}
 	if err = datasetReadError(ctx, p, nil); err != nil {
@@ -97,6 +97,8 @@ func ReadSessionParametersWithDefaults(ctx context.Context, reader Reader, reque
 
 // SessionParametersWithDefaultsRows returns the actual caller-native cursor; its caller owns
 // Next/Scan/Err/Close, affinity, cancellation and finite stream budgets.
+//
+//oracleinfo:json SessionParametersWithDefaultsJSON validate readDatasetJSON p decodeDatasetSessionParametersWithDefaults p
 func SessionParametersWithDefaultsRows(ctx context.Context, q rowset.Queryer, options SessionParametersWithDefaultsOptions) (*sql.Rows, error) {
 	p, err := sessionParametersWithDefaultsDatasetPlan(options)
 	if err != nil {
@@ -107,16 +109,6 @@ func SessionParametersWithDefaultsRows(ctx context.Context, q rowset.Queryer, op
 		return nil, &DatasetError{p.provenance.Source, err}
 	}
 	return r, nil
-}
-
-// SessionParametersWithDefaultsJSON consumes an independent complete cursor through shared rowset,
-// validates domain facts and publishes nothing on any failure or budget overflow.
-func SessionParametersWithDefaultsJSON(ctx context.Context, q rowset.Queryer, options SessionParametersWithDefaultsOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := sessionParametersWithDefaultsDatasetPlan(options)
-	if err != nil {
-		return nil, err
-	}
-	return readDatasetJSON(ctx, q, p, limits, func(r session.Result) error { _, err := decodeDatasetSessionParametersWithDefaults(r, p); return err })
 }
 
 // ParametersWithDefaultsSQL retains native NAME, raw VALUE and ISDEFAULT text

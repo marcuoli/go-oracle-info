@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"github.com/marcuoli/go-oracle-info/internal/testsql"
+	"github.com/marcuoli/go-oracle-info/memory"
 	"github.com/marcuoli/go-oracle-session/rowset"
 	"github.com/marcuoli/go-oracle-session/session"
 	"testing"
@@ -46,8 +47,11 @@ func TestJSONDomainAdmissionParity(t *testing.T) {
 		{name: "temporaryGroups", plan: func() (selection, error) { return temporaryGroupsPlan(19) }, decode: func(r session.Result) error { _, e := DecodeTemporaryGroups(r, 19); return e }, json: func(q rowset.Queryer) (json.RawMessage, error) {
 			return TemporaryGroupsJSON(context.Background(), q, 19, limits)
 		}, column: "SOURCE_INST_ID", value: "0", single: false},
-		{name: "sgaComponents", plan: func() (selection, error) { return sgaComponentsPlan(19, InstanceFilter{}) }, decode: func(r session.Result) error { _, e := DecodeSGAComponents(r, 19, InstanceFilter{}); return e }, json: func(q rowset.Queryer) (json.RawMessage, error) {
-			return SGAComponentsJSON(context.Background(), q, 19, InstanceFilter{}, limits)
+		{name: "sgaComponents", plan: func() (selection, error) { return sgaComponentsPlan(19, memory.InstanceFilter{}) }, decode: func(r session.Result) error {
+			_, e := memory.DecodeSGAComponents(r, memory.SGAComponentsOptions{OracleMajor: 19, Filter: memory.InstanceFilter{}})
+			return e
+		}, json: func(q rowset.Queryer) (json.RawMessage, error) {
+			return memory.SGAComponentsJSON(context.Background(), q, memory.SGAComponentsOptions{OracleMajor: 19, Filter: memory.InstanceFilter{}}, limits)
 		}, column: "NAME", value: "unselected-component", single: false},
 	}
 	for _, tc := range cases {
@@ -94,12 +98,12 @@ func TestJSONDomainAdmissionParity(t *testing.T) {
 				source.Rows = append(source.Rows, badRow)
 				step.Values = append(step.Values, badNative)
 			}
-			if err = tc.decode(source); !errors.Is(err, ErrInvalidEvidence) {
+			if err = tc.decode(source); !errors.Is(err, ErrInvalidEvidence) && !errors.Is(err, memory.ErrInvalidObservedEvidence) {
 				t.Fatalf("decoder accepted invalid domain evidence: %v", err)
 			}
 			db, state := testsql.New(t, step)
 			payload, err := tc.json(db)
-			if !errors.Is(err, ErrInvalidEvidence) || payload != nil {
+			if !errors.Is(err, ErrInvalidEvidence) && !errors.Is(err, memory.ErrInvalidObservedEvidence) || payload != nil {
 				t.Fatalf("JSON diverged from decoder and published invalid source: %s, %v", payload, err)
 			}
 			if state.Closed() != 1 || len(state.Calls()) != 1 {

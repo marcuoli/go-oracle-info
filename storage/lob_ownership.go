@@ -3,7 +3,7 @@ package storage
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
+	"encoding/json/jsontext"
 	"slices"
 	"strconv"
 	"strings"
@@ -296,24 +296,14 @@ func ReadLOBOwnership(ctx context.Context, reader Reader, request LOBOwnershipRe
 }
 
 // LOBOwnershipRows returns the caller's actual native cursor.
+//
+//oracleinfo:json LOBOwnershipJSON validate readJSON plan decodeLOBOwnership plan options
 func LOBOwnershipRows(ctx context.Context, q rowset.Queryer, options LOBOwnershipOptions) (*sql.Rows, error) {
 	plan, err := lobOwnershipPlan(options)
 	if err != nil {
 		return nil, err
 	}
 	return open(ctx, q, plan)
-}
-
-// LOBOwnershipJSON publishes one complete bounded dictionary observation.
-func LOBOwnershipJSON(ctx context.Context, q rowset.Queryer, options LOBOwnershipOptions, limits rowset.Limits) (json.RawMessage, error) {
-	plan, err := lobOwnershipPlan(options)
-	if err != nil {
-		return nil, err
-	}
-	return readJSON(ctx, q, plan, limits, func(result session.Result) error {
-		_, err := decodeLOBOwnership(result, plan, options)
-		return err
-	})
 }
 
 // LOBOwnershipBatchStatement binds the owner once and every selected table by name.
@@ -373,6 +363,8 @@ func ReadLOBOwnershipBatch(ctx context.Context, reader Reader, req LOBOwnershipB
 }
 
 // LOBOwnershipBatchRows transfers native cursor ownership to the caller.
+//
+//oracleinfo:json LOBOwnershipBatchJSON execute encodeLOBOwnershipBatchJSON p o
 func LOBOwnershipBatchRows(ctx context.Context, q rowset.Queryer, o LOBOwnershipBatchOptions) (*sql.Rows, error) {
 	p, err := lobSelection(o.OracleVersion, o.Owner, o.Tables, true)
 	if err != nil {
@@ -381,12 +373,7 @@ func LOBOwnershipBatchRows(ctx context.Context, q rowset.Queryer, o LOBOwnership
 	return open(ctx, q, p)
 }
 
-// LOBOwnershipBatchJSON validates all rows and closes the cursor before publishing.
-func LOBOwnershipBatchJSON(ctx context.Context, q rowset.Queryer, o LOBOwnershipBatchOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := lobSelection(o.OracleVersion, o.Owner, o.Tables, true)
-	if err != nil {
-		return nil, err
-	}
+func encodeLOBOwnershipBatchJSON(ctx context.Context, q rowset.Queryer, p selection, o LOBOwnershipBatchOptions, limits rowset.Limits) (jsontext.Value, error) {
 	p.provenance.Complete = true
 	payload, err := rowset.QueryEnvelopeJSON(ctx, rowset.OpenQuery(q, p.sql, p.args...), p.schema, limits, rowset.EnvelopeOptions{
 		Provenance: batchProvenance(p, o),

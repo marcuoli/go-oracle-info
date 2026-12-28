@@ -3,7 +3,7 @@ package database
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
+	"encoding/json/jsontext"
 
 	"github.com/marcuoli/go-oracle-info/internal/projection"
 	"github.com/marcuoli/go-oracle-session/rowset"
@@ -104,6 +104,8 @@ func ReadOptions(ctx context.Context, reader Reader, request OptionsRequest) (Op
 
 // OptionsRows returns the actual caller-native cursor unchanged. The caller owns its
 // Next/Scan/Err/Close lifecycle and budgets; OptionsJSON independently owns its cursor.
+//
+//oracleinfo:json OptionsJSON opener encodeOptionsJSON
 func OptionsRows(ctx context.Context, q rowset.Queryer, major int) (*sql.Rows, error) {
 	statement, err := OptionsStatement(major)
 	if err != nil {
@@ -112,12 +114,8 @@ func OptionsRows(ctx context.Context, q rowset.Queryer, major int) (*sql.Rows, e
 	return rowset.Query(ctx, q, statement)
 }
 
-// OptionsJSON independently consumes/finalizes a cursor. It returns no JSON on terminal,
-// scan, close, cancellation or capacity failure; the budget includes provenance.
-func OptionsJSON(ctx context.Context, q rowset.Queryer, major int, limits rowset.Limits) (json.RawMessage, error) {
-	payload, err := rowset.QueryEnvelopeJSON(ctx, func(ctx context.Context) (rowset.Cursor, error) {
-		return OptionsRows(ctx, q, major)
-	}, optionsSchema(major), limits, rowset.EnvelopeOptions{
+func encodeOptionsJSON(ctx context.Context, open rowset.CursorOpener, major int, limits rowset.Limits) (jsontext.Value, error) {
+	payload, err := rowset.QueryEnvelopeJSON(ctx, open, optionsSchema(major), limits, rowset.EnvelopeOptions{
 		Provenance: optionsProvenance(major),
 	})
 	return payload, projection.WrapEnvelopeError(err, func(stage string, cause error) error {

@@ -3,7 +3,6 @@ package containers
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"time"
 
@@ -152,6 +151,8 @@ func ReadSQLPatchHistory(ctx context.Context, reader Reader, request SQLPatchHis
 }
 
 // SQLPatchHistoryRows transfers the actual native cursor to its owner.
+//
+//oracleinfo:json SQLPatchHistoryJSON validate readJSON p decodeSQLPatchHistory p
 func SQLPatchHistoryRows(ctx context.Context, q rowset.Queryer, options RootDictionaryOptions) (*sql.Rows, error) {
 	p, err := sqlPatchHistoryPlan(options)
 	if err != nil {
@@ -162,18 +163,6 @@ func SQLPatchHistoryRows(ctx context.Context, q rowset.Queryer, options RootDict
 		return nil, sourceFailure(p.provenance.Source, err, true)
 	}
 	return rows, nil
-}
-
-// SQLPatchHistoryJSON consumes a separate complete bounded cursor.
-func SQLPatchHistoryJSON(ctx context.Context, q rowset.Queryer, options RootDictionaryOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := sqlPatchHistoryPlan(options)
-	if err != nil {
-		return nil, err
-	}
-	return readJSON(ctx, q, p, limits, func(r session.Result) error {
-		_, err := decodeSQLPatchHistory(r, p)
-		return err
-	})
 }
 
 func readRootPatchRows(ctx context.Context, reader Reader, request SQLPatchHistoryRequest, p selection) (session.Result, error) {
@@ -260,6 +249,8 @@ func ReadSQLPatchRelease(ctx context.Context, reader Reader, request SQLPatchHis
 }
 
 // SQLPatchReleaseRows transfers the actual release-aware native cursor to its owner.
+//
+//oracleinfo:json SQLPatchReleaseJSON validate readJSON p decodeSQLPatchRelease p
 func SQLPatchReleaseRows(ctx context.Context, q rowset.Queryer, options RootDictionaryOptions) (*sql.Rows, error) {
 	p, err := rootPatchPlan(options, true)
 	if err != nil {
@@ -270,16 +261,4 @@ func SQLPatchReleaseRows(ctx context.Context, q rowset.Queryer, options RootDict
 		return nil, sourceFailure(p.provenance.Source, err, true)
 	}
 	return rows, nil
-}
-
-// SQLPatchReleaseJSON consumes a separate complete bounded release-history cursor.
-func SQLPatchReleaseJSON(ctx context.Context, q rowset.Queryer, options RootDictionaryOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := rootPatchPlan(options, true)
-	if err != nil {
-		return nil, err
-	}
-	return readJSON(ctx, q, p, limits, func(r session.Result) error {
-		_, err := decodeSQLPatchRelease(r, p)
-		return err
-	})
 }

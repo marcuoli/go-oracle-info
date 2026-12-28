@@ -3,7 +3,6 @@ package objects
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 
 	"github.com/marcuoli/go-oracle-session/rowset"
 	"github.com/marcuoli/go-oracle-session/session"
@@ -94,22 +93,12 @@ func ReadConstraints(ctx context.Context, reader Reader, request ConstraintsRequ
 }
 
 // ConstraintsRows returns the caller's actual native cursor.
+//
+//oracleinfo:json ConstraintsJSON validate readDatasetJSON p decodeConstraints p
 func ConstraintsRows(ctx context.Context, q rowset.Queryer, options ConstraintsOptions) (*sql.Rows, error) {
 	p, err := constraintsPlan(options)
 	if err != nil {
 		return nil, err
 	}
 	return scopedDictionaryRows(ctx, q, p)
-}
-
-// ConstraintsJSON owns a separate bounded cursor and publishes only complete results.
-func ConstraintsJSON(ctx context.Context, q rowset.Queryer, options ConstraintsOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := constraintsPlan(options)
-	if err != nil {
-		return nil, err
-	}
-	return readDatasetJSON(ctx, q, p, limits, func(result session.Result) error {
-		_, err := decodeConstraints(result, p)
-		return err
-	})
 }

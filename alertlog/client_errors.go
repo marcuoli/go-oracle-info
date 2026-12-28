@@ -3,7 +3,7 @@ package alertlog
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
+	"encoding/json/jsontext"
 	"errors"
 	"strconv"
 	"time"
@@ -158,7 +158,7 @@ func ReadClientErrors(ctx context.Context, reader Reader, request ClientErrorsRe
 	if err != nil {
 		return ClientErrorsResult{}, err
 	}
-	if !validReader(reader) || request.Reference.Validate() != nil {
+	if !projection.ValidReader(reader) || request.Reference.Validate() != nil {
 		return ClientErrorsResult{}, ErrInvalidRequest
 	}
 	if err = readError(ctx, p, nil); err != nil {
@@ -177,6 +177,8 @@ func ReadClientErrors(ctx context.Context, reader Reader, request ClientErrorsRe
 }
 
 // ClientErrorsRows returns the actual native cursor for the caller to consume and close.
+//
+//oracleinfo:json ClientErrorsJSON execute encodeClientErrorsJSON p options
 func ClientErrorsRows(ctx context.Context, q rowset.Queryer, options ClientErrorsOptions) (*sql.Rows, error) {
 	p, err := clientErrorsPlan(options)
 	if err != nil {
@@ -189,13 +191,7 @@ func ClientErrorsRows(ctx context.Context, q rowset.Queryer, options ClientError
 	return rows, nil
 }
 
-// ClientErrorsJSON independently consumes a finite native cursor. Any failure
-// returns nil JSON, preserving the distinction between unavailable and empty.
-func ClientErrorsJSON(ctx context.Context, q rowset.Queryer, options ClientErrorsOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := clientErrorsPlan(options)
-	if err != nil {
-		return nil, err
-	}
+func encodeClientErrorsJSON(ctx context.Context, q rowset.Queryer, p selection, options ClientErrorsOptions, limits rowset.Limits) (jsontext.Value, error) {
 	provenance := clientErrorsProvenance(p, options)
 	provenance.Complete = true
 	payload, err := rowset.QueryEnvelopeJSON(ctx, rowset.OpenQuery(q, p.sql, p.args...), p.schema, limits, rowset.EnvelopeOptions{

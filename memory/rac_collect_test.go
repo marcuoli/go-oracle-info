@@ -16,7 +16,7 @@ func TestRACCollectionBindsOnlyTheAdmittedTarget(t *testing.T) {
 		racRow("pga_aggregate_target", "0", "1", "4", "4"),
 	)}}
 	ref := testRef(t, 4)
-	got, err := memory.ReadRACWithOptions(t.Context(), reader, memory.RACRequest{
+	got, err := memory.ReadRAC(t.Context(), reader, memory.RACRequest{
 		Options:   memory.Options{Scope: memory.DiscoveredPDB, OracleMajor: 12, TargetContainerID: 4},
 		Reference: ref,
 	})
@@ -44,7 +44,7 @@ func TestRACCollectionKeepsAbsenceCancellationAndFailureDistinct(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			reader := &sequenceReader{failures: []error{tc.err}}
-			got, err := memory.CollectRAC(context.Background(), reader, memory.Options{Scope: memory.CDBRoot, OracleMajor: 19}, testRef(t, 1))
+			got, err := memory.ReadRAC(context.Background(), reader, memory.RACRequest{Options: memory.Options{Scope: memory.CDBRoot, OracleMajor: 19}, Reference: testRef(t, 1)})
 			if got.SGA.State != tc.state || got.PGA.State != tc.state || (tc.err == failure && !errors.Is(err, failure)) || (tc.err == sql.ErrNoRows && err != nil) || len(reader.statements) != 1 {
 				t.Fatalf("%+v calls=%d %v", got, len(reader.statements), err)
 			}
@@ -53,7 +53,7 @@ func TestRACCollectionKeepsAbsenceCancellationAndFailureDistinct(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	reader := &sequenceReader{}
-	got, err := memory.CollectRAC(ctx, reader, memory.Options{Scope: memory.CDBRoot, OracleMajor: 19}, testRef(t, 1))
+	got, err := memory.ReadRAC(ctx, reader, memory.RACRequest{Options: memory.Options{Scope: memory.CDBRoot, OracleMajor: 19}, Reference: testRef(t, 1)})
 	if !errors.Is(err, context.Canceled) || len(reader.statements) != 0 || got.SGA.State != memory.Unavailable {
 		t.Fatalf("canceled read executed or became absent: %+v %v", got, err)
 	}

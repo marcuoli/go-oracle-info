@@ -3,7 +3,7 @@ package database
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
+	"github.com/marcuoli/go-oracle-info/internal/projection"
 
 	"github.com/marcuoli/go-oracle-info/internal/oracleversion"
 	"github.com/marcuoli/go-oracle-session/rowset"
@@ -100,7 +100,7 @@ func ReadProductsForRelease(ctx context.Context, reader Reader, request Products
 	if err != nil {
 		return ProductsResult{}, err
 	}
-	if !validDatasetReader(reader) || request.Reference.Validate() != nil {
+	if !projection.ValidReader(reader) || request.Reference.Validate() != nil {
 		return ProductsResult{}, ErrInvalidRequest
 	}
 	if err = datasetReadError(ctx, p, nil); err != nil {
@@ -120,12 +120,16 @@ func ReadProductsForRelease(ctx context.Context, reader Reader, request Products
 
 // ProductsRows returns the actual caller-native cursor; its caller owns
 // Next/Scan/Err/Close, affinity, cancellation and finite stream budgets.
+//
+//oracleinfo:json ProductsJSON forward
 func ProductsRows(ctx context.Context, q rowset.Queryer, options ProductsOptions) (*sql.Rows, error) {
 	return ProductsRowsForRelease(ctx, q, options, "")
 }
 
 // ProductsRowsForRelease admits the documented 9.2 and later families
 // with matching numeric version and major. Empty version retains ProductsRows admission.
+//
+//oracleinfo:json ProductsJSONForRelease validate readDatasetJSON p decodeDatasetProducts p
 func ProductsRowsForRelease(ctx context.Context, q rowset.Queryer, options ProductsOptions, version string) (*sql.Rows, error) {
 	p, err := productsDatasetPlanForRelease(options, version)
 	if err != nil {
@@ -136,22 +140,6 @@ func ProductsRowsForRelease(ctx context.Context, q rowset.Queryer, options Produ
 		return nil, &DatasetError{p.provenance.Source, err}
 	}
 	return r, nil
-}
-
-// ProductsJSON consumes an independent complete cursor through shared rowset,
-// validates domain facts and publishes nothing on any failure or budget overflow.
-func ProductsJSON(ctx context.Context, q rowset.Queryer, options ProductsOptions, limits rowset.Limits) (json.RawMessage, error) {
-	return ProductsJSONForRelease(ctx, q, options, limits, "")
-}
-
-// ProductsJSONForRelease admits the documented 9.2 and later families
-// with matching numeric version and major. Empty version retains ProductsJSON admission.
-func ProductsJSONForRelease(ctx context.Context, q rowset.Queryer, options ProductsOptions, limits rowset.Limits, version string) (json.RawMessage, error) {
-	p, err := productsDatasetPlanForRelease(options, version)
-	if err != nil {
-		return nil, err
-	}
-	return readDatasetJSON(ctx, q, p, limits, func(r session.Result) error { _, err := decodeDatasetProducts(r, p); return err })
 }
 
 // ProductsSQL lists selected registered components; registration does not prove licensing.

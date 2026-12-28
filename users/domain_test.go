@@ -27,7 +27,7 @@ func TestUsersReleaseNullAndSensitiveProjection(t *testing.T) {
 			result.Rows[0] = append(result.Rows[0], session.Value{Null: true})
 		}
 		options := Options{OracleMajor: major, Names: []string{"MiXeD"}}
-		got, err := Decode(result, options)
+		got, err := DecodeInventory(result, options)
 		if err != nil || len(got.Records) != 1 {
 			t.Fatal(got, err)
 		}
@@ -38,16 +38,16 @@ func TestUsersReleaseNullAndSensitiveProjection(t *testing.T) {
 		if (u.Common != nil) != (major >= 12) || (u.Inherited != nil) != (major >= 18) || (u.Inherited != nil && !u.Inherited.Null) {
 			t.Fatal("absence/null lost", u)
 		}
-		sql, args, err := Statement(options)
+		sql, args, err := InventoryStatement(options)
 		if err != nil || len(args) != 1 || args[0] != "MiXeD" || strings.Contains(sql, "MiXeD") || strings.Contains(sql, "PASSWORD") || strings.Contains(sql, "EXTERNAL_NAME") {
 			t.Fatal(sql, args, err)
 		}
 		result.Rows[0][0].Text = "mixed"
-		if _, err = Decode(result, options); !errors.Is(err, ErrInvalidEvidence) {
+		if _, err = DecodeInventory(result, options); !errors.Is(err, ErrInvalidEvidence) {
 			t.Fatal("scope case mismatch accepted", err)
 		}
 	}
-	if _, _, err := Statement(Options{OracleMajor: 10}); !errors.Is(err, ErrUnsupportedVersion) {
+	if _, _, err := InventoryStatement(Options{OracleMajor: 10}); !errors.Is(err, ErrUnsupportedVersion) {
 		t.Fatal(err)
 	}
 }

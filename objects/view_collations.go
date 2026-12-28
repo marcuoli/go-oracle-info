@@ -3,7 +3,6 @@ package objects
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -74,8 +73,8 @@ func ViewCollationStatement(options ViewCollationOptions) (string, []any, error)
 	return p.sql, p.args, err
 }
 
-// DecodeViewCollations validates the supplied projection without declaring cursor completion.
-func DecodeViewCollations(result session.Result, options ViewCollationOptions) (ViewCollationResult, error) {
+// DecodeViewCollation validates the supplied projection without declaring cursor completion.
+func DecodeViewCollation(result session.Result, options ViewCollationOptions) (ViewCollationResult, error) {
 	p, err := viewCollationPlan(options)
 	if err != nil {
 		return ViewCollationResult{}, err
@@ -97,7 +96,7 @@ func decodeViewCollations(result session.Result, p datasetSelection) (ViewCollat
 	for i, row := range result.Rows {
 		item := ViewCollation{row[index["OWNER"]], row[index["VIEW_NAME"]], row[index["DEFAULT_COLLATION"]]}
 		key := [2]string{item.Owner.Text, item.Name.Text}
-		if !owners[key[0]] || key[1] == "" || item.Owner.Null || item.Name.Null || seen[key] {
+		if !owners[key[0]] || key[1] == "" || strings.ContainsRune(key[1], 0) || item.Owner.Null || item.Name.Null || seen[key] {
 			return ViewCollationResult{}, ErrInvalidEvidence
 		}
 		seen[key] = true
@@ -106,13 +105,13 @@ func decodeViewCollations(result session.Result, p datasetSelection) (ViewCollat
 	return ViewCollationResult{Provenance: p.provenance, Rows: rows}, nil
 }
 
-// ReadViewCollations captures a complete bounded dataset using the caller's reader.
-func ReadViewCollations(ctx context.Context, reader Reader, request ViewCollationRequest) (ViewCollationResult, error) {
+// ReadViewCollation captures a complete bounded dataset using the caller's reader.
+func ReadViewCollation(ctx context.Context, reader Reader, request ViewCollationRequest) (ViewCollationResult, error) {
 	p, err := viewCollationPlan(request.Options)
 	if err != nil {
 		return ViewCollationResult{}, err
 	}
-	if !validDatasetReader(reader) || request.Reference.Validate() != nil {
+	if !projection.ValidReader(reader) || request.Reference.Validate() != nil {
 		return ViewCollationResult{}, ErrInvalidRequest
 	}
 	limits, err := rowset.Resolve(request.Limits)
@@ -138,6 +137,8 @@ func ReadViewCollations(ctx context.Context, reader Reader, request ViewCollatio
 }
 
 // ViewCollationRows transfers ownership of the native cursor to the caller.
+//
+//oracleinfo:json ViewCollationJSON validate readDatasetJSON p decodeViewCollations p
 func ViewCollationRows(ctx context.Context, q rowset.Queryer, options ViewCollationOptions) (*sql.Rows, error) {
 	p, err := viewCollationPlan(options)
 	if err != nil {
@@ -148,16 +149,4 @@ func ViewCollationRows(ctx context.Context, q rowset.Queryer, options ViewCollat
 		return nil, &DatasetError{p.provenance.Source, err}
 	}
 	return rows, nil
-}
-
-// ViewCollationJSON publishes only a validated, fully consumed bounded dataset.
-func ViewCollationJSON(ctx context.Context, q rowset.Queryer, options ViewCollationOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := viewCollationPlan(options)
-	if err != nil {
-		return nil, err
-	}
-	return readDatasetJSON(ctx, q, p, limits, func(result session.Result) error {
-		_, err := decodeViewCollations(result, p)
-		return err
-	})
 }

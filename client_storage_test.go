@@ -4,7 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"database/sql/driver"
-	"encoding/json"
+	"encoding/json/v2"
 	info "github.com/marcuoli/go-oracle-info"
 	"github.com/marcuoli/go-oracle-info/asm"
 	"github.com/marcuoli/go-oracle-info/internal/testsql"
@@ -95,8 +95,10 @@ func TestStorageFacadeJSONAndRejectedSelection(t *testing.T) {
 		t.Fatal(err)
 	}
 	var envelope struct {
-		Provenance storage.Provenance
-		Data       struct{ Rows [][]any }
+		Provenance storage.Provenance `json:"provenance"`
+		Data       struct {
+			Rows [][]any `json:"rows"`
+		} `json:"data"`
 	}
 	if err = json.Unmarshal(payload, &envelope); err != nil {
 		t.Fatal(err)

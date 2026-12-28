@@ -3,7 +3,6 @@ package database
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 
 	"github.com/marcuoli/go-oracle-info/internal/oracleversion"
 	"github.com/marcuoli/go-oracle-session/rowset"
@@ -101,19 +100,12 @@ func ReadEncryptedTablespaces(ctx context.Context, reader Reader, request TDEReq
 }
 
 // EncryptedTablespacesRows returns the actual caller-owned native cursor.
+//
+//oracleinfo:json EncryptedTablespacesJSON validate readDatasetJSON p decodeEncryptedTablespaces p
 func EncryptedTablespacesRows(ctx context.Context, q rowset.Queryer, options TDEOptions) (*sql.Rows, error) {
 	p, err := encryptedTablespacesPlan(options)
 	if err != nil {
 		return nil, err
 	}
 	return tdeRows(ctx, q, p)
-}
-
-// EncryptedTablespacesJSON consumes a separate cursor and publishes only complete bounded JSON.
-func EncryptedTablespacesJSON(ctx context.Context, q rowset.Queryer, options TDEOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := encryptedTablespacesPlan(options)
-	if err != nil {
-		return nil, err
-	}
-	return readDatasetJSON(ctx, q, p, limits, func(r session.Result) error { _, err := decodeEncryptedTablespaces(r, p); return err })
 }

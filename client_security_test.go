@@ -4,7 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"database/sql/driver"
-	"encoding/json"
+	"encoding/json/jsontext"
 	"errors"
 	"strings"
 	"testing"
@@ -76,7 +76,7 @@ func TestSecurityFacadesReturnExactCallerNativeCursor(t *testing.T) {
 				t.Fatal(err, state.Closed())
 			}
 			if name == "sequences" {
-				want, args, _ := sequences.Statement(sequences.Options{OracleMajor: 19, Owners: []string{"APP"}})
+				want, args, _ := sequences.InventoryStatement(sequences.Options{OracleMajor: 19, Owners: []string{"APP"}})
 				calls := state.Calls()
 				last := calls[len(calls)-1]
 				if want != last.SQL || len(last.Args) != len(args) || last.Args[0].Value != "APP" {
@@ -90,7 +90,7 @@ func TestSecurityFacadeSourceAndJSONIsolation(t *testing.T) {
 	step := testsql.Step{Columns: []string{"HOST", "LOWER_PORT", "UPPER_PORT", "PRIVILEGE", "STATUS"}, Values: [][]driver.Value{{"*.invalid", nil, nil, "connect", "DENIED"}}}
 	db, state := testsql.New(t, append(versionSteps("11"), step)...)
 	payload, err := info.New(db).NetworkACLJSON(t.Context(), networkacl.UserHostPrivileges)
-	if err != nil || !json.Valid(payload) || !strings.Contains(string(payload), "USER_NETWORK_ACL_PRIVILEGES") || !strings.Contains(string(payload), "current_user_visible_privilege_status") || state.Closed() != 2 {
+	if err != nil || !jsontext.Value(payload).IsValid() || !strings.Contains(string(payload), "USER_NETWORK_ACL_PRIVILEGES") || !strings.Contains(string(payload), "current_user_visible_privilege_status") || state.Closed() != 2 {
 		t.Fatal(string(payload), err, state.Closed())
 	}
 	closeErr := errors.New("private-close")

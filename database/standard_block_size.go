@@ -3,7 +3,6 @@ package database
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"strconv"
 
@@ -124,7 +123,7 @@ func ReadStandardBlockSize(ctx context.Context, reader Reader, request StandardB
 	if err != nil {
 		return StandardBlockSizeResult{}, err
 	}
-	if !validDatasetReader(reader) || request.Reference.Validate() != nil {
+	if !projection.ValidReader(reader) || request.Reference.Validate() != nil {
 		return StandardBlockSizeResult{}, ErrInvalidRequest
 	}
 	limits, err := rowset.Resolve(request.Limits)
@@ -195,6 +194,8 @@ func readStandardBlockSizeSource(ctx context.Context, reader Reader, plan datase
 }
 
 // StandardBlockSizeRows transfers the actual cursor for the explicit source.
+//
+//oracleinfo:json StandardBlockSizeJSON validate readDatasetJSON plan decodeStandardBlockSize plan
 func StandardBlockSizeRows(ctx context.Context, q rowset.Queryer, options StandardBlockSizeOptions) (*sql.Rows, error) {
 	plan, err := standardBlockSizePlan(options)
 	if err != nil {
@@ -205,16 +206,4 @@ func StandardBlockSizeRows(ctx context.Context, q rowset.Queryer, options Standa
 		return nil, &DatasetError{plan.provenance.Source, err}
 	}
 	return rows, nil
-}
-
-// StandardBlockSizeJSON owns one complete bounded cursor for the explicit source.
-func StandardBlockSizeJSON(ctx context.Context, q rowset.Queryer, options StandardBlockSizeOptions, limits rowset.Limits) (json.RawMessage, error) {
-	plan, err := standardBlockSizePlan(options)
-	if err != nil {
-		return nil, err
-	}
-	return readDatasetJSON(ctx, q, plan, limits, func(result session.Result) error {
-		_, err := decodeStandardBlockSize(result, plan)
-		return err
-	})
 }

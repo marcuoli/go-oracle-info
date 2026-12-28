@@ -21,7 +21,7 @@ func hiddenCatalogResult() session.Result {
 func TestHiddenCatalogSelection(t *testing.T) {
 	t.Parallel()
 	filter := parameters.HiddenCatalogFilter{Names: []string{"_candidate", "_x') OR 1=1 --"}, NameContains: "WAITERS%'_"}
-	sql, args, err := parameters.HiddenCatalogStatement(19, filter)
+	sql, args, err := parameters.HiddenCatalogStatement(parameters.HiddenCatalogOptions{OracleMajor: 19, Filter: filter})
 	if err != nil || !reflect.DeepEqual(args, []any{filter.Names[0], filter.Names[1], "waiters%'_"}) {
 		t.Fatal(sql, args, err)
 	}
@@ -33,7 +33,7 @@ func TestHiddenCatalogSelection(t *testing.T) {
 	if strings.Contains(sql, filter.Names[1]) || strings.Contains(sql, "waiters") || strings.Contains(sql, "ROWNUM") || strings.Contains(sql, "FETCH") {
 		t.Fatal("filter interpolation or truncated cursor")
 	}
-	all, binds, err := parameters.HiddenCatalogStatement(11, parameters.HiddenCatalogFilter{})
+	all, binds, err := parameters.HiddenCatalogStatement(parameters.HiddenCatalogOptions{OracleMajor: 11, Filter: parameters.HiddenCatalogFilter{}})
 	if err != nil || len(binds) != 0 || strings.Contains(all, "INSTR(") || strings.Contains(all, " LIKE ") {
 		t.Fatal(all, binds, err)
 	}
@@ -49,7 +49,7 @@ func TestHiddenCatalogSelection(t *testing.T) {
 		{"too many", 19, parameters.HiddenCatalogFilter{Names: make([]string, 1001)}},
 	} {
 		t.Run(bad.name, func(t *testing.T) {
-			if _, _, err := parameters.HiddenCatalogStatement(bad.major, bad.filter); err == nil {
+			if _, _, err := parameters.HiddenCatalogStatement(parameters.HiddenCatalogOptions{OracleMajor: bad.major, Filter: bad.filter}); err == nil {
 				t.Fatal("invalid selection accepted")
 			}
 		})
@@ -59,7 +59,7 @@ func TestHiddenCatalogSelection(t *testing.T) {
 func TestDecodeHiddenCatalogPreservesSessionInstanceAndNull(t *testing.T) {
 	t.Parallel()
 	result := hiddenCatalogResult()
-	got, err := parameters.DecodeHiddenCatalog(result, 19, parameters.HiddenCatalogFilter{NameContains: "WAITERS"})
+	got, err := parameters.DecodeHiddenCatalog(result, parameters.HiddenCatalogOptions{OracleMajor: 19, Filter: parameters.HiddenCatalogFilter{NameContains: "WAITERS"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -71,7 +71,7 @@ func TestDecodeHiddenCatalogPreservesSessionInstanceAndNull(t *testing.T) {
 	}
 	for _, mode := range []string{"FALSE", "IMMEDIATE", "DEFERRED"} {
 		result.Rows[0][4] = session.Value{Text: mode}
-		decoded, err := parameters.DecodeHiddenCatalog(result, 19, parameters.HiddenCatalogFilter{})
+		decoded, err := parameters.DecodeHiddenCatalog(result, parameters.HiddenCatalogOptions{OracleMajor: 19, Filter: parameters.HiddenCatalogFilter{}})
 		if err != nil || decoded.Rows[0].IsSystemModifiable.Text != mode {
 			t.Fatal(mode, decoded, err)
 		}
@@ -95,7 +95,7 @@ func TestHiddenCatalogRejectsMalformedLateRows(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			result := hiddenCatalogResult()
 			tc.change(&result)
-			got, err := parameters.DecodeHiddenCatalog(result, 19, tc.filter)
+			got, err := parameters.DecodeHiddenCatalog(result, parameters.HiddenCatalogOptions{OracleMajor: 19, Filter: tc.filter})
 			if !errors.Is(err, parameters.ErrInvalidEvidence) || got.Rows != nil {
 				t.Fatalf("prefix published: %+v %v", got, err)
 			}

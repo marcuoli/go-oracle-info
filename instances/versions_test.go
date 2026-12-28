@@ -3,7 +3,8 @@ package instances_test
 import (
 	"context"
 	"database/sql/driver"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"github.com/marcuoli/go-oracle-info/instances"
 	"github.com/marcuoli/go-oracle-info/internal/testsql"
@@ -115,7 +116,7 @@ func TestVersionsJSONRetainsOrderedMetadata(t *testing.T) {
 		}
 		context := "SYS_CONTEXT('USERENV')"
 		if envelope.Provenance.OracleMajor != tc.major || envelope.Provenance.Source != "GV$INSTANCE" ||
-			envelope.ContextSource != context || envelope.Precision != tc.precision || !json.Valid(envelope.Data) {
+			envelope.ContextSource != context || envelope.Precision != tc.precision || !jsontext.Value(envelope.Data).IsValid() {
 			t.Fatalf("Oracle %d versions header = %s", tc.major, payload)
 		}
 		fields := "\"context_source\":\"" + context + "\",\"precision\":\"" + string(tc.precision) + "\",\"data\":"

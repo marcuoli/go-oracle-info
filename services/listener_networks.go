@@ -3,7 +3,6 @@ package services
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"strconv"
 
 	"github.com/marcuoli/go-oracle-info/internal/oracleversion"
@@ -123,7 +122,7 @@ func ReadListenerNetworks(ctx context.Context, reader Reader, request ListenerNe
 	if err != nil {
 		return ListenerNetworksResult{}, err
 	}
-	if !validDatasetReader(reader) || request.Reference.Validate() != nil {
+	if !projection.ValidReader(reader) || request.Reference.Validate() != nil {
 		return ListenerNetworksResult{}, ErrInvalidRequest
 	}
 	limits, err := rowset.Resolve(request.Limits)
@@ -155,6 +154,8 @@ func ReadListenerNetworks(ctx context.Context, reader Reader, request ListenerNe
 
 // ListenerNetworksRows returns the actual native cursor. Its caller owns iteration,
 // terminal errors, closure and limits.
+//
+//oracleinfo:json ListenerNetworksJSON validate readDatasetJSON p decodeListenerNetworks p
 func ListenerNetworksRows(ctx context.Context, q rowset.Queryer, options ListenerNetworksOptions) (*sql.Rows, error) {
 	p, err := listenerNetworksPlan(options)
 	if err != nil {
@@ -165,16 +166,4 @@ func ListenerNetworksRows(ctx context.Context, q rowset.Queryer, options Listene
 		return nil, projection.ClassifySourceError(&DatasetError{p.provenance.Source, err})
 	}
 	return rows, nil
-}
-
-// ListenerNetworksJSON consumes and validates a separate complete bounded cursor.
-func ListenerNetworksJSON(ctx context.Context, q rowset.Queryer, options ListenerNetworksOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := listenerNetworksPlan(options)
-	if err != nil {
-		return nil, err
-	}
-	return readDatasetJSON(ctx, q, p, limits, func(result session.Result) error {
-		_, err := decodeListenerNetworks(result, p)
-		return err
-	})
 }

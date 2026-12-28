@@ -3,7 +3,7 @@ package database
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
+	"github.com/marcuoli/go-oracle-info/internal/projection"
 	"strings"
 
 	"github.com/marcuoli/go-oracle-session/rowset"
@@ -77,7 +77,7 @@ func ReadSessionParameters(ctx context.Context, reader Reader, request SessionPa
 	if err != nil {
 		return SessionParametersResult{}, err
 	}
-	if !validDatasetReader(reader) || request.Reference.Validate() != nil {
+	if !projection.ValidReader(reader) || request.Reference.Validate() != nil {
 		return SessionParametersResult{}, ErrInvalidRequest
 	}
 	if err = datasetReadError(ctx, p, nil); err != nil {
@@ -97,6 +97,8 @@ func ReadSessionParameters(ctx context.Context, reader Reader, request SessionPa
 
 // SessionParametersRows returns the actual caller-native cursor; its caller owns
 // Next/Scan/Err/Close, affinity, cancellation and finite stream budgets.
+//
+//oracleinfo:json SessionParametersJSON validate readDatasetJSON p decodeDatasetSessionParameters p
 func SessionParametersRows(ctx context.Context, q rowset.Queryer, options SessionParametersOptions) (*sql.Rows, error) {
 	p, err := sessionParametersDatasetPlan(options)
 	if err != nil {
@@ -107,16 +109,6 @@ func SessionParametersRows(ctx context.Context, q rowset.Queryer, options Sessio
 		return nil, &DatasetError{p.provenance.Source, err}
 	}
 	return r, nil
-}
-
-// SessionParametersJSON consumes an independent complete cursor through shared rowset,
-// validates domain facts and publishes nothing on any failure or budget overflow.
-func SessionParametersJSON(ctx context.Context, q rowset.Queryer, options SessionParametersOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := sessionParametersDatasetPlan(options)
-	if err != nil {
-		return nil, err
-	}
-	return readDatasetJSON(ctx, q, p, limits, func(r session.Result) error { _, err := decodeDatasetSessionParameters(r, p); return err })
 }
 
 // ParametersSQL reads display/raw initialization values without choosing comparison policy.

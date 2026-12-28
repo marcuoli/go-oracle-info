@@ -4,7 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"database/sql/driver"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"github.com/marcuoli/go-oracle-info/internal/testsql"
 	"github.com/marcuoli/go-oracle-session/rowset"
@@ -94,11 +94,11 @@ func TestDatasetDatabaseIdentityCompleteAPI(t *testing.T) {
 		t.Fatal(string(payload), err)
 	}
 	var document struct {
-		Provenance DatasetProvenance
+		Provenance DatasetProvenance `json:"provenance"`
 		Data       struct {
-			Columns []rowset.Column
-			Rows    [][]any
-		}
+			Columns []rowset.Column `json:"columns"`
+			Rows    [][]any         `json:"rows"`
+		} `json:"data"`
 	}
 	if err = json.Unmarshal(payload, &document); err != nil || !document.Provenance.Complete || !reflect.DeepEqual(document.Data.Rows, [][]any{{"GG19", "PRIMARY", "Linux x86 64-bit", "ARCHIVELOG"}}) {
 		t.Fatal(string(payload), document, err)
@@ -209,11 +209,11 @@ func TestDatasetInstanceIdentityCompleteAPI(t *testing.T) {
 		t.Fatal(string(payload), err)
 	}
 	var document struct {
-		Provenance DatasetProvenance
+		Provenance DatasetProvenance `json:"provenance"`
 		Data       struct {
-			Columns []rowset.Column
-			Rows    [][]any
-		}
+			Columns []rowset.Column `json:"columns"`
+			Rows    [][]any         `json:"rows"`
+		} `json:"data"`
 	}
 	if err = json.Unmarshal(payload, &document); err != nil || !document.Provenance.Complete || !reflect.DeepEqual(document.Data.Rows, [][]any{{"1", "GG19", "host雪", "19.0.0.0.0", "2026-11-18T12:34:56"}}) {
 		t.Fatal(string(payload), document, err)
@@ -324,11 +324,11 @@ func TestDatasetExecutionIdentityCompleteAPI(t *testing.T) {
 		t.Fatal(string(payload), err)
 	}
 	var document struct {
-		Provenance DatasetProvenance
+		Provenance DatasetProvenance `json:"provenance"`
 		Data       struct {
-			Columns []rowset.Column
-			Rows    [][]any
-		}
+			Columns []rowset.Column `json:"columns"`
+			Rows    [][]any         `json:"rows"`
+		} `json:"data"`
 	}
 	if err = json.Unmarshal(payload, &document); err != nil || !document.Provenance.Complete || !reflect.DeepEqual(document.Data.Rows, [][]any{{"GG19", "9007199254740993", "19.32.0.0.0", "1", "3", "gg19", "2026-11-18 12:34:56"}}) {
 		t.Fatal(string(payload), document, err)
@@ -439,11 +439,11 @@ func TestDatasetNameSourceCompleteAPI(t *testing.T) {
 		t.Fatal(string(payload), err)
 	}
 	var document struct {
-		Provenance DatasetProvenance
+		Provenance DatasetProvenance `json:"provenance"`
 		Data       struct {
-			Columns []rowset.Column
-			Rows    [][]any
-		}
+			Columns []rowset.Column `json:"columns"`
+			Rows    [][]any         `json:"rows"`
+		} `json:"data"`
 	}
 	if err = json.Unmarshal(payload, &document); err != nil || !document.Provenance.Complete || !reflect.DeepEqual(document.Data.Rows, [][]any{{"  Mixed雪  "}}) {
 		t.Fatal(string(payload), document, err)
@@ -554,11 +554,11 @@ func TestDatasetRoleSourceCompleteAPI(t *testing.T) {
 		t.Fatal(string(payload), err)
 	}
 	var document struct {
-		Provenance DatasetProvenance
+		Provenance DatasetProvenance `json:"provenance"`
 		Data       struct {
-			Columns []rowset.Column
-			Rows    [][]any
-		}
+			Columns []rowset.Column `json:"columns"`
+			Rows    [][]any         `json:"rows"`
+		} `json:"data"`
 	}
 	if err = json.Unmarshal(payload, &document); err != nil || !document.Provenance.Complete || !reflect.DeepEqual(document.Data.Rows, [][]any{{"PRIMARY"}}) {
 		t.Fatal(string(payload), document, err)
@@ -669,11 +669,11 @@ func TestDatasetVersionSourceCompleteAPI(t *testing.T) {
 		t.Fatal(string(payload), err)
 	}
 	var document struct {
-		Provenance DatasetProvenance
+		Provenance DatasetProvenance `json:"provenance"`
 		Data       struct {
-			Columns []rowset.Column
-			Rows    [][]any
-		}
+			Columns []rowset.Column `json:"columns"`
+			Rows    [][]any         `json:"rows"`
+		} `json:"data"`
 	}
 	if err = json.Unmarshal(payload, &document); err != nil || !document.Provenance.Complete || !reflect.DeepEqual(document.Data.Rows, [][]any{{"19.32.0.0.0"}}) {
 		t.Fatal(string(payload), document, err)
@@ -784,11 +784,11 @@ func TestDatasetEditionSourceCompleteAPI(t *testing.T) {
 		t.Fatal(string(payload), err)
 	}
 	var document struct {
-		Provenance DatasetProvenance
+		Provenance DatasetProvenance `json:"provenance"`
 		Data       struct {
-			Columns []rowset.Column
-			Rows    [][]any
-		}
+			Columns []rowset.Column `json:"columns"`
+			Rows    [][]any         `json:"rows"`
+		} `json:"data"`
 	}
 	if err = json.Unmarshal(payload, &document); err != nil || !document.Provenance.Complete || !reflect.DeepEqual(document.Data.Rows, [][]any{{"EE"}}) {
 		t.Fatal(string(payload), document, err)
@@ -899,11 +899,11 @@ func TestDatasetBannersSourceCompleteAPI(t *testing.T) {
 		t.Fatal(string(payload), err)
 	}
 	var document struct {
-		Provenance DatasetProvenance
+		Provenance DatasetProvenance `json:"provenance"`
 		Data       struct {
-			Columns []rowset.Column
-			Rows    [][]any
-		}
+			Columns []rowset.Column `json:"columns"`
+			Rows    [][]any         `json:"rows"`
+		} `json:"data"`
 	}
 	if err = json.Unmarshal(payload, &document); err != nil || !document.Provenance.Complete || !reflect.DeepEqual(document.Data.Rows, [][]any{{"Oracle Database 19c\n", "Oracle Database 19c Enterprise Edition\nVersion 19.32.0.0.0"}}) {
 		t.Fatal(string(payload), document, err)
@@ -1014,11 +1014,11 @@ func TestDatasetSnapshotCompleteAPI(t *testing.T) {
 		t.Fatal(string(payload), err)
 	}
 	var document struct {
-		Provenance DatasetProvenance
+		Provenance DatasetProvenance `json:"provenance"`
 		Data       struct {
-			Columns []rowset.Column
-			Rows    [][]any
-		}
+			Columns []rowset.Column `json:"columns"`
+			Rows    [][]any         `json:"rows"`
+		} `json:"data"`
 	}
 	if err = json.Unmarshal(payload, &document); err != nil || !document.Provenance.Complete || !reflect.DeepEqual(document.Data.Rows, [][]any{{"GG19", "GG19", "19.0.0.0.0", "host", "Linux x86 64-bit", "READ WRITE", "PRIMARY", "ARCHIVELOG", "OPEN"}}) {
 		t.Fatal(string(payload), document, err)
@@ -1129,11 +1129,11 @@ func TestDatasetContainerSourceCompleteAPI(t *testing.T) {
 		t.Fatal(string(payload), err)
 	}
 	var document struct {
-		Provenance DatasetProvenance
+		Provenance DatasetProvenance `json:"provenance"`
 		Data       struct {
-			Columns []rowset.Column
-			Rows    [][]any
-		}
+			Columns []rowset.Column `json:"columns"`
+			Rows    [][]any         `json:"rows"`
+		} `json:"data"`
 	}
 	if err = json.Unmarshal(payload, &document); err != nil || !document.Provenance.Complete || !reflect.DeepEqual(document.Data.Rows, [][]any{{"GG19PDB", "YES"}}) {
 		t.Fatal(string(payload), document, err)
@@ -1244,11 +1244,11 @@ func TestDatasetFullVersionSourceCompleteAPI(t *testing.T) {
 		t.Fatal(string(payload), err)
 	}
 	var document struct {
-		Provenance DatasetProvenance
+		Provenance DatasetProvenance `json:"provenance"`
 		Data       struct {
-			Columns []rowset.Column
-			Rows    [][]any
-		}
+			Columns []rowset.Column `json:"columns"`
+			Rows    [][]any         `json:"rows"`
+		} `json:"data"`
 	}
 	if err = json.Unmarshal(payload, &document); err != nil || !document.Provenance.Complete || !reflect.DeepEqual(document.Data.Rows, [][]any{{"19.32.0.0.0"}}) {
 		t.Fatal(string(payload), document, err)
@@ -1359,11 +1359,11 @@ func TestDatasetPDBOpenModeCompleteAPI(t *testing.T) {
 		t.Fatal(string(payload), err)
 	}
 	var document struct {
-		Provenance DatasetProvenance
+		Provenance DatasetProvenance `json:"provenance"`
 		Data       struct {
-			Columns []rowset.Column
-			Rows    [][]any
-		}
+			Columns []rowset.Column `json:"columns"`
+			Rows    [][]any         `json:"rows"`
+		} `json:"data"`
 	}
 	if err = json.Unmarshal(payload, &document); err != nil || !document.Provenance.Complete || !reflect.DeepEqual(document.Data.Rows, [][]any{{"READ WRITE"}}) {
 		t.Fatal(string(payload), document, err)
@@ -1474,11 +1474,11 @@ func TestDatasetConnectedArchitectureCompleteAPI(t *testing.T) {
 		t.Fatal(string(payload), err)
 	}
 	var document struct {
-		Provenance DatasetProvenance
+		Provenance DatasetProvenance `json:"provenance"`
 		Data       struct {
-			Columns []rowset.Column
-			Rows    [][]any
-		}
+			Columns []rowset.Column `json:"columns"`
+			Rows    [][]any         `json:"rows"`
+		} `json:"data"`
 	}
 	if err = json.Unmarshal(payload, &document); err != nil || !document.Provenance.Complete || !reflect.DeepEqual(document.Data.Rows, [][]any{{"YES", "3", "GG19PDB"}}) {
 		t.Fatal(string(payload), document, err)
@@ -1589,11 +1589,11 @@ func TestDatasetVersionBootstrapCompleteAPI(t *testing.T) {
 		t.Fatal(string(payload), err)
 	}
 	var document struct {
-		Provenance DatasetProvenance
+		Provenance DatasetProvenance `json:"provenance"`
 		Data       struct {
-			Columns []rowset.Column
-			Rows    [][]any
-		}
+			Columns []rowset.Column `json:"columns"`
+			Rows    [][]any         `json:"rows"`
+		} `json:"data"`
 	}
 	if err = json.Unmarshal(payload, &document); err != nil || !document.Provenance.Complete || !reflect.DeepEqual(document.Data.Rows, [][]any{{"19.0.0.0.0"}}) {
 		t.Fatal(string(payload), document, err)

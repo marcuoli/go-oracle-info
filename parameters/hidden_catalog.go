@@ -3,11 +3,11 @@ package parameters
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"strconv"
 	"strings"
 
+	"github.com/marcuoli/go-oracle-info/internal/projection"
 	"github.com/marcuoli/go-oracle-session/rowset"
 	"github.com/marcuoli/go-oracle-session/session"
 	"github.com/marcuoli/go-sqltemplate/reference"
@@ -68,8 +68,8 @@ const hiddenCatalogSource = "SYS.X$KSPPI+SYS.X$KSPPCV+SYS.X$KSPPSV"
 // HiddenCatalogStatement selects the explicit internal fixed-table catalog.
 // This is independent of HiddenStatement's visible SYSTEM_PARAMETER2 dataset;
 // there is no fallback or privilege escalation when the source is unavailable.
-func HiddenCatalogStatement(major int, filter HiddenCatalogFilter) (string, []any, error) {
-	plan, err := hiddenCatalogPlan(major, filter, false)
+func HiddenCatalogStatement(selectionOptions HiddenCatalogOptions) (string, []any, error) {
+	plan, err := hiddenCatalogPlan(selectionOptions.OracleMajor, selectionOptions.Filter, false)
 	return plan.sql, plan.args, err
 }
 
@@ -132,8 +132,8 @@ func hiddenCatalogPlan(major int, filter HiddenCatalogFilter, includeSessionDefa
 
 // DecodeHiddenCatalog validates every row before returning any typed facts.
 // SQL NULL, literal NULL text and different session/instance values stay distinct.
-func DecodeHiddenCatalog(result session.Result, major int, filter HiddenCatalogFilter) (HiddenCatalogResult, error) {
-	plan, err := hiddenCatalogPlan(major, filter, false)
+func DecodeHiddenCatalog(result session.Result, selectionOptions HiddenCatalogOptions) (HiddenCatalogResult, error) {
+	plan, err := hiddenCatalogPlan(selectionOptions.OracleMajor, selectionOptions.Filter, false)
 	if err != nil {
 		return HiddenCatalogResult{}, err
 	}
@@ -181,34 +181,26 @@ func ReadHiddenCatalog(ctx context.Context, reader Reader, request HiddenCatalog
 
 // HiddenCatalogRows returns the actual caller-native cursor. The caller owns
 // Next/Scan/Err/Close, budgets and session affinity; the SQL does not truncate.
-func HiddenCatalogRows(ctx context.Context, q rowset.Queryer, major int, filter HiddenCatalogFilter) (*sql.Rows, error) {
-	plan, err := hiddenCatalogPlan(major, filter, false)
+//
+//oracleinfo:json HiddenCatalogJSON execute readJSON plan
+func HiddenCatalogRows(ctx context.Context, q rowset.Queryer, selectionOptions HiddenCatalogOptions) (*sql.Rows, error) {
+	plan, err := hiddenCatalogPlan(selectionOptions.OracleMajor, selectionOptions.Filter, false)
 	if err != nil {
 		return nil, err
 	}
 	return open(ctx, q, plan)
 }
 
-// HiddenCatalogJSON reads the same selection on its own cursor using shared
-// rowset lifecycle/budgets. It publishes no bytes on iteration/close/cancel/error.
-func HiddenCatalogJSON(ctx context.Context, q rowset.Queryer, major int, filter HiddenCatalogFilter, limits rowset.Limits) (json.RawMessage, error) {
-	plan, err := hiddenCatalogPlan(major, filter, false)
-	if err != nil {
-		return nil, err
-	}
-	return readJSON(ctx, q, plan, limits)
-}
-
 // HiddenCatalogWithSessionDefaultStatement selects the legacy catalog columns
 // followed by the raw SESSION_IS_DEFAULT column.
-func HiddenCatalogWithSessionDefaultStatement(major int, filter HiddenCatalogFilter) (string, []any, error) {
-	plan, err := hiddenCatalogPlan(major, filter, true)
+func HiddenCatalogWithSessionDefaultStatement(options HiddenCatalogOptions) (string, []any, error) {
+	plan, err := hiddenCatalogPlan(options.OracleMajor, options.Filter, true)
 	return plan.sql, plan.args, err
 }
 
 // DecodeHiddenCatalogWithSessionDefault validates the full extended projection.
-func DecodeHiddenCatalogWithSessionDefault(result session.Result, major int, filter HiddenCatalogFilter) (HiddenCatalogWithSessionDefaultResult, error) {
-	plan, err := hiddenCatalogPlan(major, filter, true)
+func DecodeHiddenCatalogWithSessionDefault(result session.Result, options HiddenCatalogOptions) (HiddenCatalogWithSessionDefaultResult, error) {
+	plan, err := hiddenCatalogPlan(options.OracleMajor, options.Filter, true)
 	if err != nil {
 		return HiddenCatalogWithSessionDefaultResult{}, err
 	}
@@ -238,7 +230,10 @@ func ReadHiddenCatalogWithSessionDefault(ctx context.Context, reader Reader, req
 	if err != nil {
 		return HiddenCatalogWithSessionDefaultResult{}, err
 	}
-	result, err := queryParameters(ctx, reader, request.Reference, plan)
+	return readHiddenCatalogDefault(ctx, reader, request.Reference, plan)
+}
+func readHiddenCatalogDefault(ctx context.Context, reader Reader, ref reference.Reference, plan selection) (HiddenCatalogWithSessionDefaultResult, error) {
+	result, err := queryParameters(ctx, reader, ref, plan)
 	if err != nil {
 		return HiddenCatalogWithSessionDefaultResult{}, err
 	}
@@ -250,21 +245,14 @@ func ReadHiddenCatalogWithSessionDefault(ctx context.Context, reader Reader, req
 }
 
 // HiddenCatalogWithSessionDefaultRows returns the extended caller-native cursor.
-func HiddenCatalogWithSessionDefaultRows(ctx context.Context, q rowset.Queryer, major int, filter HiddenCatalogFilter) (*sql.Rows, error) {
-	plan, err := hiddenCatalogPlan(major, filter, true)
+//
+//oracleinfo:json HiddenCatalogWithSessionDefaultJSON execute readJSON plan
+func HiddenCatalogWithSessionDefaultRows(ctx context.Context, q rowset.Queryer, options HiddenCatalogOptions) (*sql.Rows, error) {
+	plan, err := hiddenCatalogPlan(options.OracleMajor, options.Filter, true)
 	if err != nil {
 		return nil, err
 	}
 	return open(ctx, q, plan)
-}
-
-// HiddenCatalogWithSessionDefaultJSON returns the complete bounded extended catalog.
-func HiddenCatalogWithSessionDefaultJSON(ctx context.Context, q rowset.Queryer, major int, filter HiddenCatalogFilter, limits rowset.Limits) (json.RawMessage, error) {
-	plan, err := hiddenCatalogPlan(major, filter, true)
-	if err != nil {
-		return nil, err
-	}
-	return readJSON(ctx, q, plan, limits)
 }
 
 // HiddenCatalogOptions carries the source selectors for the options-based fact APIs.
@@ -273,22 +261,52 @@ type HiddenCatalogOptions struct {
 	Filter      HiddenCatalogFilter
 }
 
-// HiddenCatalogStatementWithOptions selects the same source as HiddenCatalogStatement using one options value.
-func HiddenCatalogStatementWithOptions(options HiddenCatalogOptions) (string, []any, error) {
-	return HiddenCatalogStatement(options.OracleMajor, options.Filter)
+// HiddenInventoryRequest explicitly authorizes the fixed catalog for the
+// verified current instance. Only visible underscore rows may substitute.
+type HiddenInventoryRequest struct {
+	OracleMajor      int
+	InstanceID       int64
+	Catalog, Visible reference.Reference
 }
 
-// DecodeHiddenCatalogWithOptions selects the same source as DecodeHiddenCatalog using one options value.
-func DecodeHiddenCatalogWithOptions(result session.Result, options HiddenCatalogOptions) (HiddenCatalogResult, error) {
-	return DecodeHiddenCatalog(result, options.OracleMajor, options.Filter)
+// HiddenInventory keeps the weaker projection separate. Even a complete
+// Visible result never proves session defaults or complete catalog coverage.
+type HiddenInventory struct {
+	CatalogAttempt, VisibleAttempt *Provenance
+	VisibleFailure                 error `json:"-"`
+	Catalog                        *HiddenCatalogWithSessionDefaultResult
+	Visible                        *EffectiveResult
+	CatalogFailure                 error `json:"-"`
 }
 
-// HiddenCatalogRowsWithOptions selects the same source as HiddenCatalogRows using one options value.
-func HiddenCatalogRowsWithOptions(ctx context.Context, q rowset.Queryer, options HiddenCatalogOptions) (*sql.Rows, error) {
-	return HiddenCatalogRows(ctx, q, options.OracleMajor, options.Filter)
-}
-
-// HiddenCatalogJSONWithOptions selects the same source as HiddenCatalogJSON using one options value.
-func HiddenCatalogJSONWithOptions(ctx context.Context, q rowset.Queryer, options HiddenCatalogOptions, limits rowset.Limits) (json.RawMessage, error) {
-	return HiddenCatalogJSON(ctx, q, options.OracleMajor, options.Filter, limits)
+// ReadHiddenInventory keeps the same admitted reader throughout.
+func ReadHiddenInventory(ctx context.Context, r Reader, req HiddenInventoryRequest) (HiddenInventory, error) {
+	if req.InstanceID <= 0 || !projection.DistinctReferences(req.Catalog, req.Visible) {
+		return HiddenInventory{}, ErrInvalidRequest
+	}
+	plan, err := hiddenCatalogPlan(req.OracleMajor, HiddenCatalogFilter{}, true)
+	if err != nil {
+		return HiddenInventory{}, err
+	}
+	out := HiddenInventory{CatalogAttempt: &plan.provenance}
+	catalog, err := readHiddenCatalogDefault(ctx, r, req.Catalog, plan)
+	if err == nil {
+		out.Catalog = &catalog
+		return out, nil
+	}
+	out.CatalogFailure = err
+	if ctx.Err() != nil || !projection.OnlyDiagnostic(err, "ORA-00942", "ORA-01031") {
+		return out, err
+	}
+	alt, err := hiddenPlan(req.OracleMajor, Filter{Instances: []int64{req.InstanceID}})
+	if err != nil {
+		return out, err
+	}
+	out.VisibleAttempt = &alt.provenance
+	visible, err := readHiddenVisible(ctx, r, req.Visible, alt)
+	out.VisibleFailure = err
+	if err == nil {
+		out.Visible = &visible
+	}
+	return out, err
 }

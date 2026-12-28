@@ -3,7 +3,8 @@ package objects
 import (
 	"context"
 	"database/sql/driver"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"reflect"
 	"strings"
@@ -132,6 +133,21 @@ func TestReadColumnLengthsCompletion(t *testing.T) {
 	}
 }
 
+func TestReadColumnLengthsRejectsNilReaders(t *testing.T) {
+	req := ColumnLengthsRequest{
+		Options:   ColumnLengthsOptions{OracleVersion: "19.3", Owner: "APP"},
+		Reference: coreReference(t),
+	}
+	var nilFunc datasetTestReader
+	var nilPointer *datasetTestReader
+	for _, reader := range []Reader{nil, nilFunc, nilPointer} {
+		got, err := ReadColumnLengths(t.Context(), reader, req)
+		if !errors.Is(err, ErrInvalidRequest) || got.Rows != nil || got.Provenance.Complete {
+			t.Fatalf("%T returned %+v, %v", reader, got, err)
+		}
+	}
+}
+
 func TestColumnLengthsJSON(t *testing.T) {
 	opts := ColumnLengthsOptions{OracleVersion: "23.26", Owner: "APP", Table: "T"}
 	statement, _, err := ColumnLengthsStatement(opts)
@@ -145,8 +161,10 @@ func TestColumnLengthsJSON(t *testing.T) {
 	db, state := testsql.New(t, step)
 	payload, err := ColumnLengthsJSON(t.Context(), db, opts, rowset.Limits{})
 	var envelope struct {
-		Provenance DatasetProvenance                  `json:"provenance"`
-		Data       struct{ Rows [][]json.RawMessage } `json:"data"`
+		Provenance DatasetProvenance `json:"provenance"`
+		Data       struct {
+			Rows [][]jsontext.Value `json:"rows"`
+		} `json:"data"`
 	}
 	if err != nil || json.Unmarshal(payload, &envelope) != nil || !envelope.Provenance.Complete ||
 		envelope.Provenance.Table != "T" || len(envelope.Data.Rows) != 1 || len(envelope.Data.Rows[0]) != 9 ||

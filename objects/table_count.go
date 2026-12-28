@@ -3,8 +3,8 @@ package objects
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
+	"github.com/marcuoli/go-oracle-info/internal/projection"
 	"strconv"
 
 	"github.com/marcuoli/go-oracle-session/rowset"
@@ -23,10 +23,10 @@ type CountOptions struct {
 	ParallelDegree int
 }
 
-// CountStatementWithOptions returns an exact decimal COUNT(*) for safely quoted
+// CountStatement returns an exact decimal COUNT(*) for safely quoted
 // identifiers and a validated integer degree. It never changes session settings.
 // Oracle may ignore the hint; it cannot establish cutoff consistency or access.
-func CountStatementWithOptions(owner, table string, options CountOptions) (string, error) {
+func CountStatement(owner, table string, options CountOptions) (string, error) {
 	if options.ParallelDegree < 0 || options.ParallelDegree > MaxParallelDegree {
 		return "", errors.New("parallel degree outside 0..1024")
 	}
@@ -63,18 +63,11 @@ func CountSubobjectStatement(owner, table, partition, subpartition string, optio
 		}
 		clause = " SUBPARTITION"
 	}
-	statement, err := CountStatementWithOptions(owner, table, options)
+	statement, err := CountStatement(owner, table, options)
 	if err != nil {
 		return "", err
 	}
 	return statement + clause + " (" + name + ")", nil
-}
-
-// CountStatement returns an exact decimal COUNT(*) for one safely quoted table.
-// Callers must first admit the object as an ordinary table in the intended scope;
-// this function cannot establish cost, cutoff consistency or access permission.
-func CountStatement(owner, table string) (string, error) {
-	return CountStatementWithOptions(owner, table, CountOptions{})
 }
 
 // TableCountRow preserves source values and SQL NULL without application policy.
@@ -119,7 +112,7 @@ func tableCountDatasetPlan(options TableCountOptions) (datasetSelection, error) 
 	if _, err := QuoteIdentifier(options.Table); err != nil {
 		return datasetSelection{}, ErrInvalidRequest
 	}
-	query, err := CountStatementWithOptions(options.Owner, options.Table, CountOptions{ParallelDegree: options.ParallelDegree})
+	query, err := CountStatement(options.Owner, options.Table, CountOptions{ParallelDegree: options.ParallelDegree})
 	if err != nil {
 		return datasetSelection{}, ErrInvalidRequest
 	}
@@ -157,7 +150,7 @@ func ReadTableCount(ctx context.Context, reader Reader, request TableCountReques
 	if err != nil {
 		return TableCountResult{}, err
 	}
-	if !validDatasetReader(reader) || request.Reference.Validate() != nil {
+	if !projection.ValidReader(reader) || request.Reference.Validate() != nil {
 		return TableCountResult{}, ErrInvalidRequest
 	}
 	if err = datasetReadError(ctx, p, nil); err != nil {
@@ -177,6 +170,8 @@ func ReadTableCount(ctx context.Context, reader Reader, request TableCountReques
 
 // TableCountRows returns the actual caller-native cursor; its caller owns
 // Next/Scan/Err/Close, affinity, cancellation and finite stream budgets.
+//
+//oracleinfo:json TableCountJSON validate readDatasetJSON p decodeDatasetTableCount p
 func TableCountRows(ctx context.Context, q rowset.Queryer, options TableCountOptions) (*sql.Rows, error) {
 	p, err := tableCountDatasetPlan(options)
 	if err != nil {
@@ -187,14 +182,4 @@ func TableCountRows(ctx context.Context, q rowset.Queryer, options TableCountOpt
 		return nil, &DatasetError{p.provenance.Source, err}
 	}
 	return r, nil
-}
-
-// TableCountJSON consumes an independent complete cursor through shared rowset,
-// validates domain facts and publishes nothing on any failure or budget overflow.
-func TableCountJSON(ctx context.Context, q rowset.Queryer, options TableCountOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := tableCountDatasetPlan(options)
-	if err != nil {
-		return nil, err
-	}
-	return readDatasetJSON(ctx, q, p, limits, func(r session.Result) error { _, err := decodeDatasetTableCount(r, p); return err })
 }

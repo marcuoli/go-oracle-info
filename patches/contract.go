@@ -3,7 +3,6 @@ package patches
 import (
 	"context"
 	"errors"
-	"reflect"
 
 	"github.com/marcuoli/go-oracle-info/internal/projection"
 	"github.com/marcuoli/go-oracle-session/rowset"
@@ -46,7 +45,7 @@ func (e *ReadError) Error() string { return "Oracle patches fact read failed" }
 func (e *ReadError) Unwrap() error { return e.cause }
 
 func validateFactRequest(reader Reader, ref reference.Reference) error {
-	if reader == nil || (reflect.ValueOf(reader).Kind() == reflect.Pointer && reflect.ValueOf(reader).IsNil()) || ref.Validate() != nil {
+	if !projection.ValidReader(reader) || ref.Validate() != nil {
 		return ErrInvalidRequest
 	}
 	return nil

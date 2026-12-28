@@ -3,7 +3,7 @@ package identity
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
+	"encoding/json/jsontext"
 
 	"github.com/marcuoli/go-oracle-info/internal/oracleversion"
 	"github.com/marcuoli/go-oracle-info/internal/projection"
@@ -111,7 +111,7 @@ func ReadLogicalDatabase(ctx context.Context, reader Reader, request LogicalData
 	if err != nil {
 		return LogicalDatabaseResult{}, err
 	}
-	if !validDatasetReader(reader) || request.Reference.Validate() != nil {
+	if !projection.ValidReader(reader) || request.Reference.Validate() != nil {
 		return LogicalDatabaseResult{}, ErrInvalidRequest
 	}
 	if err = datasetReadError(ctx, p, nil); err != nil {
@@ -131,6 +131,8 @@ func ReadLogicalDatabase(ctx context.Context, reader Reader, request LogicalData
 
 // LogicalDatabaseRows returns the caller-native cursor. The caller owns
 // iteration, close, handle affinity and streaming limits.
+//
+//oracleinfo:json LogicalDatabaseJSON execute encodeLogicalDatabaseJSON p
 func LogicalDatabaseRows(ctx context.Context, q rowset.Queryer, options LogicalDatabaseOptions) (*sql.Rows, error) {
 	p, err := logicalDatabasePlan(options)
 	if err != nil {
@@ -143,13 +145,7 @@ func LogicalDatabaseRows(ctx context.Context, q rowset.Queryer, options LogicalD
 	return rows, nil
 }
 
-// LogicalDatabaseJSON independently consumes and validates one bounded cursor.
-// A failed query, cursor, validation, encoding or budget check returns nil JSON.
-func LogicalDatabaseJSON(ctx context.Context, q rowset.Queryer, options LogicalDatabaseOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := logicalDatabasePlan(options)
-	if err != nil {
-		return nil, err
-	}
+func encodeLogicalDatabaseJSON(ctx context.Context, q rowset.Queryer, p datasetSelection, limits rowset.Limits) (jsontext.Value, error) {
 	data, err := readDatasetJSON(ctx, q, p, limits, func(result session.Result) error {
 		_, err := decodeLogicalDatabase(result, p)
 		return err

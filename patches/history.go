@@ -5,7 +5,8 @@ package patches
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"github.com/marcuoli/go-oracle-info/internal/oracleversion"
 
 	"github.com/marcuoli/go-oracle-info/internal/projection"
 	"github.com/marcuoli/go-oracle-session/rowset"
@@ -131,6 +132,8 @@ func ReadHistory(ctx context.Context, reader Reader, request HistoryRequest) (Hi
 
 // HistoryRows returns the actual caller-native cursor unchanged. The caller owns its
 // Next/Scan/Err/Close lifecycle and budgets; HistoryJSON independently owns its cursor.
+//
+//oracleinfo:json HistoryJSON opener encodeHistoryJSON
 func HistoryRows(ctx context.Context, q rowset.Queryer, options HistoryOptions) (*sql.Rows, error) {
 	statement, err := HistoryStatement(options)
 	if err != nil {
@@ -139,12 +142,8 @@ func HistoryRows(ctx context.Context, q rowset.Queryer, options HistoryOptions) 
 	return rowset.Query(ctx, q, statement)
 }
 
-// HistoryJSON independently consumes/finalizes a cursor. It returns no JSON on terminal,
-// scan, close, cancellation or capacity failure; the budget includes provenance.
-func HistoryJSON(ctx context.Context, q rowset.Queryer, options HistoryOptions, limits rowset.Limits) (json.RawMessage, error) {
-	payload, err := rowset.QueryEnvelopeJSON(ctx, func(ctx context.Context) (rowset.Cursor, error) {
-		return HistoryRows(ctx, q, options)
-	}, historySchema(options), limits, rowset.EnvelopeOptions{
+func encodeHistoryJSON(ctx context.Context, open rowset.CursorOpener, options HistoryOptions, limits rowset.Limits) (jsontext.Value, error) {
+	payload, err := rowset.QueryEnvelopeJSON(ctx, open, historySchema(options), limits, rowset.EnvelopeOptions{
 		Provenance: historyProvenance(options),
 	})
 	return payload, projection.WrapEnvelopeError(err, func(stage string, cause error) error {
@@ -168,4 +167,14 @@ type HistoryOptions struct {
 type SQLPatchOptions struct {
 	OracleMajor int
 	OracleMinor int
+}
+
+// HistoryOptionsForRelease selects 11.2.0.2+ and 18+ bundle series, omitting the disputed 12c column before querying.
+func HistoryOptionsForRelease(version string) (HistoryOptions, error) {
+	major, ok := oracleversion.LegacyFactMajor(version)
+	if !ok || major < 11 {
+		return HistoryOptions{}, ErrUnsupportedVersion
+	}
+
+	return HistoryOptions{OracleMajor: major, IncludeBundleSeries: major >= 18 || major == 11 && oracleversion.AtLeast11202(version)}, nil
 }

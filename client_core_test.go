@@ -33,12 +33,12 @@ func coreDatasets(t *testing.T) []coreDataset {
 	t.Helper()
 	nls, _ := database.NLSDatabaseStatement(19)
 	options, _ := database.OptionsStatement(19)
-	component, _ := registry.Statement(19)
-	service, _ := services.Statement(19)
+	component, _ := registry.ComponentsStatement(registry.ComponentsOptions{OracleMajor: 19})
+	service, _ := services.DefinitionsStatement(services.DefinitionsOptions{OracleMajor: 19})
 	dbinfo, _ := identity.DatabaseInfoStatement(identity.DatabaseInfoOptions{OracleMajor: 19, IncludeSupplementalPL: true})
 	observed, _ := identity.SessionContextStatement(19)
 	serverHost, _, _ := identity.SessionServerHostStatement(identity.SessionServerHostOptions{OracleVersion: "19.0"})
-	invalid, _, _ := objects.InvalidDetailsStatement(19, "Case'Owner")
+	invalid, _, _ := objects.InvalidDetailsStatement(objects.InvalidDetailsOptions{OracleMajor: 19, Owners: []string{"Case'Owner"}})
 	history, _ := patches.HistoryStatement(patches.HistoryOptions{OracleMajor: 19, IncludeBundleSeries: true})
 	sqlpatch, _ := patches.SQLPatchStatement(patches.SQLPatchOptions{OracleMajor: 19})
 	return []coreDataset{
@@ -66,7 +66,7 @@ func coreDatasets(t *testing.T) []coreDataset {
 			return c.SessionServerHostJSON(ctx, l)
 		}},
 		{"invalid", "DBA_OBJECTS", invalid, []string{"OWNER", "OBJECT_TYPE", "OBJECT_NAME", "STATUS", "CREATED", "LAST_DDL_TIME"}, []driver.Value{"Case'Owner", "PACKAGE BODY", "Mixed Name", "INVALID", "2020-01-01T01:02:03", nil}, func(c *info.Client, ctx context.Context) (*sql.Rows, error) {
-			return c.InvalidObjects(ctx, "Case'Owner")
+			return c.InvalidObjects(ctx, []string{"Case'Owner"})
 		}, func(c *info.Client, ctx context.Context, l info.JSONLimits) (json.RawMessage, error) {
 			return c.InvalidObjectsJSON(ctx, []string{"Case'Owner"}, l)
 		}},
@@ -225,7 +225,7 @@ func TestSQLPatchFacadeSelectsActualTwelveMinor(t *testing.T) {
 }
 
 func TestSessionAuthenticationFacadeSelectsActualTenMinor(t *testing.T) {
-	statement, _, err := identity.SessionAuthenticationStatementWithVersion("10.2.0.1.0")
+	statement, _, err := identity.SessionAuthenticationStatementForRelease("10.2.0.1.0")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -277,7 +277,7 @@ func TestServicesFacadeUsesPatchsetEditionBoundary(t *testing.T) {
 	for _, version := range []string{"11.1.0.7.0", "11.2.0.1.0", "11.2.0.2.0", "11.2.0.4.0"} {
 		t.Run(version, func(t *testing.T) {
 			include := version == "11.2.0.2.0" || version == "11.2.0.4.0"
-			statement, err := services.Statement(11, include)
+			statement, err := services.DefinitionsStatement(services.DefinitionsOptions{OracleMajor: 11, IncludeEdition: include})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -296,7 +296,7 @@ func TestServicesFacadeUsesPatchsetEditionBoundary(t *testing.T) {
 
 func TestCanonicalInvalidObjectsClientPair(t *testing.T) {
 	owners := []string{"Case'Owner"}
-	invalid, _, err := objects.InvalidDetailsStatement(19, owners...)
+	invalid, _, err := objects.InvalidDetailsStatement(objects.InvalidDetailsOptions{OracleMajor: 19, Owners: owners})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -306,22 +306,21 @@ func TestCanonicalInvalidObjectsClientPair(t *testing.T) {
 		Values:  [][]driver.Value{{owners[0], "PACKAGE BODY", "Mixed Name", "INVALID", "2020-01-01T01:02:03", nil}},
 	}
 	steps := append(versionSteps("19"), step)
-	checkClientCursorPair(t, steps,
-		func(c *info.Client, ctx context.Context) (*sql.Rows, error) { return c.InvalidObjects(ctx, owners...) },
-		func(c *info.Client, ctx context.Context) (*sql.Rows, error) { return c.InvalidObjectsRows(ctx, owners) },
+	checkClientCursor(t, steps,
+		func(c *info.Client, ctx context.Context) (*sql.Rows, error) { return c.InvalidObjects(ctx, owners) },
 	)
 	db, oldState := testsql.New(t, steps...)
-	legacy, err := info.New(db).InvalidObjectsJSON(t.Context(), owners)
+	baseline, err := info.New(db).InvalidObjectsJSON(t.Context(), owners)
 	if err != nil {
 		t.Fatal(err)
 	}
 	db, newState := testsql.New(t, steps...)
-	now, err := info.New(db).InvalidObjectsRowsJSON(t.Context(), owners, info.JSONLimits{MaxRows: 1, MaxBytes: len(legacy)})
-	if err != nil || !bytes.Equal(legacy, now) || !reflect.DeepEqual(oldState.Calls(), newState.Calls()) || newState.Closed() != len(steps) {
+	now, err := info.New(db).InvalidObjectsJSON(t.Context(), owners, info.JSONLimits{MaxRows: 1, MaxBytes: len(baseline)})
+	if err != nil || !bytes.Equal(baseline, now) || !reflect.DeepEqual(oldState.Calls(), newState.Calls()) || newState.Closed() != len(steps) {
 		t.Fatalf("JSON or cursor handling changed: %s %v", now, err)
 	}
 	db, newState = testsql.New(t, steps...)
-	tooLarge, err := info.New(db).InvalidObjectsRowsJSON(t.Context(), owners, info.JSONLimits{MaxBytes: len(legacy) - 1})
+	tooLarge, err := info.New(db).InvalidObjectsJSON(t.Context(), owners, info.JSONLimits{MaxBytes: len(baseline) - 1})
 	if tooLarge != nil || !errors.Is(err, rowset.ErrCapacity) || newState.Closed() != len(steps) {
 		t.Fatalf("failed payload, cause or cursor close: %s %v", tooLarge, err)
 	}

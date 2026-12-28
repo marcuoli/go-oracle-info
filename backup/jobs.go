@@ -4,9 +4,8 @@ package backup
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
+	"encoding/json/jsontext"
 	"errors"
-	"reflect"
 	"strconv"
 	"strings"
 
@@ -69,18 +68,6 @@ func admittedMajor(major int) error {
 	return ErrUnsupportedVersion
 }
 
-func validReader(reader Reader) bool {
-	if reader == nil {
-		return false
-	}
-	v := reflect.ValueOf(reader)
-	switch v.Kind() {
-	case reflect.Chan, reflect.Func, reflect.Interface, reflect.Map, reflect.Pointer, reflect.Slice:
-		return !v.IsNil()
-	}
-	return true
-}
-
 func readError(ctx context.Context, p selection, err error) error {
 	if err = errors.Join(err, ctx.Err()); err != nil {
 		return &Error{p.provenance.Source, err}
@@ -105,7 +92,7 @@ func columns(result session.Result, p selection, integerFields ...string) (map[s
 }
 
 // Only shared rowset owns cursor consumption. Domain validation precedes encoding.
-func readJSON(ctx context.Context, q rowset.Queryer, p selection, limits rowset.Limits, validate func(session.Result) error) (json.RawMessage, error) {
+func readJSON(ctx context.Context, q rowset.Queryer, p selection, limits rowset.Limits, validate func(session.Result) error) (jsontext.Value, error) {
 	p.provenance.Complete = true
 	payload, err := rowset.QueryEnvelopeJSON(ctx, rowset.OpenQuery(q, p.sql, p.args...), p.schema, limits, rowset.EnvelopeOptions{
 		Provenance: p.provenance,
@@ -222,7 +209,7 @@ func ReadJobsForRelease(ctx context.Context, reader Reader, request JobsRequest,
 	if err != nil {
 		return JobsResult{}, err
 	}
-	if !validReader(reader) || request.Reference.Validate() != nil {
+	if !projection.ValidReader(reader) || request.Reference.Validate() != nil {
 		return JobsResult{}, ErrInvalidRequest
 	}
 	if err = readError(ctx, p, nil); err != nil {
@@ -242,12 +229,16 @@ func ReadJobsForRelease(ctx context.Context, reader Reader, request JobsRequest,
 
 // JobsRows returns the actual caller-native cursor. Its caller owns
 // iteration, Err/Close, affinity, cancellation and finite stream budgets.
+//
+//oracleinfo:json JobsJSON forward
 func JobsRows(ctx context.Context, q rowset.Queryer, options JobsOptions) (*sql.Rows, error) {
 	return JobsRowsForRelease(ctx, q, options, "")
 }
 
 // JobsRowsForRelease admits the documented 10.2 and later families
 // with matching numeric version and major. Empty version retains JobsRows admission.
+//
+//oracleinfo:json JobsJSONForRelease validate readJSON p DecodeJobsForRelease options version
 func JobsRowsForRelease(ctx context.Context, q rowset.Queryer, options JobsOptions, version string) (*sql.Rows, error) {
 	p, err := jobsPlanForRelease(options, version)
 	if err != nil {
@@ -258,22 +249,6 @@ func JobsRowsForRelease(ctx context.Context, q rowset.Queryer, options JobsOptio
 		return nil, &Error{p.provenance.Source, err}
 	}
 	return r, nil
-}
-
-// JobsJSON consumes its own complete cursor, validates domain facts, then
-// publishes bounded standard JSON. Any scan/terminal/close/budget error returns nil.
-func JobsJSON(ctx context.Context, q rowset.Queryer, options JobsOptions, limits rowset.Limits) (json.RawMessage, error) {
-	return JobsJSONForRelease(ctx, q, options, limits, "")
-}
-
-// JobsJSONForRelease admits the documented 10.2 and later families
-// with matching numeric version and major. Empty version retains JobsJSON admission.
-func JobsJSONForRelease(ctx context.Context, q rowset.Queryer, options JobsOptions, limits rowset.Limits, version string) (json.RawMessage, error) {
-	p, err := jobsPlanForRelease(options, version)
-	if err != nil {
-		return nil, err
-	}
-	return readJSON(ctx, q, p, limits, func(r session.Result) error { _, err := DecodeJobsForRelease(r, options, version); return err })
 }
 
 // JobsSQL selects at most maxRows recent RMAN jobs from the connected

@@ -4,9 +4,8 @@ package containers
 import (
 	"context"
 	"encoding/hex"
-	"encoding/json"
+	"encoding/json/jsontext"
 	"errors"
-	"reflect"
 	"strconv"
 	"strings"
 
@@ -202,20 +201,8 @@ func sourceFailure(source string, cause error, transport bool) error {
 	return &ReadError{Source: source, Outcome: outcome, cause: cause}
 }
 
-func validReader(reader Reader) bool {
-	if reader == nil {
-		return false
-	}
-	value := reflect.ValueOf(reader)
-	switch value.Kind() {
-	case reflect.Chan, reflect.Func, reflect.Interface, reflect.Map, reflect.Pointer, reflect.Slice:
-		return !value.IsNil()
-	}
-	return true
-}
-
 func readSource(ctx context.Context, reader Reader, p selection, ref reference.Reference) (session.Result, error) {
-	if !validReader(reader) || ref.Validate() != nil {
+	if !projection.ValidReader(reader) || ref.Validate() != nil {
 		return session.Result{}, ErrInvalidRequest
 	}
 	if err := ctx.Err(); err != nil {
@@ -228,7 +215,7 @@ func readSource(ctx context.Context, reader Reader, p selection, ref reference.R
 	return result, nil
 }
 
-func readJSON(ctx context.Context, q rowset.Queryer, p selection, limits rowset.Limits, validate func(session.Result) error) (json.RawMessage, error) {
+func readJSON(ctx context.Context, q rowset.Queryer, p selection, limits rowset.Limits, validate func(session.Result) error) (jsontext.Value, error) {
 	p.provenance.Complete = true
 	payload, err := rowset.QueryEnvelopeJSON(ctx, rowset.OpenQuery(q, p.sql), p.schema, limits, rowset.EnvelopeOptions{
 		Provenance: p.provenance,

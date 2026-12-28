@@ -8,6 +8,19 @@ All implementations follow the [common Oracle fact pattern](implementation-patte
 - The existing session module owns physical query and cursor lifecycle. Callers supply an already admitted reader and execution references; no driver dependency is introduced here.
 - Applications retain endpoint/container authorization, deadlines, recovery, progress, completion policy, scoring and presentation.
 
+## Ask for a fact once
+
+The core purpose of go-oracle-info is to give applications one reliable way to
+obtain an Oracle fact across database releases, operating systems and deployment
+types. The caller supplies an admitted session and the intended scope. The SDK
+selects the applicable source and interprets the evidence. Applications should
+never need their own version tables or chains of Oracle errors.
+
+For example, [Oracle Home](oracle-home.md) resolves the executing member's home and
+records each attempt. A fallback must answer the same question on the same
+member and container. Label an inference explicitly. If no valid source remains,
+report the limitation. Never turn missing evidence into a successful observation.
+
 ## Package map
 
 | Package | Responsibility |
@@ -27,11 +40,7 @@ All implementations follow the [common Oracle fact pattern](implementation-patte
 | `engineeredsystem`, `engineeredsystem/catalog` | Cell evidence models and decoders, and capability-selected SQL. |
 | `patches`, `releases` | Database-observed patch evidence and offline Oracle release/package catalogs, respectively. |
 
-Existing `database.SGAAllocated`, `database.PGAAllocated`,
-`database.DatafileSize`, `database.Storage` and `storage.SGAComponents`
-families delegate to their owners while keeping their published types and
-signatures. `database.Storage` corresponds to `storage.FileNames`. See the
-[complete API inventory](fact-apis.md#families) for the current entry points.
+Use memory for allocations and components, storage for datafile sizes and file names. See the [complete API inventory](fact-apis.md#families).
 
 ## Memory, visibility and transport
 

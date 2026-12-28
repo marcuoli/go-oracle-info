@@ -3,7 +3,6 @@ package grants
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"slices"
 	"strings"
@@ -244,21 +243,14 @@ func ReadAutonomousObjectPrivilegeGrants(ctx context.Context, reader Reader, req
 }
 
 // AutonomousObjectPrivilegeGrantsRows returns the actual caller-owned native cursor.
+//
+//oracleinfo:json AutonomousObjectPrivilegeGrantsJSON execute readJSON plan
 func AutonomousObjectPrivilegeGrantsRows(ctx context.Context, q rowset.Queryer, options AutonomousGrantOptions) (*sql.Rows, error) {
 	plan, err := autonomousObjectPrivilegeGrantsPlan(options)
 	if err != nil {
 		return nil, err
 	}
 	return rowset.Query(ctx, q, plan.sql, plan.args...)
-}
-
-// AutonomousObjectPrivilegeGrantsJSON returns a bounded candidate dataset with raw nullable flags.
-func AutonomousObjectPrivilegeGrantsJSON(ctx context.Context, q rowset.Queryer, options AutonomousGrantOptions, limits rowset.Limits) (json.RawMessage, error) {
-	plan, err := autonomousObjectPrivilegeGrantsPlan(options)
-	if err != nil {
-		return nil, err
-	}
-	return readJSON(ctx, q, plan, limits)
 }
 
 // AutonomousColumnPrivilegeGrant retains a direct grant and its participant evidence.
@@ -333,19 +325,12 @@ func ReadAutonomousColumnPrivilegeGrants(ctx context.Context, reader Reader, req
 }
 
 // AutonomousColumnPrivilegeGrantsRows returns the actual caller-owned native cursor.
+//
+//oracleinfo:json AutonomousColumnPrivilegeGrantsJSON execute readJSON plan
 func AutonomousColumnPrivilegeGrantsRows(ctx context.Context, q rowset.Queryer, options AutonomousGrantOptions) (*sql.Rows, error) {
 	plan, err := autonomousColumnPrivilegeGrantsPlan(options)
 	if err != nil {
 		return nil, err
 	}
 	return rowset.Query(ctx, q, plan.sql, plan.args...)
-}
-
-// AutonomousColumnPrivilegeGrantsJSON returns a bounded candidate dataset with raw nullable flags.
-func AutonomousColumnPrivilegeGrantsJSON(ctx context.Context, q rowset.Queryer, options AutonomousGrantOptions, limits rowset.Limits) (json.RawMessage, error) {
-	plan, err := autonomousColumnPrivilegeGrantsPlan(options)
-	if err != nil {
-		return nil, err
-	}
-	return readJSON(ctx, q, plan, limits)
 }

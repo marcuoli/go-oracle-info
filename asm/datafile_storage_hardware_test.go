@@ -3,7 +3,8 @@ package asm
 import (
 	"context"
 	"database/sql/driver"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"strings"
 	"testing"
@@ -122,9 +123,9 @@ func TestDatafileStorageHardwareReaderAndNativePaths(t *testing.T) {
 	payload, err := DatafileStorageHardwareJSON(ctx, db, version, rowset.Limits{})
 	var envelope struct {
 		Data struct {
-			Rows [][]json.RawMessage
-		}
-		Provenance Provenance
+			Rows [][]jsontext.Value `json:"rows"`
+		} `json:"data"`
+		Provenance Provenance `json:"provenance"`
 	}
 	if err != nil || json.Unmarshal(payload, &envelope) != nil || !envelope.Provenance.Complete ||
 		len(envelope.Data.Rows) != 1 || len(envelope.Data.Rows[0]) != 2 ||

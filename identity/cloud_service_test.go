@@ -4,7 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"database/sql/driver"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"reflect"
 	"testing"
@@ -94,8 +94,10 @@ func TestCloudServiceRowsAndJSONPreserveNullableSource(t *testing.T) {
 	db, state = testsql.New(t, source)
 	payload, err := CloudServiceJSON(t.Context(), db, options, rowset.Limits{})
 	var envelope struct {
-		Provenance DatasetProvenance
-		Data       struct{ Rows [][]any }
+		Provenance DatasetProvenance `json:"provenance"`
+		Data       struct {
+			Rows [][]any `json:"rows"`
+		} `json:"data"`
 	}
 	if err != nil || state.Closed() != 1 || json.Unmarshal(payload, &envelope) != nil || !envelope.Provenance.Complete ||
 		!reflect.DeepEqual(envelope.Data.Rows, [][]any{{nil}}) {

@@ -30,8 +30,8 @@ or inaccessible modern evidence is caller policy, not an automatic retry here.
 
 ## Registry
 
-`registry.Statement(major)` selects COMP_ID, COMP_NAME, VERSION, STATUS and MODIFIED
-from DBA_REGISTRY on 11+, plus VERSION_FULL on 18+. `registry.Decode` returns one
+`registry.ComponentsStatement(registry.ComponentsOptions{OracleMajor: major})` selects COMP_ID, COMP_NAME, VERSION, STATUS and MODIFIED
+from DBA_REGISTRY on 11+, plus VERSION_FULL on 18+. `registry.DecodeComponents` returns one
 `Component` per row with raw nullable strings. A nil `VersionFull` pointer means the
 column was deliberately not selected; a non-nil invalid `sql.NullString` means SQL
 NULL. Empty non-NULL text remains valid empty text. VERSION and VERSION_FULL remain

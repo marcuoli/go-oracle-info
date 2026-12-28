@@ -3,7 +3,6 @@ package objects
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"strconv"
 	"unicode/utf8"
 
@@ -197,24 +196,14 @@ func ReadTablePartitionDefinitions(ctx context.Context, reader Reader, request T
 }
 
 // TablePartitionDefinitionsRows returns the actual caller-native cursor.
+//
+//oracleinfo:json TablePartitionDefinitionsJSON validate readDatasetJSON plan decodeTablePartitionDefinitions plan
 func TablePartitionDefinitionsRows(ctx context.Context, q rowset.Queryer, options TablePartitionOptions) (*sql.Rows, error) {
 	plan, err := tablePartitionDefinitionsPlan(options)
 	if err != nil {
 		return nil, err
 	}
 	return scopedDictionaryRows(ctx, q, plan)
-}
-
-// TablePartitionDefinitionsJSON publishes validated structural rows atomically.
-func TablePartitionDefinitionsJSON(ctx context.Context, q rowset.Queryer, options TablePartitionOptions, limits rowset.Limits) (json.RawMessage, error) {
-	plan, err := tablePartitionDefinitionsPlan(options)
-	if err != nil {
-		return nil, err
-	}
-	return readDatasetJSON(ctx, q, plan, limits, func(result session.Result) error {
-		_, err := decodeTablePartitionDefinitions(result, plan)
-		return err
-	})
 }
 
 func tablePartitionKeysPlan(options TablePartitionOptions) (datasetSelection, error) {
@@ -286,22 +275,12 @@ func ReadTablePartitionKeys(ctx context.Context, reader Reader, request TablePar
 }
 
 // TablePartitionKeysRows returns the actual caller-native cursor.
+//
+//oracleinfo:json TablePartitionKeysJSON validate readDatasetJSON plan decodeTablePartitionKeys plan
 func TablePartitionKeysRows(ctx context.Context, q rowset.Queryer, options TablePartitionOptions) (*sql.Rows, error) {
 	plan, err := tablePartitionKeysPlan(options)
 	if err != nil {
 		return nil, err
 	}
 	return scopedDictionaryRows(ctx, q, plan)
-}
-
-// TablePartitionKeysJSON publishes validated key columns atomically.
-func TablePartitionKeysJSON(ctx context.Context, q rowset.Queryer, options TablePartitionOptions, limits rowset.Limits) (json.RawMessage, error) {
-	plan, err := tablePartitionKeysPlan(options)
-	if err != nil {
-		return nil, err
-	}
-	return readDatasetJSON(ctx, q, plan, limits, func(result session.Result) error {
-		_, err := decodeTablePartitionKeys(result, plan)
-		return err
-	})
 }

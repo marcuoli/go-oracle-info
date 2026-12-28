@@ -3,7 +3,7 @@ package parameters
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
+	"encoding/json/jsontext"
 	"errors"
 	"strconv"
 	"strings"
@@ -79,8 +79,8 @@ const hiddenContextSource = "SYS.X$KSPPI+SYS.X$KSPPCV2"
 // HiddenContextStatement selects the distinct internal context source with its
 // INDX+1 join. Availability must be admitted for the actual release/container;
 // no fallback to the underscore catalog or effective/session values is attempted.
-func HiddenContextStatement(major int, filter HiddenContextFilter) (string, []any, error) {
-	plan, err := hiddenContextPlan(major, filter)
+func HiddenContextStatement(selectionOptions HiddenContextOptions) (string, []any, error) {
+	plan, err := hiddenContextPlan(selectionOptions.OracleMajor, selectionOptions.Filter)
 	return plan.sql, plan.args, err
 }
 
@@ -134,8 +134,8 @@ func hiddenContextPlan(major int, filter HiddenContextFilter) (hiddenContextSele
 // DecodeHiddenContext validates every row and the same raw-default/name admission
 // used by JSON. A pure decoder cannot certify EOF; ReadHiddenContext requires an
 // admitted complete reader. Numeric identifiers retain exact source text.
-func DecodeHiddenContext(result session.Result, major int, filter HiddenContextFilter) (HiddenContextResult, error) {
-	plan, err := hiddenContextPlan(major, filter)
+func DecodeHiddenContext(result session.Result, selectionOptions HiddenContextOptions) (HiddenContextResult, error) {
+	plan, err := hiddenContextPlan(selectionOptions.OracleMajor, selectionOptions.Filter)
 	if err != nil {
 		return HiddenContextResult{}, err
 	}
@@ -206,22 +206,17 @@ func ReadHiddenContext(ctx context.Context, reader Reader, request HiddenContext
 // HiddenContextRows returns the actual caller-native local cursor. The caller
 // owns iteration, Err/Close, complete value consumption, budgets and member
 // affinity. No return-time cancellation, preconsumption or SQL cap is introduced.
-func HiddenContextRows(ctx context.Context, q rowset.Queryer, major int, filter HiddenContextFilter) (*sql.Rows, error) {
-	plan, err := hiddenContextPlan(major, filter)
+//
+//oracleinfo:json HiddenContextJSON execute encodeHiddenContextJSON plan
+func HiddenContextRows(ctx context.Context, q rowset.Queryer, selectionOptions HiddenContextOptions) (*sql.Rows, error) {
+	plan, err := hiddenContextPlan(selectionOptions.OracleMajor, selectionOptions.Filter)
 	if err != nil {
 		return nil, err
 	}
 	return open(ctx, q, plan.selection)
 }
 
-// HiddenContextJSON independently owns the same local selection's cursor through
-// shared rowset consumption/finalization, then applies DecodeHiddenContext's
-// exact admission. No JSON bytes survive terminal/close/cancel/capacity failure.
-func HiddenContextJSON(ctx context.Context, q rowset.Queryer, major int, filter HiddenContextFilter, limits rowset.Limits) (json.RawMessage, error) {
-	plan, err := hiddenContextPlan(major, filter)
-	if err != nil {
-		return nil, err
-	}
+func encodeHiddenContextJSON(ctx context.Context, q rowset.Queryer, plan hiddenContextSelection, limits rowset.Limits) (jsontext.Value, error) {
 	payload, err := rowset.QueryEnvelopeJSON(ctx, rowset.OpenQuery(q, plan.sql, plan.args...), plan.schema, limits, rowset.EnvelopeOptions{
 		Provenance: plan.provenance,
 		Validate: projection.ValidateRowset(&Error{Source: hiddenContextSource, cause: ErrInvalidEvidence}, func(result session.Result) error {
@@ -238,24 +233,4 @@ func HiddenContextJSON(ctx context.Context, q rowset.Queryer, major int, filter 
 type HiddenContextOptions struct {
 	OracleMajor int
 	Filter      HiddenContextFilter
-}
-
-// HiddenContextStatementWithOptions selects the same source as HiddenContextStatement using one options value.
-func HiddenContextStatementWithOptions(options HiddenContextOptions) (string, []any, error) {
-	return HiddenContextStatement(options.OracleMajor, options.Filter)
-}
-
-// DecodeHiddenContextWithOptions selects the same source as DecodeHiddenContext using one options value.
-func DecodeHiddenContextWithOptions(result session.Result, options HiddenContextOptions) (HiddenContextResult, error) {
-	return DecodeHiddenContext(result, options.OracleMajor, options.Filter)
-}
-
-// HiddenContextRowsWithOptions selects the same source as HiddenContextRows using one options value.
-func HiddenContextRowsWithOptions(ctx context.Context, q rowset.Queryer, options HiddenContextOptions) (*sql.Rows, error) {
-	return HiddenContextRows(ctx, q, options.OracleMajor, options.Filter)
-}
-
-// HiddenContextJSONWithOptions selects the same source as HiddenContextJSON using one options value.
-func HiddenContextJSONWithOptions(ctx context.Context, q rowset.Queryer, options HiddenContextOptions, limits rowset.Limits) (json.RawMessage, error) {
-	return HiddenContextJSON(ctx, q, options.OracleMajor, options.Filter, limits)
 }

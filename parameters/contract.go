@@ -5,9 +5,8 @@ package parameters
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
+	"encoding/json/jsontext"
 	"errors"
-	"reflect"
 	"strconv"
 	"strings"
 	"unicode"
@@ -40,7 +39,7 @@ var (
 )
 
 func queryParameters(ctx context.Context, reader Reader, ref reference.Reference, plan selection) (session.Result, error) {
-	if reader == nil || (reflect.ValueOf(reader).Kind() == reflect.Pointer && reflect.ValueOf(reader).IsNil()) || ref.Validate() != nil {
+	if !projection.ValidReader(reader) || ref.Validate() != nil {
 		return session.Result{}, ErrInvalidRequest
 	}
 	if err := ctx.Err(); err != nil {
@@ -142,8 +141,8 @@ func admittedText(value session.Value, allowed []string) bool {
 
 // JSONEnvelope keeps source/filter provenance separate from ordered native data.
 type JSONEnvelope struct {
-	Provenance Provenance      `json:"provenance"`
-	Data       json.RawMessage `json:"data"`
+	Provenance Provenance     `json:"provenance"`
+	Data       jsontext.Value `json:"data"`
 }
 
 // Error avoids formatting driver errors, SQL or bind data. Unwrap retains the
@@ -171,11 +170,11 @@ func open(ctx context.Context, q rowset.Queryer, plan selection) (*sql.Rows, err
 	return rows, nil
 }
 
-func readJSON(ctx context.Context, q rowset.Queryer, plan selection, limits rowset.Limits) (json.RawMessage, error) {
+func readJSON(ctx context.Context, q rowset.Queryer, plan selection, limits rowset.Limits) (jsontext.Value, error) {
 	return readParameterJSON(ctx, q, plan, plan.provenance, limits)
 }
 
-func readParameterJSON(ctx context.Context, q rowset.Queryer, plan selection, provenance any, limits rowset.Limits) (json.RawMessage, error) {
+func readParameterJSON(ctx context.Context, q rowset.Queryer, plan selection, provenance any, limits rowset.Limits) (jsontext.Value, error) {
 	payload, err := rowset.QueryEnvelopeJSON(ctx, rowset.OpenQuery(q, plan.sql, plan.args...), plan.schema, limits, rowset.EnvelopeOptions{
 		Provenance: provenance,
 		Validate: projection.ValidateRowset(&Error{Source: plan.provenance.Source, cause: ErrInvalidEvidence}, func(result session.Result) error {

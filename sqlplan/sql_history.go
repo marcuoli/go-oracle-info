@@ -3,7 +3,6 @@ package sqlplan
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"github.com/marcuoli/go-oracle-info/internal/datetime"
 	"github.com/marcuoli/go-oracle-session/rowset"
 	"github.com/marcuoli/go-oracle-session/session"
@@ -171,19 +170,12 @@ func ReadSQLHistory(ctx context.Context, reader Reader, request SQLHistoryReques
 }
 
 // SQLHistoryRows returns the actual caller-owned AWR cursor.
+//
+//oracleinfo:json SQLHistoryJSON check sqlPerformanceJSON p decodeSQLHistory
 func SQLHistoryRows(ctx context.Context, q rowset.Queryer, options SQLHistoryOptions) (*sql.Rows, error) {
 	p, err := sqlHistoryPlan(options)
 	if err != nil {
 		return nil, err
 	}
 	return rowset.Query(ctx, q, p.sql, p.args...)
-}
-
-// SQLHistoryJSON independently reads a complete, bounded AWR result.
-func SQLHistoryJSON(ctx context.Context, q rowset.Queryer, options SQLHistoryOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := sqlHistoryPlan(options)
-	if err != nil {
-		return nil, err
-	}
-	return sqlPerformanceJSON(ctx, q, p, limits, decodeSQLHistory)
 }

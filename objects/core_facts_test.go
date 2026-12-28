@@ -36,7 +36,7 @@ func invalidFixture() session.Result {
 }
 func TestInvalidDetailsRetainDatesAndEnforceSelectedOwnerStatus(t *testing.T) {
 	source := invalidFixture()
-	facts, err := DecodeInvalidDetails(source, 11, "Case'Owner")
+	facts, err := DecodeInvalidDetails(source, InvalidDetailsOptions{OracleMajor: 11, Owners: []string{"Case'Owner"}})
 	if err != nil || len(facts.Rows) != 1 || facts.Rows[0].Created.Text != "2020-01-01T01:02:03" || !facts.Rows[0].LastDDLTime.Null {
 		t.Fatalf("dates: %+v %v", facts, err)
 	}
@@ -50,7 +50,7 @@ func TestInvalidDetailsRetainDatesAndEnforceSelectedOwnerStatus(t *testing.T) {
 		case "late":
 			source.Rows = append(source.Rows, nil)
 		}
-		facts, err = DecodeInvalidDetailsWithOptions(source, InvalidDetailsOptions{OracleMajor: 19, Owners: []string{"Case'Owner"}})
+		facts, err = DecodeInvalidDetails(source, InvalidDetailsOptions{OracleMajor: 19, Owners: []string{"Case'Owner"}})
 		if facts.Rows != nil || !errors.Is(err, ErrInvalidEvidence) {
 			t.Fatalf("%s: %+v %v", mutation, facts, err)
 		}

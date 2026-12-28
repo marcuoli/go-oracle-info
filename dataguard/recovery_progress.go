@@ -3,32 +3,11 @@ package dataguard
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 
 	"github.com/marcuoli/go-oracle-session/rowset"
 	"github.com/marcuoli/go-oracle-session/session"
 )
-
-// RecoveryProgressStatementWithOptions selects the same source as RecoveryProgressStatement using one options value.
-func RecoveryProgressStatementWithOptions(options ScopeOptions) (string, []any, error) {
-	return RecoveryProgressStatement(options.OracleVersion, options.Filter)
-}
-
-// DecodeRecoveryProgressWithOptions selects the same source as DecodeRecoveryProgress using one options value.
-func DecodeRecoveryProgressWithOptions(result session.Result, options ScopeOptions) (RecoveryProgressResult, error) {
-	return DecodeRecoveryProgress(result, options.OracleVersion, options.Filter)
-}
-
-// RecoveryProgressRowsWithOptions selects the same source as RecoveryProgressRows using one options value.
-func RecoveryProgressRowsWithOptions(ctx context.Context, q rowset.Queryer, options ScopeOptions) (*sql.Rows, error) {
-	return RecoveryProgressRows(ctx, q, options.OracleVersion, options.Filter)
-}
-
-// RecoveryProgressJSONWithOptions selects the same source as RecoveryProgressJSON using one options value.
-func RecoveryProgressJSONWithOptions(ctx context.Context, q rowset.Queryer, options ScopeOptions, limits rowset.Limits) (json.RawMessage, error) {
-	return RecoveryProgressJSON(ctx, q, options.OracleVersion, options.Filter, limits)
-}
 
 // RecoveryProgress preserves source values and SQL NULL without derived health or topology.
 // Exact SCNs are decimal text; native integer columns retain numeric JSON kinds.
@@ -52,8 +31,8 @@ type RecoveryProgressResult struct {
 }
 
 // RecoveryProgressStatement selects a reviewed source and bound reporter filters, without a row cap.
-func RecoveryProgressStatement(version string, filter Filter) (string, []any, error) {
-	p, e := recoveryProgressPlan(version, filter)
+func RecoveryProgressStatement(selectionOptions ScopeOptions) (string, []any, error) {
+	p, e := recoveryProgressPlan(selectionOptions.OracleVersion, selectionOptions.Filter)
 	return p.sql, p.args, e
 }
 
@@ -73,8 +52,8 @@ func recoveryProgressPlan(version string, filter Filter) (selection, error) {
 }
 
 // DecodeRecoveryProgress validates the entire projection before publishing any typed rows.
-func DecodeRecoveryProgress(result session.Result, version string, filter Filter) (RecoveryProgressResult, error) {
-	p, e := recoveryProgressPlan(version, filter)
+func DecodeRecoveryProgress(result session.Result, selectionOptions ScopeOptions) (RecoveryProgressResult, error) {
+	p, e := recoveryProgressPlan(selectionOptions.OracleVersion, selectionOptions.Filter)
 	if e != nil {
 		return RecoveryProgressResult{}, e
 	}
@@ -124,19 +103,12 @@ func ReadRecoveryProgress(ctx context.Context, reader Reader, request Request) (
 }
 
 // RecoveryProgressRows returns the actual caller-native cursor; callers own Err/Close and budgets.
-func RecoveryProgressRows(ctx context.Context, q rowset.Queryer, version string, filter Filter) (*sql.Rows, error) {
-	p, e := recoveryProgressPlan(version, filter)
+//
+//oracleinfo:json RecoveryProgressJSON execute readJSON p
+func RecoveryProgressRows(ctx context.Context, q rowset.Queryer, selectionOptions ScopeOptions) (*sql.Rows, error) {
+	p, e := recoveryProgressPlan(selectionOptions.OracleVersion, selectionOptions.Filter)
 	if e != nil {
 		return nil, e
 	}
 	return open(ctx, q, p)
-}
-
-// RecoveryProgressJSON owns its separate cursor and returns nothing on any incomplete read.
-func RecoveryProgressJSON(ctx context.Context, q rowset.Queryer, version string, filter Filter, limits rowset.Limits) (json.RawMessage, error) {
-	p, e := recoveryProgressPlan(version, filter)
-	if e != nil {
-		return nil, e
-	}
-	return readJSON(ctx, q, p, limits)
 }

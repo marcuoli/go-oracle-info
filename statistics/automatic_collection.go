@@ -3,7 +3,6 @@ package statistics
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 
 	"github.com/marcuoli/go-oracle-session/rowset"
 	"github.com/marcuoli/go-oracle-session/session"
@@ -79,19 +78,12 @@ func ReadAutomaticCollection(ctx context.Context, reader Reader, request Request
 }
 
 // AutomaticCollectionRows transfers the actual caller-native cursor.
+//
+//oracleinfo:json AutomaticCollectionJSON execute p.json
 func AutomaticCollectionRows(ctx context.Context, q rowset.Queryer, options AutomaticCollectionOptions) (*sql.Rows, error) {
 	p, err := automaticCollectionPlan(options)
 	if err != nil {
 		return nil, err
 	}
 	return p.rows(ctx, q)
-}
-
-// AutomaticCollectionJSON consumes a separate cursor within the supplied bounds.
-func AutomaticCollectionJSON(ctx context.Context, q rowset.Queryer, options AutomaticCollectionOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := automaticCollectionPlan(options)
-	if err != nil {
-		return nil, err
-	}
-	return p.json(ctx, q, limits)
 }

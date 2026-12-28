@@ -3,7 +3,6 @@ package storage
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 
 	"github.com/marcuoli/go-oracle-session/rowset"
@@ -145,20 +144,12 @@ func ReadSegments(ctx context.Context, reader Reader, request Request) (Segments
 
 // SegmentsRows returns the actual native cursor; callers own iteration, Err,
 // Close, deadlines and finite stream budgets. There is no implicit SQL limit.
+//
+//oracleinfo:json SegmentsJSON validate readJSON plan decodeSegments plan
 func SegmentsRows(ctx context.Context, q rowset.Queryer, major int) (*sql.Rows, error) {
 	plan, err := segmentsPlan(major)
 	if err != nil {
 		return nil, err
 	}
 	return open(ctx, q, plan)
-}
-
-// SegmentsJSON consumes its own identical cursor through shared rowset lifecycle
-// and finite limits. No bytes are returned on any terminal/close/budget failure.
-func SegmentsJSON(ctx context.Context, q rowset.Queryer, major int, limits rowset.Limits) (json.RawMessage, error) {
-	plan, err := segmentsPlan(major)
-	if err != nil {
-		return nil, err
-	}
-	return readJSON(ctx, q, plan, limits, func(result session.Result) error { _, err := decodeSegments(result, plan); return err })
 }

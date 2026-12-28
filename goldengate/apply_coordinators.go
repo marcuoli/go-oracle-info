@@ -3,7 +3,6 @@ package goldengate
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 
 	"github.com/marcuoli/go-oracle-session/rowset"
@@ -75,6 +74,8 @@ func ReadApplyCoordinators(ctx context.Context, r Reader, request Request) (Appl
 
 // ApplyCoordinatorsRows returns the actual native cursor. Callers own Next/Scan/Err/Close,
 // source affinity, deadlines and finite stream budgets.
+//
+//oracleinfo:json ApplyCoordinatorsJSON execute nativeJSON p
 func ApplyCoordinatorsRows(ctx context.Context, q rowset.Queryer, version string) (*sql.Rows, error) {
 	p, err := applyCoordinatorsPlan(version)
 	if err != nil {
@@ -85,14 +86,4 @@ func ApplyCoordinatorsRows(ctx context.Context, q rowset.Queryer, version string
 		return nil, &Error{p.provenance.Source, err}
 	}
 	return rows, nil
-}
-
-// ApplyCoordinatorsJSON consumes its own cursor through shared rowset lifecycle.
-// No JSON survives terminal, close, cancellation, budget or decoding failure.
-func ApplyCoordinatorsJSON(ctx context.Context, q rowset.Queryer, version string, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := applyCoordinatorsPlan(version)
-	if err != nil {
-		return nil, err
-	}
-	return nativeJSON(ctx, q, p, limits)
 }

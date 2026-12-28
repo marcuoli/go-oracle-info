@@ -3,7 +3,7 @@ package metadata
 import (
 	"context"
 	"database/sql/driver"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"strconv"
 	"strings"
@@ -25,24 +25,24 @@ var ddlOptions = Options{OracleMajor: 19, Kind: Trigger, Name: "T_1", Owner: "SY
 func TestMetadataBindsAllowlistAndNoTransformMutation(t *testing.T) {
 	for _, kind := range []Kind{Tablespace, Directory, Trigger} {
 		options := Options{OracleMajor: 11, Kind: kind, Name: "X' || attack", Owner: "SYS"}
-		sql, args, err := Statement(options)
+		sql, args, err := ObjectStatement(options)
 		if err != nil || len(args) != 2 || args[0] != options.Name || args[1] != "SYS" || strings.Contains(sql, options.Name) || !strings.Contains(sql, "DBMS_METADATA.GET_DDL('"+string(kind)+"'") || strings.Contains(sql, "SET_TRANSFORM") || strings.Contains(sql, "SUBSTR") || strings.Contains(sql, "EXECUTE") {
 			t.Fatal(sql, args, err)
 		}
 	}
 	for _, options := range []Options{{OracleMajor: 19, Kind: "USER", Name: "SYS"}, {OracleMajor: 19, Kind: Trigger, Name: "T"}, {OracleMajor: 19, Kind: Tablespace, Name: "T", MaxDDLBytes: -1}} {
-		if _, _, err := Statement(options); !errors.Is(err, ErrInvalidRequest) {
+		if _, _, err := ObjectStatement(options); !errors.Is(err, ErrInvalidRequest) {
 			t.Fatal(options, err)
 		}
 	}
-	if _, _, err := Statement(Options{OracleMajor: 10, Kind: Directory, Name: "D"}); !errors.Is(err, ErrUnsupportedVersion) {
+	if _, _, err := ObjectStatement(Options{OracleMajor: 10, Kind: Directory, Name: "D"}); !errors.Is(err, ErrUnsupportedVersion) {
 		t.Fatal(err)
 	}
 }
 func TestMetadataFullCLOBUnicodeBudgetAndIdentity(t *testing.T) {
 	ddl := "CREATE OR REPLACE TRIGGER \"T_1\" -- \U0001f600\n" + strings.Repeat("x", 5000) + "\n/\n"
 	result := ddlResult(ddl)
-	got, err := Decode(result, ddlOptions)
+	got, err := DecodeObject(result, ddlOptions)
 	if err != nil || !got.Complete || len(got.Records) != 1 || got.Records[0].DDL.Text != ddl || got.Provenance.Transforms != "caller_session_inherited_unmodified" {
 		t.Fatal(got, err)
 	}
@@ -58,26 +58,26 @@ func TestMetadataFullCLOBUnicodeBudgetAndIdentity(t *testing.T) {
 	} {
 		r := ddlResult(ddl)
 		change(&r)
-		got, err = Decode(r, ddlOptions)
+		got, err = DecodeObject(r, ddlOptions)
 		if !errors.Is(err, ErrInvalidEvidence) || got.Complete || got.Records != nil {
 			t.Fatal(got, err)
 		}
 	}
 	options := ddlOptions
 	options.MaxDDLBytes = len(ddl) - 1
-	got, err = Decode(result, options)
+	got, err = DecodeObject(result, options)
 	if !errors.Is(err, rowset.ErrCapacity) || got.Complete || got.Records != nil {
 		t.Fatal(got, err)
 	}
 	result.Rows = nil
-	got, err = Decode(result, ddlOptions)
+	got, err = DecodeObject(result, ddlOptions)
 	if !errors.Is(err, ErrNoRows) || got.Complete {
 		t.Fatal(got, err)
 	}
 	// Supplementary characters use two UCS2 units; counting runes is insufficient.
 	result = ddlResult("\U0001f600")
 	result.Rows[0][4].Text = "1"
-	if _, err = Decode(result, ddlOptions); !errors.Is(err, ErrInvalidEvidence) {
+	if _, err = DecodeObject(result, ddlOptions); !errors.Is(err, ErrInvalidEvidence) {
 		t.Fatal(err)
 	}
 }
@@ -102,30 +102,30 @@ func TestMetadataReadNoPrefixAfterFailureCancellationOrBudget(t *testing.T) {
 		}
 		return r, nil
 	})
-	got, err := Read(t.Context(), reader, request)
+	got, err := ReadObject(t.Context(), reader, request)
 	if err != nil || !got.Complete || calls != 1 {
 		t.Fatal(got, err, calls)
 	}
 	cause := errors.New("private DB cause")
 	reader = func(context.Context, session.Statement) (session.Result, error) { return r, cause }
-	got, err = Read(t.Context(), reader, request)
+	got, err = ReadObject(t.Context(), reader, request)
 	if !errors.Is(err, cause) || got.Complete || got.Records != nil || strings.Contains(err.Error(), cause.Error()) {
 		t.Fatal(got, err)
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	reader = func(context.Context, session.Statement) (session.Result, error) { cancel(); return r, nil }
-	got, err = Read(ctx, reader, request)
+	got, err = ReadObject(ctx, reader, request)
 	if !errors.Is(err, context.Canceled) || got.Complete || got.Records != nil {
 		t.Fatal(got, err)
 	}
 	request.Limits = rowset.Limits{MaxBytes: 1}
 	reader = func(context.Context, session.Statement) (session.Result, error) { return r, nil }
-	got, err = Read(t.Context(), reader, request)
+	got, err = ReadObject(t.Context(), reader, request)
 	if !errors.Is(err, rowset.ErrCapacity) || got.Complete {
 		t.Fatal(got, err)
 	}
 	request.Reference = reference.Reference{}
-	if _, err = Read(t.Context(), reader, request); !errors.Is(err, ErrInvalidRequest) {
+	if _, err = ReadObject(t.Context(), reader, request); !errors.Is(err, ErrInvalidRequest) {
 		t.Fatal(err)
 	}
 }
@@ -136,12 +136,12 @@ func TestMetadataNativeRowsAndAtomicJSONCompleteCLOB(t *testing.T) {
 	for i, v := range r.Rows[0] {
 		values[i] = v.Text
 	}
-	sql, _, err := Statement(ddlOptions)
+	sql, _, err := ObjectStatement(ddlOptions)
 	if err != nil {
 		t.Fatal(err)
 	}
 	db, state := testsql.New(t, testsql.Step{SQL: sql, Columns: r.Columns, Values: [][]driver.Value{values}})
-	rows, err := Rows(t.Context(), db, ddlOptions)
+	rows, err := ObjectRows(t.Context(), db, ddlOptions)
 	if err != nil || state.Closed() != 0 || rows == nil {
 		t.Fatal(err, state.Closed())
 	}
@@ -166,7 +166,7 @@ func TestMetadataNativeRowsAndAtomicJSONCompleteCLOB(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			db, state := testsql.New(t, tc.step)
-			payload, err := JSON(t.Context(), db, ddlOptions, tc.limits)
+			payload, err := ObjectJSON(t.Context(), db, ddlOptions, tc.limits)
 			if !errors.Is(err, tc.want) || payload != nil || state.Closed() != 1 {
 				t.Fatal(string(payload), err, state.Closed())
 			}
@@ -175,19 +175,19 @@ func TestMetadataNativeRowsAndAtomicJSONCompleteCLOB(t *testing.T) {
 	truncated := append([]driver.Value(nil), values...)
 	truncated[3] = "prefix"
 	db, _ = testsql.New(t, testsql.Step{Columns: r.Columns, Values: [][]driver.Value{truncated}})
-	payload, err := JSON(t.Context(), db, ddlOptions, rowset.Limits{})
+	payload, err := ObjectJSON(t.Context(), db, ddlOptions, rowset.Limits{})
 	if !errors.Is(err, ErrInvalidEvidence) || payload != nil {
 		t.Fatal(string(payload), err)
 	}
 	db, _ = testsql.New(t, testsql.Step{Columns: r.Columns, Values: [][]driver.Value{values}})
-	payload, err = JSON(t.Context(), db, ddlOptions, rowset.Limits{})
+	payload, err = ObjectJSON(t.Context(), db, ddlOptions, rowset.Limits{})
 	var got Result
 	if err != nil || json.Unmarshal(payload, &got) != nil || !got.Complete || got.Records[0].DDL.Text != text {
 		t.Fatal(string(payload), err)
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	db, state = testsql.New(t, testsql.Step{Columns: r.Columns, Values: [][]driver.Value{values}, OnNext: func(int) { cancel() }})
-	payload, err = JSON(ctx, db, ddlOptions, rowset.Limits{})
+	payload, err = ObjectJSON(ctx, db, ddlOptions, rowset.Limits{})
 	if !errors.Is(err, context.Canceled) || payload != nil || state.Closed() != 1 {
 		t.Fatal(string(payload), err, state.Closed())
 	}

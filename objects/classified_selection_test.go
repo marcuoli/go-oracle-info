@@ -3,7 +3,7 @@ package objects
 import (
 	"context"
 	"database/sql/driver"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"slices"
 	"strings"
@@ -194,7 +194,9 @@ func TestClassifiedInvalidDetailsEvidence(t *testing.T) {
 		}
 		db, state := testsql.New(t, testsql.Step{SQL: sql, Columns: columns, Values: [][]driver.Value{{"App", "VIEW", "V", "INVALID", nil, nil}}[:n]})
 		payload, err := ClassifiedInvalidDetailsJSON(t.Context(), db, opts, rowset.Limits{})
-		var result struct{ Provenance DatasetProvenance }
+		var result struct {
+			Provenance DatasetProvenance `json:"provenance"`
+		}
 		if err != nil || json.Unmarshal(payload, &result) != nil || state.Closed() != 1 || !result.Provenance.Complete || !result.Provenance.OracleMaintainedFilter || result.Provenance.Scope != got.Provenance.Scope {
 			t.Fatal(string(payload), err)
 		}

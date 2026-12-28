@@ -1,7 +1,7 @@
 # Table row counts and optimizer statistics
 
 objects.CountStatement preserves its original exact decimal COUNT(*) query.
-CountStatementWithOptions accepts CountOptions{ParallelDegree: n}:
+CountStatement accepts CountOptions{ParallelDegree: n}:
 zero leaves the SQL unchanged; 1 through MaxParallelDegree (1024) requests
 the PARALLEL(n) hint. This API bound is not an Oracle capacity limit.
 Hints are advisory; Oracle can ignore them. A hint does not prove actual DOP,

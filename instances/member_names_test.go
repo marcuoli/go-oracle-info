@@ -167,7 +167,7 @@ func TestEffectiveMemberNames(t *testing.T) {
 					t.Fatal(got)
 				}
 			}
-			_, args, err := parameters.EffectiveStatement(major, parameters.Filter{Names: []string{"instance_name"}})
+			_, args, err := parameters.EffectiveStatement(parameters.SourceOptions{OracleMajor: major, Filter: parameters.Filter{Names: []string{"instance_name"}}})
 			if major < 11 {
 				if err == nil {
 					t.Fatal("admitted pre-11")

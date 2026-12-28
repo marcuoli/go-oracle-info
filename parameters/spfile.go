@@ -3,7 +3,6 @@ package parameters
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 
 	"github.com/marcuoli/go-oracle-session/rowset"
@@ -40,8 +39,8 @@ type SPFileResult struct {
 }
 
 // DecodeSPFile validates stored clauses without applying effective-value policy.
-func DecodeSPFile(result session.Result, major int, filter SPFileFilter) (SPFileResult, error) {
-	plan, err := spfilePlan(major, filter)
+func DecodeSPFile(result session.Result, selectionOptions SPFileOptions) (SPFileResult, error) {
+	plan, err := spfilePlan(selectionOptions.OracleMajor, selectionOptions.Filter)
 	if err != nil {
 		return SPFileResult{}, err
 	}
@@ -85,48 +84,20 @@ func ReadSPFile(ctx context.Context, reader Reader, request SPFileRequest) (SPFi
 
 // SPFileRows preserves all selected stored clauses, wildcard/defaults and raw
 // ISSPECIFIED. Its native cursor has the same ownership as EffectiveRows.
-func SPFileRows(ctx context.Context, q rowset.Queryer, major int, filter SPFileFilter) (*sql.Rows, error) {
-	plan, err := spfilePlan(major, filter)
+//
+//oracleinfo:json SPFileJSON execute readJSON plan
+func SPFileRows(ctx context.Context, q rowset.Queryer, selectionOptions SPFileOptions) (*sql.Rows, error) {
+	plan, err := spfilePlan(selectionOptions.OracleMajor, selectionOptions.Filter)
 	if err != nil {
 		return nil, err
 	}
 	return open(ctx, q, plan)
 }
 
-// SPFileJSON is the independent JSON counterpart of SPFileRows. No value
-// precedence, SPFILE-use or physical-file-completeness inference is performed.
-func SPFileJSON(ctx context.Context, q rowset.Queryer, major int, filter SPFileFilter, limits rowset.Limits) (json.RawMessage, error) {
-	plan, err := spfilePlan(major, filter)
-	if err != nil {
-		return nil, err
-	}
-	return readJSON(ctx, q, plan, limits)
-}
-
 // SPFileOptions carries the source selectors for the options-based fact APIs.
 type SPFileOptions struct {
 	OracleMajor int
 	Filter      SPFileFilter
-}
-
-// SPFileStatementWithOptions selects the same source as SPFileStatement using one options value.
-func SPFileStatementWithOptions(options SPFileOptions) (string, []any, error) {
-	return SPFileStatement(options.OracleMajor, options.Filter)
-}
-
-// DecodeSPFileWithOptions selects the same source as DecodeSPFile using one options value.
-func DecodeSPFileWithOptions(result session.Result, options SPFileOptions) (SPFileResult, error) {
-	return DecodeSPFile(result, options.OracleMajor, options.Filter)
-}
-
-// SPFileRowsWithOptions selects the same source as SPFileRows using one options value.
-func SPFileRowsWithOptions(ctx context.Context, q rowset.Queryer, options SPFileOptions) (*sql.Rows, error) {
-	return SPFileRows(ctx, q, options.OracleMajor, options.Filter)
-}
-
-// SPFileJSONWithOptions selects the same source as SPFileJSON using one options value.
-func SPFileJSONWithOptions(ctx context.Context, q rowset.Queryer, options SPFileOptions, limits rowset.Limits) (json.RawMessage, error) {
-	return SPFileJSON(ctx, q, options.OracleMajor, options.Filter, limits)
 }
 
 // SPFileFilter distinguishes reporting INST_ID from stored SID applicability.
@@ -140,8 +111,8 @@ type SPFileFilter struct {
 
 // SPFileStatement retains raw stored clauses and ISSPECIFIED, even when FALSE.
 // INST_ID is the reporting instance; it is never equated to SID applicability.
-func SPFileStatement(major int, filter SPFileFilter) (string, []any, error) {
-	plan, err := spfilePlan(major, filter)
+func SPFileStatement(selectionOptions SPFileOptions) (string, []any, error) {
+	plan, err := spfilePlan(selectionOptions.OracleMajor, selectionOptions.Filter)
 	return plan.sql, plan.args, err
 }
 

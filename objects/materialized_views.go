@@ -3,7 +3,6 @@ package objects
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 
 	"github.com/marcuoli/go-oracle-info/internal/numeric"
 	"github.com/marcuoli/go-oracle-info/internal/oracleversion"
@@ -116,7 +115,7 @@ func ReadMaterializedViews(ctx context.Context, reader Reader, request Materiali
 	if err != nil {
 		return MaterializedViewsResult{}, err
 	}
-	if !validDatasetReader(reader) || request.Reference.Validate() != nil {
+	if !projection.ValidReader(reader) || request.Reference.Validate() != nil {
 		return MaterializedViewsResult{}, ErrInvalidRequest
 	}
 	limits, err := rowset.Resolve(request.Limits)
@@ -142,6 +141,8 @@ func ReadMaterializedViews(ctx context.Context, reader Reader, request Materiali
 }
 
 // MaterializedViewsRows transfers the caller-native cursor.
+//
+//oracleinfo:json MaterializedViewsJSON validate readDatasetJSON p decodeMaterializedViews p
 func MaterializedViewsRows(ctx context.Context, q rowset.Queryer, options MaterializedViewsOptions) (*sql.Rows, error) {
 	p, err := materializedViewsPlan(options)
 	if err != nil {
@@ -152,16 +153,4 @@ func MaterializedViewsRows(ctx context.Context, q rowset.Queryer, options Materi
 		return nil, &DatasetError{p.provenance.Source, err}
 	}
 	return rows, nil
-}
-
-// MaterializedViewsJSON consumes a separate complete bounded cursor.
-func MaterializedViewsJSON(ctx context.Context, q rowset.Queryer, options MaterializedViewsOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := materializedViewsPlan(options)
-	if err != nil {
-		return nil, err
-	}
-	return readDatasetJSON(ctx, q, p, limits, func(r session.Result) error {
-		_, err := decodeMaterializedViews(r, p)
-		return err
-	})
 }

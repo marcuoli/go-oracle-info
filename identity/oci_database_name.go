@@ -3,7 +3,7 @@ package identity
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
+	"github.com/marcuoli/go-oracle-info/internal/projection"
 
 	"github.com/marcuoli/go-oracle-session/rowset"
 	"github.com/marcuoli/go-oracle-session/session"
@@ -78,7 +78,7 @@ func ReadOCIDatabaseName(ctx context.Context, reader Reader, request OCIDatabase
 	if err != nil {
 		return OCIDatabaseNameResult{}, err
 	}
-	if !validDatasetReader(reader) || request.Reference.Validate() != nil {
+	if !projection.ValidReader(reader) || request.Reference.Validate() != nil {
 		return OCIDatabaseNameResult{}, ErrInvalidRequest
 	}
 	if err = datasetReadError(ctx, p, nil); err != nil {
@@ -98,6 +98,8 @@ func ReadOCIDatabaseName(ctx context.Context, reader Reader, request OCIDatabase
 
 // OCIDatabaseNameRows returns the actual caller-native cursor. Its caller owns
 // iteration, Err, Close, deadlines, budgets and current-PDB admission.
+//
+//oracleinfo:json OCIDatabaseNameJSON validate readDatasetJSON p decodeOCIDatabaseName p
 func OCIDatabaseNameRows(ctx context.Context, q rowset.Queryer, options OCIDatabaseNameOptions) (*sql.Rows, error) {
 	p, err := ociDatabaseNamePlan(options)
 	if err != nil {
@@ -108,17 +110,4 @@ func OCIDatabaseNameRows(ctx context.Context, q rowset.Queryer, options OCIDatab
 		return nil, &DatasetError{Source: p.provenance.Source, cause: err}
 	}
 	return rows, nil
-}
-
-// OCIDatabaseNameJSON reads a separate complete bounded source cursor. Query,
-// scan, finalization, validation, cancellation and capacity errors return nil JSON.
-func OCIDatabaseNameJSON(ctx context.Context, q rowset.Queryer, options OCIDatabaseNameOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := ociDatabaseNamePlan(options)
-	if err != nil {
-		return nil, err
-	}
-	return readDatasetJSON(ctx, q, p, limits, func(result session.Result) error {
-		_, err := decodeOCIDatabaseName(result, p)
-		return err
-	})
 }

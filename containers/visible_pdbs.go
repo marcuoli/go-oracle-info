@@ -3,7 +3,6 @@ package containers
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 
 	"github.com/marcuoli/go-oracle-session/rowset"
@@ -85,6 +84,8 @@ func ReadVisiblePDBs(ctx context.Context, reader Reader, version string, ref ref
 }
 
 // VisiblePDBsRows returns a native cursor owned by the caller.
+//
+//oracleinfo:json VisiblePDBsJSON validate readJSON p decodeVisiblePDBs p
 func VisiblePDBsRows(ctx context.Context, q rowset.Queryer, version string) (*sql.Rows, error) {
 	p, err := visiblePDBPlan(version)
 	if err != nil {
@@ -92,16 +93,4 @@ func VisiblePDBsRows(ctx context.Context, q rowset.Queryer, version string) (*sq
 	}
 	rows, err := rowset.Query(ctx, q, p.sql)
 	return rows, sourceFailure(p.provenance.Source, err, true)
-}
-
-// VisiblePDBsJSON reads and validates the complete cursor within the supplied bounds.
-func VisiblePDBsJSON(ctx context.Context, q rowset.Queryer, version string, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := visiblePDBPlan(version)
-	if err != nil {
-		return nil, err
-	}
-	return readJSON(ctx, q, p, limits, func(result session.Result) error {
-		_, err := decodeVisiblePDBs(result, p)
-		return err
-	})
 }

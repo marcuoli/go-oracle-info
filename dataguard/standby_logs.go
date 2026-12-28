@@ -3,32 +3,11 @@ package dataguard
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 
 	"github.com/marcuoli/go-oracle-session/rowset"
 	"github.com/marcuoli/go-oracle-session/session"
 )
-
-// StandbyLogsStatementWithOptions selects the same source as StandbyLogsStatement using one options value.
-func StandbyLogsStatementWithOptions(options ScopeOptions) (string, []any, error) {
-	return StandbyLogsStatement(options.OracleVersion, options.Filter)
-}
-
-// DecodeStandbyLogsWithOptions selects the same source as DecodeStandbyLogs using one options value.
-func DecodeStandbyLogsWithOptions(result session.Result, options ScopeOptions) (StandbyLogsResult, error) {
-	return DecodeStandbyLogs(result, options.OracleVersion, options.Filter)
-}
-
-// StandbyLogsRowsWithOptions selects the same source as StandbyLogsRows using one options value.
-func StandbyLogsRowsWithOptions(ctx context.Context, q rowset.Queryer, options ScopeOptions) (*sql.Rows, error) {
-	return StandbyLogsRows(ctx, q, options.OracleVersion, options.Filter)
-}
-
-// StandbyLogsJSONWithOptions selects the same source as StandbyLogsJSON using one options value.
-func StandbyLogsJSONWithOptions(ctx context.Context, q rowset.Queryer, options ScopeOptions, limits rowset.Limits) (json.RawMessage, error) {
-	return StandbyLogsJSON(ctx, q, options.OracleVersion, options.Filter, limits)
-}
 
 // StandbyLog preserves source values and SQL NULL without derived health or topology.
 // Exact SCNs are decimal text; native integer columns retain numeric JSON kinds.
@@ -59,8 +38,8 @@ type StandbyLogsResult struct {
 }
 
 // StandbyLogsStatement selects a reviewed source and bound reporter filters, without a row cap.
-func StandbyLogsStatement(version string, filter Filter) (string, []any, error) {
-	p, e := standbyLogsPlan(version, filter)
+func StandbyLogsStatement(selectionOptions ScopeOptions) (string, []any, error) {
+	p, e := standbyLogsPlan(selectionOptions.OracleVersion, selectionOptions.Filter)
 	return p.sql, p.args, e
 }
 
@@ -87,8 +66,8 @@ func standbyLogsPlan(version string, filter Filter) (selection, error) {
 }
 
 // DecodeStandbyLogs validates the entire projection before publishing any typed rows.
-func DecodeStandbyLogs(result session.Result, version string, filter Filter) (StandbyLogsResult, error) {
-	p, e := standbyLogsPlan(version, filter)
+func DecodeStandbyLogs(result session.Result, selectionOptions ScopeOptions) (StandbyLogsResult, error) {
+	p, e := standbyLogsPlan(selectionOptions.OracleVersion, selectionOptions.Filter)
 	if e != nil {
 		return StandbyLogsResult{}, e
 	}
@@ -145,19 +124,12 @@ func ReadStandbyLogs(ctx context.Context, reader Reader, request Request) (Stand
 }
 
 // StandbyLogsRows returns the actual caller-native cursor; callers own Err/Close and budgets.
-func StandbyLogsRows(ctx context.Context, q rowset.Queryer, version string, filter Filter) (*sql.Rows, error) {
-	p, e := standbyLogsPlan(version, filter)
+//
+//oracleinfo:json StandbyLogsJSON execute readJSON p
+func StandbyLogsRows(ctx context.Context, q rowset.Queryer, selectionOptions ScopeOptions) (*sql.Rows, error) {
+	p, e := standbyLogsPlan(selectionOptions.OracleVersion, selectionOptions.Filter)
 	if e != nil {
 		return nil, e
 	}
 	return open(ctx, q, p)
-}
-
-// StandbyLogsJSON owns its separate cursor and returns nothing on any incomplete read.
-func StandbyLogsJSON(ctx context.Context, q rowset.Queryer, version string, filter Filter, limits rowset.Limits) (json.RawMessage, error) {
-	p, e := standbyLogsPlan(version, filter)
-	if e != nil {
-		return nil, e
-	}
-	return readJSON(ctx, q, p, limits)
 }

@@ -3,7 +3,7 @@ package sequences
 import (
 	"context"
 	"database/sql/driver"
-	"encoding/json"
+	"encoding/json/jsontext"
 	"errors"
 	"strings"
 	"testing"
@@ -53,37 +53,37 @@ func TestReadRejectsFailureCancellationAndFiniteBudget(t *testing.T) {
 		}
 		return result, nil
 	})
-	got, err := Read(t.Context(), reader, request)
+	got, err := ReadInventory(t.Context(), reader, request)
 	if err != nil || len(got.Records) != 1 || calls != 1 {
 		t.Fatal(got, err, calls)
 	}
 	cause := errors.New("private connection path and binding")
 	reader = func(context.Context, session.Statement) (session.Result, error) { return result, cause }
-	got, err = Read(t.Context(), reader, request)
+	got, err = ReadInventory(t.Context(), reader, request)
 	if !errors.Is(err, cause) || got.Records != nil || strings.Contains(err.Error(), cause.Error()) {
 		t.Fatal(got, err)
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	reader = func(context.Context, session.Statement) (session.Result, error) { cancel(); return result, nil }
-	got, err = Read(ctx, reader, request)
+	got, err = ReadInventory(ctx, reader, request)
 	if !errors.Is(err, context.Canceled) || got.Records != nil {
 		t.Fatal(got, err)
 	}
 	reader = func(context.Context, session.Statement) (session.Result, error) { return result, nil }
 	request.Limits = rowset.Limits{MaxBytes: 1, MaxRows: 1}
-	got, err = Read(t.Context(), reader, request)
+	got, err = ReadInventory(t.Context(), reader, request)
 	if !errors.Is(err, rowset.ErrCapacity) || got.Records != nil {
 		t.Fatal(got, err)
 	}
 	request.Limits = rowset.Limits{MaxBytes: 65536, MaxRows: 1}
 	result.Rows = append(result.Rows, result.Rows[0])
-	got, err = Read(t.Context(), reader, request)
+	got, err = ReadInventory(t.Context(), reader, request)
 	if !errors.Is(err, rowset.ErrCapacity) || got.Records != nil {
 		t.Fatal(got, err)
 	}
 	var nilReader *nilFactReader
 	request.Reference = ref
-	_, err = Read(t.Context(), nilReader, request)
+	_, err = ReadInventory(t.Context(), nilReader, request)
 	if !errors.Is(err, ErrInvalidRequest) {
 		t.Fatal(err)
 	}
@@ -123,7 +123,7 @@ func TestDecodeNeverPublishesMalformedLatePrefix(t *testing.T) {
 			case "null-with-text":
 				r.Rows[1][0] = session.Value{Text: "x", Null: true}
 			}
-			got, err := Decode(r, options)
+			got, err := DecodeInventory(r, options)
 			if !errors.Is(err, ErrInvalidEvidence) || got.Records != nil {
 				t.Fatal(got, err)
 			}
@@ -131,7 +131,7 @@ func TestDecodeNeverPublishesMalformedLatePrefix(t *testing.T) {
 	}
 	options, _, r := fixtureResult(t)
 	r.Rows = nil
-	got, err := Decode(r, options)
+	got, err := DecodeInventory(r, options)
 	if err != nil || got.Records == nil || len(got.Records) != 0 || got.Provenance.Source == "" {
 		t.Fatal(got, err)
 	}
@@ -144,7 +144,7 @@ func TestNativeCursorAndJSONFailureOwnership(t *testing.T) {
 	}
 	// A native dataset is the actual database/sql cursor: no preconsumption/close.
 	db, state := testsql.New(t, testsql.Step{SQL: plan.sql, Columns: r.Columns, Values: [][]driver.Value{values}})
-	cursor, err := Rows(t.Context(), db, options)
+	cursor, err := InventoryRows(t.Context(), db, options)
 	if err != nil || cursor == nil || state.Closed() != 0 {
 		t.Fatal(cursor, err, state.Closed())
 	}
@@ -170,7 +170,7 @@ func TestNativeCursorAndJSONFailureOwnership(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			db, state := testsql.New(t, tc.step)
-			data, err := JSON(t.Context(), db, options, tc.limits)
+			data, err := InventoryJSON(t.Context(), db, options, tc.limits)
 			if !errors.Is(err, tc.want) || data != nil {
 				t.Fatal(string(data), err)
 			}
@@ -180,13 +180,13 @@ func TestNativeCursorAndJSONFailureOwnership(t *testing.T) {
 		})
 	}
 	db, _ = testsql.New(t, testsql.Step{Columns: r.Columns, Values: [][]driver.Value{values}})
-	data, err := JSON(t.Context(), db, options, rowset.Limits{})
-	if err != nil || !json.Valid(data) || !strings.Contains(string(data), "provenance") {
+	data, err := InventoryJSON(t.Context(), db, options, rowset.Limits{})
+	if err != nil || !jsontext.Value(data).IsValid() || !strings.Contains(string(data), "provenance") {
 		t.Fatal(string(data), err)
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	db, state = testsql.New(t, testsql.Step{Columns: r.Columns, Values: [][]driver.Value{values}, OnNext: func(int) { cancel() }})
-	data, err = JSON(ctx, db, options, rowset.Limits{})
+	data, err = InventoryJSON(ctx, db, options, rowset.Limits{})
 	if !errors.Is(err, context.Canceled) || data != nil || state.Closed() != 1 {
 		t.Fatal(data, err, state.Closed())
 	}

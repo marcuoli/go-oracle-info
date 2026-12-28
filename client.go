@@ -2,10 +2,11 @@
 // datasets over a caller-admitted database/sql QueryContext handle.
 package oracleinfo
 
+//go:generate go run ./internal/companiongen
+
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 
 	"github.com/marcuoli/go-oracle-info/identity"
@@ -89,62 +90,32 @@ func (c *Client) major(ctx context.Context) (int, error) {
 // InitParameters returns the actual caller-native cursor of selected effective
 // instance values. It creates no return-time cancellation or SQL row truncation.
 // Callers own iteration, Err, Close and budgets; use JSON for bounded consumption.
+//
+//oracleinfo:json InitParametersJSON client
 func (c *Client) InitParameters(ctx context.Context, filter ParameterFilter) (*sql.Rows, error) {
-	if _, _, err := parameters.EffectiveStatement(11, filter); err != nil {
+	if _, _, err := parameters.EffectiveStatement(parameters.SourceOptions{OracleMajor: 11, Filter: filter}); err != nil {
 		return nil, err
 	}
 	major, err := c.major(ctx)
 	if err != nil {
 		return nil, err
 	}
-	return parameters.EffectiveRows(ctx, c.native(), major, filter)
+	return parameters.EffectiveRows(ctx, c.native(), parameters.SourceOptions{OracleMajor: major, Filter: filter})
 }
 
 // SPFileParameters returns raw stored clauses, never inferred effective values.
 // Instances are reporting IDs; named SIDs preserve wildcard defaults as well.
+//
+//oracleinfo:json SPFileParametersJSON client
 func (c *Client) SPFileParameters(ctx context.Context, filter SPFileFilter) (*sql.Rows, error) {
-	if _, _, err := parameters.SPFileStatement(11, filter); err != nil {
+	if _, _, err := parameters.SPFileStatement(parameters.SPFileOptions{OracleMajor: 11, Filter: filter}); err != nil {
 		return nil, err
 	}
 	major, err := c.major(ctx)
 	if err != nil {
 		return nil, err
 	}
-	return parameters.SPFileRows(ctx, c.native(), major, filter)
-}
-
-// InitParametersJSON executes the same selection as InitParameters using its own
-// cursor and standard JSON. Zero/one limits value is accepted; no prefix is returned.
-func (c *Client) InitParametersJSON(ctx context.Context, filter ParameterFilter, limits ...JSONLimits) (json.RawMessage, error) {
-	resolved, err := jsonLimits(limits)
-	if err != nil {
-		return nil, err
-	}
-	if _, _, err := parameters.EffectiveStatement(11, filter); err != nil {
-		return nil, err
-	}
-	major, err := c.major(ctx)
-	if err != nil {
-		return nil, err
-	}
-	return parameters.EffectiveJSON(ctx, c.native(), major, filter, resolved)
-}
-
-// SPFileParametersJSON independently consumes/finalizes SPFileParameters' same
-// statement/filter. Numeric reporting IDs/ordinals and textual SPFILE TYPE differ.
-func (c *Client) SPFileParametersJSON(ctx context.Context, filter SPFileFilter, limits ...JSONLimits) (json.RawMessage, error) {
-	resolved, err := jsonLimits(limits)
-	if err != nil {
-		return nil, err
-	}
-	if _, _, err := parameters.SPFileStatement(11, filter); err != nil {
-		return nil, err
-	}
-	major, err := c.major(ctx)
-	if err != nil {
-		return nil, err
-	}
-	return parameters.SPFileJSON(ctx, c.native(), major, filter, resolved)
+	return parameters.SPFileRows(ctx, c.native(), parameters.SPFileOptions{OracleMajor: major, Filter: filter})
 }
 
 func jsonLimits(limits []JSONLimits) (JSONLimits, error) {
@@ -163,56 +134,29 @@ type PasswordFileOptions struct{ IncludeExascale bool }
 
 // HiddenParameters returns the caller-native cursor for visible underscore
 // instance facts, using the same source shape and filters as InitParameters.
+//
+//oracleinfo:json HiddenParametersJSON client
 func (c *Client) HiddenParameters(ctx context.Context, filter ParameterFilter) (*sql.Rows, error) {
-	if _, _, err := parameters.HiddenStatement(11, filter); err != nil {
+	if _, _, err := parameters.HiddenStatement(parameters.SourceOptions{OracleMajor: 11, Filter: filter}); err != nil {
 		return nil, err
 	}
 	major, err := c.major(ctx)
 	if err != nil {
 		return nil, err
 	}
-	return parameters.HiddenRows(ctx, c.native(), major, filter)
-}
-
-// HiddenParametersJSON independently consumes visible underscore facts as bounded
-// standard JSON. Default/nondefault report selection remains with the caller.
-func (c *Client) HiddenParametersJSON(ctx context.Context, filter ParameterFilter, limits ...JSONLimits) (json.RawMessage, error) {
-	resolved, err := jsonLimits(limits)
-	if err != nil {
-		return nil, err
-	}
-	if _, _, err := parameters.HiddenStatement(11, filter); err != nil {
-		return nil, err
-	}
-	major, err := c.major(ctx)
-	if err != nil {
-		return nil, err
-	}
-	return parameters.HiddenJSON(ctx, c.native(), major, filter, resolved)
+	return parameters.HiddenRows(ctx, c.native(), parameters.SourceOptions{OracleMajor: major, Filter: filter})
 }
 
 // PasswordFileInfo returns the actual caller-native metadata cursor on12.2+.
 // It reads no password/verifier/users/file and never refreshes metadata caches.
+//
+//oracleinfo:json PasswordFileInfoJSON client
 func (c *Client) PasswordFileInfo(ctx context.Context, options PasswordFileOptions) (*sql.Rows, error) {
 	selected, err := c.passwordFileOptions(ctx, options)
 	if err != nil {
 		return nil, err
 	}
-	return passwordfile.Rows(ctx, c.native(), selected)
-}
-
-// PasswordFileInfoJSON independently consumes the same admitted metadata into
-// bounded JSON. IncludeExascale is a capability admission, never an auto-probe.
-func (c *Client) PasswordFileInfoJSON(ctx context.Context, options PasswordFileOptions, limits ...JSONLimits) (json.RawMessage, error) {
-	resolved, err := jsonLimits(limits)
-	if err != nil {
-		return nil, err
-	}
-	selected, err := c.passwordFileOptions(ctx, options)
-	if err != nil {
-		return nil, err
-	}
-	return passwordfile.JSON(ctx, c.native(), selected, resolved)
+	return passwordfile.InfoRows(ctx, c.native(), selected)
 }
 
 func (c *Client) passwordFileOptions(ctx context.Context, options PasswordFileOptions) (passwordfile.Options, error) {
@@ -228,54 +172,27 @@ func (c *Client) passwordFileOptions(ctx context.Context, options PasswordFileOp
 
 // SystemParameters returns all selected instance-wide GV$SYSTEM_PARAMETER rows.
 // Empty Instances means every qualified visible ID, not just the connected one.
+//
+//oracleinfo:json SystemParametersJSON client
 func (c *Client) SystemParameters(ctx context.Context, filter ParameterFilter) (*sql.Rows, error) {
-	if _, _, err := parameters.SystemStatement(11, filter); err != nil {
+	if _, _, err := parameters.SystemStatement(parameters.SourceOptions{OracleMajor: 11, Filter: filter}); err != nil {
 		return nil, err
 	}
 	major, err := c.major(ctx)
 	if err != nil {
 		return nil, err
 	}
-	return parameters.SystemRows(ctx, c.native(), major, filter)
-}
-
-// SystemParametersJSON independently consumes the same scalar-row system source
-// as bounded JSON; it never converts list text into invented ordinal rows.
-func (c *Client) SystemParametersJSON(ctx context.Context, filter ParameterFilter, limits ...JSONLimits) (json.RawMessage, error) {
-	resolved, err := jsonLimits(limits)
-	if err != nil {
-		return nil, err
-	}
-	if _, _, err := parameters.SystemStatement(11, filter); err != nil {
-		return nil, err
-	}
-	major, err := c.major(ctx)
-	if err != nil {
-		return nil, err
-	}
-	return parameters.SystemJSON(ctx, c.native(), major, filter, resolved)
+	return parameters.SystemRows(ctx, c.native(), parameters.SourceOptions{OracleMajor: major, Filter: filter})
 }
 
 // InstanceVisibility returns the caller-native cursor of all qualified visible
 // instances. It does not connect to members or certify physical RAC coverage.
+//
+//oracleinfo:json InstanceVisibilityJSON client
 func (c *Client) InstanceVisibility(ctx context.Context) (*sql.Rows, error) {
 	major, err := c.major(ctx)
 	if err != nil {
 		return nil, err
 	}
-	return instances.Rows(ctx, c.native(), major)
-}
-
-// InstanceVisibilityJSON is the independent bounded JSON visibility counterpart.
-// A failed source never falls back to a connected-instance-only success.
-func (c *Client) InstanceVisibilityJSON(ctx context.Context, limits ...JSONLimits) (json.RawMessage, error) {
-	resolved, err := jsonLimits(limits)
-	if err != nil {
-		return nil, err
-	}
-	major, err := c.major(ctx)
-	if err != nil {
-		return nil, err
-	}
-	return instances.JSON(ctx, c.native(), major, resolved)
+	return instances.InventoryRows(ctx, c.native(), instances.InventoryOptions{OracleMajor: major})
 }

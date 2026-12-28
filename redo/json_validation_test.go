@@ -22,17 +22,29 @@ func TestJSONDomainAdmissionParity(t *testing.T) {
 		column, value string
 		single        bool
 	}{
-		{name: "groups", plan: func() (selection, error) { return groupsPlan(19, Filter{}) }, decode: func(r session.Result) error { _, e := DecodeGroups(r, 19, Filter{}); return e }, json: func(q rowset.Queryer) (json.RawMessage, error) {
-			return GroupsJSON(context.Background(), q, 19, Filter{}, limits)
+		{name: "groups", plan: func() (selection, error) { return groupsPlan(19, Filter{}) }, decode: func(r session.Result) error {
+			_, e := DecodeGroups(r, LogOptions{OracleMajor: 19, Filter: Filter{}})
+			return e
+		}, json: func(q rowset.Queryer) (json.RawMessage, error) {
+			return GroupsJSON(context.Background(), q, LogOptions{OracleMajor: 19, Filter: Filter{}}, limits)
 		}, column: "NEXT_CHANGE", value: "not-an-scn"},
-		{name: "members", plan: func() (selection, error) { return membersPlan(19, Filter{Instances: []int64{1}}) }, decode: func(r session.Result) error { _, e := DecodeMembers(r, 19, Filter{Instances: []int64{1}}); return e }, json: func(q rowset.Queryer) (json.RawMessage, error) {
-			return MembersJSON(context.Background(), q, 19, Filter{Instances: []int64{1}}, limits)
+		{name: "members", plan: func() (selection, error) { return membersPlan(19, Filter{Instances: []int64{1}}) }, decode: func(r session.Result) error {
+			_, e := DecodeMembers(r, LogOptions{OracleMajor: 19, Filter: Filter{Instances: []int64{1}}})
+			return e
+		}, json: func(q rowset.Queryer) (json.RawMessage, error) {
+			return MembersJSON(context.Background(), q, LogOptions{OracleMajor: 19, Filter: Filter{Instances: []int64{1}}}, limits)
 		}, column: "INST_ID", value: "2"},
-		{name: "history", plan: func() (selection, error) { return historyPlan(19, bounds()) }, decode: func(r session.Result) error { _, e := DecodeHistory(r, 19, bounds()); return e }, json: func(q rowset.Queryer) (json.RawMessage, error) {
-			return HistoryJSONWithOptions(t.Context(), q, HistoryOptions{OracleMajor: 19, Filter: bounds()}, limits)
+		{name: "history", plan: func() (selection, error) { return historyPlan(19, bounds()) }, decode: func(r session.Result) error {
+			_, e := DecodeHistory(r, HistoryOptions{OracleMajor: 19, Filter: bounds()})
+			return e
+		}, json: func(q rowset.Queryer) (json.RawMessage, error) {
+			return HistoryJSON(t.Context(), q, HistoryOptions{OracleMajor: 19, Filter: bounds()}, limits)
 		}, column: "FIRST_TIME", value: "2026-11-08T00:00:00"},
-		{name: "archivedLogs", plan: func() (selection, error) { return archivedLogsPlan(19, bounds()) }, decode: func(r session.Result) error { _, e := DecodeArchivedLogs(r, 19, bounds()); return e }, json: func(q rowset.Queryer) (json.RawMessage, error) {
-			return ArchivedLogsJSON(context.Background(), q, 19, bounds(), limits)
+		{name: "archivedLogs", plan: func() (selection, error) { return archivedLogsPlan(19, bounds()) }, decode: func(r session.Result) error {
+			_, e := DecodeArchivedLogs(r, HistoryOptions{OracleMajor: 19, Filter: bounds()})
+			return e
+		}, json: func(q rowset.Queryer) (json.RawMessage, error) {
+			return ArchivedLogsJSON(context.Background(), q, HistoryOptions{OracleMajor: 19, Filter: bounds()}, limits)
 		}, column: "RESETLOGS_CHANGE", value: "not-an-scn"},
 	}
 	for _, tc := range cases {
@@ -113,7 +125,7 @@ func TestJSONDomainValidationPreservesSCNsNullAndObservationOrder(t *testing.T) 
 	}
 	step.Values = append(step.Values, second)
 	db, _ := testsql.New(t, step)
-	payload, err := GroupsJSON(context.Background(), db, 19, Filter{}, rowset.Limits{MaxRows: 2, MaxBytes: 16384})
+	payload, err := GroupsJSON(context.Background(), db, LogOptions{OracleMajor: 19, Filter: Filter{}}, rowset.Limits{MaxRows: 2, MaxBytes: 16384})
 	if err != nil {
 		t.Fatal(err)
 	}

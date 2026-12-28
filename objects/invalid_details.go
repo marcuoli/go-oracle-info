@@ -3,7 +3,7 @@ package objects
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
+	"encoding/json/jsontext"
 	"slices"
 	"strconv"
 	"strings"
@@ -36,15 +36,15 @@ type InvalidDetailsRequest struct {
 
 // InvalidDetailsStatement extends the invalid-object responsibility with dates.
 // Bound owners retain exact spelling; no internal-schema blacklist is inferred.
-func InvalidDetailsStatement(major int, owners ...string) (string, []any, error) {
-	if major < 11 {
+func InvalidDetailsStatement(selectionOptions InvalidDetailsOptions) (string, []any, error) {
+	if selectionOptions.OracleMajor < 11 {
 		return "", nil, ErrUnsupportedVersion
 	}
 	var filter string
 	var args []any
-	if len(owners) > 0 {
-		binds := make([]string, len(owners))
-		for i, owner := range owners {
+	if len(selectionOptions.Owners) > 0 {
+		binds := make([]string, len(selectionOptions.Owners))
+		for i, owner := range selectionOptions.Owners {
 			args = append(args, owner)
 			binds[i] = "NLSSORT(:" + strconv.Itoa(i+1) + ", 'NLS_SORT=BINARY')"
 		}
@@ -69,8 +69,8 @@ func invalidDetailsProvenance(major int, owners []string) Provenance {
 
 // DecodeInvalidDetails validates every projected row before returning facts.
 // It refuses out-of-selection owners/statuses rather than blessing wrong evidence.
-func DecodeInvalidDetails(result session.Result, major int, owners ...string) (InvalidDetailsResult, error) {
-	if _, _, err := InvalidDetailsStatement(major, owners...); err != nil {
+func DecodeInvalidDetails(result session.Result, selectionOptions InvalidDetailsOptions) (InvalidDetailsResult, error) {
+	if _, _, err := InvalidDetailsStatement(selectionOptions); err != nil {
 		return InvalidDetailsResult{}, err
 	}
 	index, err := factColumns(result, invalidDetailsSchema())
@@ -83,9 +83,9 @@ func DecodeInvalidDetails(result session.Result, major int, owners ...string) (I
 		if fact.Status.Null || fact.Status.Text != "INVALID" {
 			return InvalidDetailsResult{}, ErrInvalidEvidence
 		}
-		if len(owners) > 0 {
+		if len(selectionOptions.Owners) > 0 {
 			matched := false
-			for _, owner := range owners {
+			for _, owner := range selectionOptions.Owners {
 				matched = matched || (!fact.Owner.Null && fact.Owner.Text == owner)
 			}
 			if !matched {
@@ -94,7 +94,7 @@ func DecodeInvalidDetails(result session.Result, major int, owners ...string) (I
 		}
 		facts = append(facts, fact)
 	}
-	return InvalidDetailsResult{Provenance: invalidDetailsProvenance(major, owners), Rows: facts}, nil
+	return InvalidDetailsResult{Provenance: invalidDetailsProvenance(selectionOptions.OracleMajor, selectionOptions.Owners), Rows: facts}, nil
 }
 
 // ReadInvalidDetails queries once and retains no failed/cancelled/malformed prefix.
@@ -102,7 +102,7 @@ func ReadInvalidDetails(ctx context.Context, reader Reader, request InvalidDetai
 	if err := validateFactRequest(reader, request.Reference); err != nil {
 		return InvalidDetailsResult{}, err
 	}
-	statement, args, err := InvalidDetailsStatement(request.OracleMajor, request.Owners...)
+	statement, args, err := InvalidDetailsStatement(InvalidDetailsOptions{OracleMajor: request.OracleMajor, Owners: request.Owners})
 	if err != nil {
 		return InvalidDetailsResult{}, err
 	}
@@ -113,7 +113,7 @@ func ReadInvalidDetails(ctx context.Context, reader Reader, request InvalidDetai
 	if err = factReadError(ctx, err); err != nil {
 		return InvalidDetailsResult{}, err
 	}
-	facts, err := DecodeInvalidDetails(result, request.OracleMajor, request.Owners...)
+	facts, err := DecodeInvalidDetails(result, InvalidDetailsOptions{OracleMajor: request.OracleMajor, Owners: request.Owners})
 	if err = factReadError(ctx, err); err != nil {
 		return InvalidDetailsResult{}, err
 	}
@@ -122,23 +122,21 @@ func ReadInvalidDetails(ctx context.Context, reader Reader, request InvalidDetai
 
 // InvalidDetailsRows returns the caller's actual native cursor with bound owners.
 // Callers own iteration/Err/Close and their declared complete-read budgets.
-func InvalidDetailsRows(ctx context.Context, q rowset.Queryer, major int, owners ...string) (*sql.Rows, error) {
-	statement, args, err := InvalidDetailsStatement(major, owners...)
+//
+//oracleinfo:json InvalidDetailsJSON opener encodeInvalidDetailsJSON
+func InvalidDetailsRows(ctx context.Context, q rowset.Queryer, selectionOptions InvalidDetailsOptions) (*sql.Rows, error) {
+	statement, args, err := InvalidDetailsStatement(selectionOptions)
 	if err != nil {
 		return nil, err
 	}
 	return rowset.Query(ctx, q, statement, args...)
 }
 
-// InvalidDetailsJSON independently finalizes its cursor before publishing bounded
-// JSON. Native numeric/date meaning is not inferred from object-name strings.
-func InvalidDetailsJSON(ctx context.Context, q rowset.Queryer, major int, owners []string, limits rowset.Limits) (json.RawMessage, error) {
-	payload, err := rowset.QueryEnvelopeJSON(ctx, func(ctx context.Context) (rowset.Cursor, error) {
-		return InvalidDetailsRows(ctx, q, major, owners...)
-	}, invalidDetailsSchema(), limits, rowset.EnvelopeOptions{
-		Provenance: invalidDetailsProvenance(major, owners),
+func encodeInvalidDetailsJSON(ctx context.Context, open rowset.CursorOpener, selectionOptions InvalidDetailsOptions, limits rowset.Limits) (jsontext.Value, error) {
+	payload, err := rowset.QueryEnvelopeJSON(ctx, open, invalidDetailsSchema(), limits, rowset.EnvelopeOptions{
+		Provenance: invalidDetailsProvenance(selectionOptions.OracleMajor, selectionOptions.Owners),
 		Validate: projection.ValidateRowset(ErrInvalidEvidence, func(result session.Result) error {
-			_, err := DecodeInvalidDetails(result, major, owners...)
+			_, err := DecodeInvalidDetails(result, selectionOptions)
 			return err
 		}),
 	})
@@ -156,26 +154,6 @@ type InvalidDetailsOptions struct {
 	Owners      []string
 }
 
-// InvalidDetailsStatementWithOptions selects the same source as InvalidDetailsStatement using one options value.
-func InvalidDetailsStatementWithOptions(options InvalidDetailsOptions) (string, []any, error) {
-	return InvalidDetailsStatement(options.OracleMajor, options.Owners...)
-}
-
-// DecodeInvalidDetailsWithOptions selects the same source as DecodeInvalidDetails using one options value.
-func DecodeInvalidDetailsWithOptions(result session.Result, options InvalidDetailsOptions) (InvalidDetailsResult, error) {
-	return DecodeInvalidDetails(result, options.OracleMajor, options.Owners...)
-}
-
-// InvalidDetailsRowsWithOptions selects the same source as InvalidDetailsRows using one options value.
-func InvalidDetailsRowsWithOptions(ctx context.Context, q rowset.Queryer, options InvalidDetailsOptions) (*sql.Rows, error) {
-	return InvalidDetailsRows(ctx, q, options.OracleMajor, options.Owners...)
-}
-
-// InvalidDetailsJSONWithOptions selects the same source as InvalidDetailsJSON using one options value.
-func InvalidDetailsJSONWithOptions(ctx context.Context, q rowset.Queryer, options InvalidDetailsOptions, limits rowset.Limits) (json.RawMessage, error) {
-	return InvalidDetailsJSON(ctx, q, options.OracleMajor, options.Owners, limits)
-}
-
 // ClassifiedInvalidDetailsResult has the same timestamp rows as the raw
 // reader with explicit filter and transport provenance for this selection.
 type ClassifiedInvalidDetailsResult struct {
@@ -184,7 +162,7 @@ type ClassifiedInvalidDetailsResult struct {
 }
 
 func decodeDatasetInvalidDetails(result session.Result, p datasetSelection) (ClassifiedInvalidDetailsResult, error) {
-	facts, err := DecodeInvalidDetails(result, p.provenance.OracleMajor, p.provenance.Owners...)
+	facts, err := DecodeInvalidDetails(result, InvalidDetailsOptions{OracleMajor: p.provenance.OracleMajor, Owners: p.provenance.Owners})
 	if err != nil {
 		return ClassifiedInvalidDetailsResult{}, err
 	}
@@ -224,7 +202,7 @@ func classifiedInvalidDetailsPlan(o ClassifiedInvalidDetailsOptions) (datasetSel
 			return datasetSelection{}, ErrInvalidRequest
 		}
 	}
-	sql, args, err := InvalidDetailsStatement(c.major, o.Owners...)
+	sql, args, err := InvalidDetailsStatement(InvalidDetailsOptions{OracleMajor: c.major, Owners: o.Owners})
 	p := datasetSelection{sql: sql, args: args, schema: invalidDetailsSchema(), provenance: DatasetProvenance{Source: "DBA_OBJECTS", Scope: "current_container_invalid_objects", OracleMajor: c.major, Owners: slices.Clone(o.Owners)}}
 	if err != nil {
 		return datasetSelection{}, err
@@ -272,6 +250,8 @@ func ReadClassifiedInvalidDetails(ctx context.Context, r Reader, req ClassifiedI
 }
 
 // ClassifiedInvalidDetailsRows returns a native cursor; caller owns iteration, budgets, Err and Close.
+//
+//oracleinfo:json ClassifiedInvalidDetailsJSON validate readDatasetJSON p decodeDatasetInvalidDetails p
 func ClassifiedInvalidDetailsRows(ctx context.Context, q rowset.Queryer, o ClassifiedInvalidDetailsOptions) (*sql.Rows, error) {
 	p, err := classifiedInvalidDetailsPlan(o)
 	if err != nil {
@@ -280,11 +260,22 @@ func ClassifiedInvalidDetailsRows(ctx context.Context, q rowset.Queryer, o Class
 	return rowset.Query(ctx, q, p.sql, p.args...)
 }
 
-// ClassifiedInvalidDetailsJSON uses a separate cursor and publishes only a complete result.
-func ClassifiedInvalidDetailsJSON(ctx context.Context, q rowset.Queryer, o ClassifiedInvalidDetailsOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := classifiedInvalidDetailsPlan(o)
+// ReadSelectedInvalidDetails applies both maintenance flags when available.
+// On legacy releases the caller's exact owner list defines coverage.
+// Check OracleMaintainedFilter before claiming dictionary classification.
+func ReadSelectedInvalidDetails(ctx context.Context, r Reader, req ClassifiedInvalidDetailsRequest) (ClassifiedInvalidDetailsResult, error) {
+	o := req.Options
+	plan, err := selectedOwners(o.Context, o.Owners...)
 	if err != nil {
-		return nil, err
+		return ClassifiedInvalidDetailsResult{}, err
 	}
-	return readDatasetJSON(ctx, q, p, limits, func(r session.Result) error { _, err := decodeDatasetInvalidDetails(r, p); return err })
+	if plan.userFlag && plan.objectFlag {
+		return ReadClassifiedInvalidDetails(ctx, r, req)
+	}
+	raw, err := ReadInvalidDetails(ctx, r, InvalidDetailsRequest{OracleMajor: plan.major, Owners: o.Owners, Reference: req.Reference})
+	if err != nil {
+		return ClassifiedInvalidDetailsResult{}, err
+	}
+	p := raw.Provenance
+	return ClassifiedInvalidDetailsResult{Rows: raw.Rows, Provenance: DatasetProvenance{Source: p.Source, Scope: p.Scope, Owners: p.Owners, OracleMajor: p.OracleMajor, Complete: true}}, nil
 }

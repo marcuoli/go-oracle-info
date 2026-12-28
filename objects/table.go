@@ -3,7 +3,7 @@ package objects
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
+	"github.com/marcuoli/go-oracle-info/internal/projection"
 	"strings"
 
 	"github.com/marcuoli/go-oracle-info/internal/oracleversion"
@@ -124,7 +124,7 @@ func ReadTableForRelease(ctx context.Context, reader Reader, request TableReques
 	if err != nil {
 		return TableResult{}, err
 	}
-	if !validDatasetReader(reader) || request.Reference.Validate() != nil {
+	if !projection.ValidReader(reader) || request.Reference.Validate() != nil {
 		return TableResult{}, ErrInvalidRequest
 	}
 	if err = datasetReadError(ctx, p, nil); err != nil {
@@ -144,12 +144,16 @@ func ReadTableForRelease(ctx context.Context, reader Reader, request TableReques
 
 // TableRows returns the actual caller-native cursor; its caller owns
 // Next/Scan/Err/Close, affinity, cancellation and finite stream budgets.
+//
+//oracleinfo:json TableJSON forward
 func TableRows(ctx context.Context, q rowset.Queryer, options TableOptions) (*sql.Rows, error) {
 	return TableRowsForRelease(ctx, q, options, "")
 }
 
 // TableRowsForRelease admits the documented 9.2 and later families
 // with matching numeric version and major. Empty version retains TableRows admission.
+//
+//oracleinfo:json TableJSONForRelease validate readDatasetJSON p decodeDatasetTable p
 func TableRowsForRelease(ctx context.Context, q rowset.Queryer, options TableOptions, version string) (*sql.Rows, error) {
 	p, err := tableDatasetPlanForRelease(options, version)
 	if err != nil {
@@ -160,20 +164,4 @@ func TableRowsForRelease(ctx context.Context, q rowset.Queryer, options TableOpt
 		return nil, &DatasetError{p.provenance.Source, err}
 	}
 	return r, nil
-}
-
-// TableJSON consumes an independent complete cursor through shared rowset,
-// validates domain facts and publishes nothing on any failure or budget overflow.
-func TableJSON(ctx context.Context, q rowset.Queryer, options TableOptions, limits rowset.Limits) (json.RawMessage, error) {
-	return TableJSONForRelease(ctx, q, options, limits, "")
-}
-
-// TableJSONForRelease admits the documented 9.2 and later families
-// with matching numeric version and major. Empty version retains TableJSON admission.
-func TableJSONForRelease(ctx context.Context, q rowset.Queryer, options TableOptions, limits rowset.Limits, version string) (json.RawMessage, error) {
-	p, err := tableDatasetPlanForRelease(options, version)
-	if err != nil {
-		return nil, err
-	}
-	return readDatasetJSON(ctx, q, p, limits, func(r session.Result) error { _, err := decodeDatasetTable(r, p); return err })
 }

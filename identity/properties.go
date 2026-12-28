@@ -3,6 +3,7 @@ package identity
 import (
 	"context"
 	"errors"
+	"github.com/marcuoli/go-oracle-info/internal/projection"
 	"strconv"
 	"strings"
 
@@ -72,7 +73,7 @@ func (e *PropertyError) Error() string {
 func (e *PropertyError) Unwrap() error { return e.cause }
 
 func validatePropertyReader(reader Reader, refs ...reference.Reference) error {
-	if reader == nil {
+	if !projection.ValidReader(reader) {
 		return ErrInvalidPropertyRequest
 	}
 	seen := make(map[reference.Reference]bool, len(refs))
@@ -106,6 +107,9 @@ func queryProperty(ctx context.Context, reader Reader, ref reference.Reference, 
 
 func propertyDecodeFailure(source PropertySource, cause error, attempts *[]PropertyAttempt) error {
 	failure := &PropertyError{Source: source, Operation: "decode", cause: cause}
+	if len(*attempts) == 0 {
+		return failure
+	} // Pure resolution issues no query.
 	last := &(*attempts)[len(*attempts)-1]
 	last.State, last.Err = Unavailable, failure
 	return failure

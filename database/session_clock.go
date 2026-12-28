@@ -3,7 +3,6 @@ package database
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"time"
 
 	"github.com/marcuoli/go-oracle-info/internal/datetime"
@@ -128,7 +127,7 @@ func ReadSessionClock(ctx context.Context, reader Reader, request SessionClockRe
 	if err != nil {
 		return SessionClockResult{}, err
 	}
-	if !validDatasetReader(reader) || request.Reference.Validate() != nil {
+	if !projection.ValidReader(reader) || request.Reference.Validate() != nil {
 		return SessionClockResult{}, ErrInvalidRequest
 	}
 	limits, err := rowset.Resolve(request.Limits)
@@ -154,6 +153,8 @@ func ReadSessionClock(ctx context.Context, reader Reader, request SessionClockRe
 }
 
 // SessionClockRows transfers the actual native cursor to its caller.
+//
+//oracleinfo:json SessionClockJSON validate readDatasetJSON p decodeSessionClock p
 func SessionClockRows(ctx context.Context, q rowset.Queryer, options SessionClockOptions) (*sql.Rows, error) {
 	p, err := sessionClockPlan(options)
 	if err != nil {
@@ -164,16 +165,4 @@ func SessionClockRows(ctx context.Context, q rowset.Queryer, options SessionCloc
 		return nil, &DatasetError{p.provenance.Source, err}
 	}
 	return rows, nil
-}
-
-// SessionClockJSON consumes a separate complete bounded native cursor.
-func SessionClockJSON(ctx context.Context, q rowset.Queryer, options SessionClockOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := sessionClockPlan(options)
-	if err != nil {
-		return nil, err
-	}
-	return readDatasetJSON(ctx, q, p, limits, func(result session.Result) error {
-		_, err := decodeSessionClock(result, p)
-		return err
-	})
 }

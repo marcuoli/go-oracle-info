@@ -3,9 +3,8 @@ package memory
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
+	"encoding/json/jsontext"
 	"errors"
-	"reflect"
 	"strconv"
 	"strings"
 
@@ -123,18 +122,6 @@ func datasetMajor(major int) error {
 	return ErrUnsupportedVersion
 }
 
-func validDatasetReader(reader Reader) bool {
-	if reader == nil {
-		return false
-	}
-	v := reflect.ValueOf(reader)
-	switch v.Kind() {
-	case reflect.Chan, reflect.Func, reflect.Interface, reflect.Map, reflect.Pointer, reflect.Slice:
-		return !v.IsNil()
-	}
-	return true
-}
-
 func datasetReadError(ctx context.Context, p datasetSelection, err error) error {
 	if err = errors.Join(err, ctx.Err()); err != nil {
 		return &DatasetError{p.provenance.Source, err}
@@ -159,7 +146,7 @@ func datasetColumns(result session.Result, p datasetSelection, integerFields ...
 }
 
 // Only shared rowset owns cursor consumption. Domain validation precedes encoding.
-func readDatasetJSON(ctx context.Context, q rowset.Queryer, p datasetSelection, limits rowset.Limits, validate func(session.Result) error) (json.RawMessage, error) {
+func readDatasetJSON(ctx context.Context, q rowset.Queryer, p datasetSelection, limits rowset.Limits, validate func(session.Result) error) (jsontext.Value, error) {
 	p.provenance.Complete = true
 	payload, err := rowset.QueryEnvelopeJSON(ctx, rowset.OpenQuery(q, p.sql, p.args...), p.schema, limits, rowset.EnvelopeOptions{
 		Provenance: p.provenance,
@@ -170,13 +157,13 @@ func readDatasetJSON(ctx context.Context, q rowset.Queryer, p datasetSelection, 
 	}, "limits", "header")
 }
 
-func readAllocationJSON(ctx context.Context, q rowset.Queryer, p datasetSelection, limits rowset.Limits, validate func(session.Result) error) (json.RawMessage, error) {
+func readAllocationJSON(ctx context.Context, q rowset.Queryer, p datasetSelection, limits rowset.Limits, validate func(session.Result) error) (jsontext.Value, error) {
 	p.provenance.Complete = true
 	payload, err := rowset.QueryEnvelopeJSON(ctx, rowset.OpenQuery(q, p.sql, p.args...), p.schema, limits, rowset.EnvelopeOptions{
 		Provenance: p.provenance,
 		Validate:   projection.ValidateRowset(ErrInvalidObservedEvidence, validate),
 	})
-	return payload, projection.WrapMovedEnvelopeError(err, func(cause error) error {
+	return payload, projection.WrapEnvelopeErrorExcept(err, func(cause error) error {
 		return &DatasetError{p.provenance.Source, cause}
 	}, "limits", "header")
 }
@@ -300,7 +287,7 @@ func validateOptions(o Options) error {
 
 // SourceRequest admits one configured-memory source, not the Collect fallback
 // sequence. EffectiveADB requires the caller-established primary NULL/no-row
-// precondition and a known18+ connected PDB, as with PDBStatement.
+// precondition and a known18+ connected PDB, as with DirectPDBStatement.
 type SourceRequest struct {
 	Parameter Parameter
 	Options   Options

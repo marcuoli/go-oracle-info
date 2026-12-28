@@ -3,7 +3,6 @@ package dataguard
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 
 	"github.com/marcuoli/go-oracle-session/rowset"
@@ -109,21 +108,14 @@ func ReadDatabaseContext(ctx context.Context, reader Reader, request DatabaseCon
 }
 
 // DatabaseContextRows returns the actual caller-native cursor; callers own Err/Close and budgets.
+//
+//oracleinfo:json DatabaseContextJSON execute readJSON p
 func DatabaseContextRows(ctx context.Context, q rowset.Queryer, version string) (*sql.Rows, error) {
 	p, e := databaseContextPlan(version)
 	if e != nil {
 		return nil, e
 	}
 	return open(ctx, q, p)
-}
-
-// DatabaseContextJSON owns its separate cursor and returns nothing on any incomplete read.
-func DatabaseContextJSON(ctx context.Context, q rowset.Queryer, version string, limits rowset.Limits) (json.RawMessage, error) {
-	p, e := databaseContextPlan(version)
-	if e != nil {
-		return nil, e
-	}
-	return readJSON(ctx, q, p, limits)
 }
 
 // DatabaseContextRequest admits a database singleton separately from GV reporter rows.

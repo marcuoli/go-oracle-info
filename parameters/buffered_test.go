@@ -93,7 +93,7 @@ func TestDecodeHiddenPreservesCompleteFacts(t *testing.T) {
 			if tc.major >= 12 {
 				setValue(&result, 0, "CON_ID", session.Value{Null: true})
 			}
-			facts, err := parameters.DecodeHidden(result, tc.major, parameters.Filter{Names: []string{"_candidate"}, Instances: []int64{7}})
+			facts, err := parameters.DecodeHidden(result, parameters.SourceOptions{OracleMajor: tc.major, Filter: parameters.Filter{Names: []string{"_candidate"}, Instances: []int64{7}}})
 			if err != nil || len(facts.Rows) != 2 {
 				t.Fatal(facts, err)
 			}
@@ -135,7 +135,7 @@ func TestDecodeRejectsEveryMalformedLateRow(t *testing.T) {
 			result := parameterResult(true, false)
 			result.Rows = append(result.Rows, append([]session.Value(nil), result.Rows[0]...))
 			tc.change(&result)
-			got, err := parameters.DecodeHidden(result, 19, parameters.Filter{Names: []string{"_candidate"}, Instances: []int64{7}})
+			got, err := parameters.DecodeHidden(result, parameters.SourceOptions{OracleMajor: 19, Filter: parameters.Filter{Names: []string{"_candidate"}, Instances: []int64{7}}})
 			if !errors.Is(err, parameters.ErrInvalidEvidence) || got.Rows != nil {
 				t.Fatal("malformed prefix escaped", got, err)
 			}
@@ -149,12 +149,12 @@ func TestBufferedMetadataOrderAndEmptyArePreserved(t *testing.T) {
 		result.Columns[i], result.Columns[j] = strings.ToLower(result.Columns[j]), strings.ToLower(result.Columns[i])
 		result.Rows[0][i], result.Rows[0][j] = result.Rows[0][j], result.Rows[0][i]
 	}
-	got, err := parameters.DecodeEffective(result, 19, parameters.Filter{})
+	got, err := parameters.DecodeEffective(result, parameters.SourceOptions{OracleMajor: 19, Filter: parameters.Filter{}})
 	if err != nil || len(got.Rows) != 1 || got.Rows[0].Name.Text != "_candidate" {
 		t.Fatal(got, err)
 	}
 	result.Rows = nil
-	got, err = parameters.DecodeHidden(result, 19, parameters.Filter{Names: []string{"_missing"}})
+	got, err = parameters.DecodeHidden(result, parameters.SourceOptions{OracleMajor: 19, Filter: parameters.Filter{Names: []string{"_missing"}}})
 	if err != nil || got.Rows == nil || len(got.Rows) != 0 {
 		t.Fatal("missing name fabricated or empty mistaken for failed prefix", got, err)
 	}
@@ -165,12 +165,12 @@ func TestSPFileDecodedTypeWildcardAndDormantClauses(t *testing.T) {
 	result.Rows = append(result.Rows, append([]session.Value(nil), result.Rows[0]...))
 	setValue(&result, 1, "SID", session.Value{Text: "Dormant"})
 	setValue(&result, 0, "TYPE", session.Value{Text: "future-text-type"})
-	facts, err := parameters.DecodeSPFile(result, 19, parameters.SPFileFilter{SIDs: []string{"Dormant"}})
+	facts, err := parameters.DecodeSPFile(result, parameters.SPFileOptions{OracleMajor: 19, Filter: parameters.SPFileFilter{SIDs: []string{"Dormant"}}})
 	if err != nil || len(facts.Rows) != 2 || facts.Rows[0].SID.Text != "*" || facts.Rows[1].SID.Text != "Dormant" || facts.Rows[0].Type.Text != "future-text-type" || facts.Rows[0].IsSpecified.Text != "FALSE" {
 		t.Fatal(facts, err)
 	}
 	setValue(&result, 1, "SID", session.Value{Text: "NotSelected"})
-	if facts, err = parameters.DecodeSPFile(result, 19, parameters.SPFileFilter{SIDs: []string{"Dormant"}}); !errors.Is(err, parameters.ErrInvalidEvidence) || facts.Rows != nil {
+	if facts, err = parameters.DecodeSPFile(result, parameters.SPFileOptions{OracleMajor: 19, Filter: parameters.SPFileFilter{SIDs: []string{"Dormant"}}}); !errors.Is(err, parameters.ErrInvalidEvidence) || facts.Rows != nil {
 		t.Fatal("unselected clause escaped", facts, err)
 	}
 }
@@ -178,7 +178,7 @@ func TestReadHiddenCarriesReferenceAndNeverPublishesFailedPrefix(t *testing.T) {
 	t.Parallel()
 	ref := testReference(t)
 	request := parameters.Request{OracleMajor: 19, Filter: parameters.Filter{Names: []string{"_candidate"}, Instances: []int64{7}}, Reference: ref}
-	wantSQL, wantArgs, err := parameters.HiddenStatement(19, request.Filter)
+	wantSQL, wantArgs, err := parameters.HiddenStatement(parameters.SourceOptions{OracleMajor: 19, Filter: request.Filter})
 	if err != nil {
 		t.Fatal(err)
 	}

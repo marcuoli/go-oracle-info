@@ -3,7 +3,6 @@ package classification
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"slices"
 
 	"github.com/marcuoli/go-oracle-info/internal/projection"
@@ -81,19 +80,12 @@ func ReadUsers(ctx context.Context, r Reader, req Request) (UsersResult, error) 
 }
 
 // UsersRows returns the actual cursor. The caller owns iteration, limits, Err and Close.
+//
+//oracleinfo:json UsersJSON check readJSON p decodeUsers
 func UsersRows(ctx context.Context, q rowset.Queryer, o Options) (*sql.Rows, error) {
 	p, err := usersPlan(o)
 	if err != nil {
 		return nil, err
 	}
 	return rowset.Query(ctx, q, p.query, p.args...)
-}
-
-// UsersJSON consumes its own cursor and publishes only complete valid evidence.
-func UsersJSON(ctx context.Context, q rowset.Queryer, o Options, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := usersPlan(o)
-	if err != nil {
-		return nil, err
-	}
-	return readJSON(ctx, q, p, limits, decodeUsers)
 }

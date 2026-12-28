@@ -4,7 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"database/sql/driver"
-	"encoding/json"
+	"encoding/json/jsontext"
 	"errors"
 	"regexp"
 	"strconv"
@@ -43,21 +43,33 @@ func OracleHomeStatement(major int) (string, error) {
 	if major < 9 {
 		return "", ErrUnsupportedVersion
 	}
-	const member = "SYS_CONTEXT('USERENV','INSTANCE') AS INSTANCE_ID"
-	if major >= 12 {
-		return "SELECT " + member + ", SYS_CONTEXT('USERENV','ORACLE_HOME') AS ORACLE_HOME, CAST(NULL AS VARCHAR2(4000)) AS LIBRARY_FILE_SPEC FROM DUAL", nil
+	return oracleHomeSQL(oracleHomeSQLSource(major)), nil
+}
+
+func oracleHomeSQLSource(major int) OracleHomeSource {
+	if major < 12 {
+		return OracleHomeLibrary
 	}
-	return "SELECT " + member + ", CASE WHEN SUBSTR(FILE_SPEC,1,1) = '/' AND INSTR(FILE_SPEC,'/lib/',-1) > 1 AND LENGTH(FILE_SPEC) > INSTR(FILE_SPEC,'/lib/',-1)+4 AND INSTR(FILE_SPEC,'/',INSTR(FILE_SPEC,'/lib/',-1)+5) = 0 THEN SUBSTR(FILE_SPEC,1,INSTR(FILE_SPEC,'/lib/',-1)-1) END AS ORACLE_HOME, FILE_SPEC AS LIBRARY_FILE_SPEC FROM SYS.DBA_LIBRARIES WHERE OWNER = 'SYS' AND LIBRARY_NAME = 'DBMS_SUMADV_LIB'", nil
+	return OracleHomeContext
+}
+
+// The same library projection also serves modern databases when both
+// environment sources are unavailable. Never substitute a fictitious release.
+func oracleHomeSQL(source OracleHomeSource) string {
+	const member = "SYS_CONTEXT('USERENV','INSTANCE') AS INSTANCE_ID"
+	if source == OracleHomeContext {
+		return "SELECT " + member + ", SYS_CONTEXT('USERENV','ORACLE_HOME') AS ORACLE_HOME, CAST(NULL AS VARCHAR2(4000)) AS LIBRARY_FILE_SPEC FROM DUAL"
+	}
+	return "SELECT " + member + ", CASE WHEN SUBSTR(FILE_SPEC,1,1) = '/' AND INSTR(FILE_SPEC,'/lib/',-1) > 1 AND LENGTH(FILE_SPEC) > INSTR(FILE_SPEC,'/lib/',-1)+4 AND INSTR(FILE_SPEC,'/',INSTR(FILE_SPEC,'/lib/',-1)+5) = 0 THEN SUBSTR(FILE_SPEC,1,INSTR(FILE_SPEC,'/lib/',-1)-1) END AS ORACLE_HOME, FILE_SPEC AS LIBRARY_FILE_SPEC FROM SYS.DBA_LIBRARIES WHERE OWNER = 'SYS' AND LIBRARY_NAME = 'DBMS_SUMADV_LIB'"
 }
 
 func oracleHomeSchema() []rowset.Column {
 	return []rowset.Column{{Name: "INSTANCE_ID", Kind: rowset.Integer}, {Name: "ORACLE_HOME", Kind: rowset.Text}, {Name: "LIBRARY_FILE_SPEC", Kind: rowset.Text}}
 }
 
-func oracleHomeProvenance(major int) Provenance {
-	p := Provenance{Source: "SYS_CONTEXT(USERENV.ORACLE_HOME)", Scope: "executing_instance", OracleMajor: major}
-	if major < 12 {
-		p.Source = "DBA_LIBRARIES(SYS.DBMS_SUMADV_LIB)"
+func oracleHomeProvenance(major int, source OracleHomeSource) Provenance {
+	p := Provenance{Source: string(source), Scope: "executing_instance", OracleMajor: major}
+	if source == OracleHomeLibrary {
 		p.Scope = "executing_instance_dictionary_library_candidate"
 	}
 	return p
@@ -66,15 +78,12 @@ func oracleHomeProvenance(major int) Provenance {
 // decodeOracleHomeSQL validates the selected SQL dataset.
 // NULL, an empty value and no rows remain distinct. A decoder alone cannot prove
 // transport completion, library existence, current binaries or RAC-wide coverage.
-func decodeOracleHomeSQL(result session.Result, major int) (OracleHomeObservation, error) {
-	if _, err := OracleHomeStatement(major); err != nil {
-		return OracleHomeObservation{}, err
-	}
+func decodeOracleHomeSQL(result session.Result, major int, source OracleHomeSource) (OracleHomeObservation, error) {
 	index, err := factColumns(result, oracleHomeSchema())
 	if err != nil || len(result.Rows) > 1 {
 		return OracleHomeObservation{}, ErrInvalidEvidence
 	}
-	fact := OracleHomeObservation{Provenance: oracleHomeProvenance(major), Inferred: major < 12}
+	fact := OracleHomeObservation{Provenance: oracleHomeProvenance(major, source), Inferred: source == OracleHomeLibrary}
 	if len(result.Rows) == 0 {
 		fact.Home = Text{State: NoRows}
 		fact.LibraryFileSpec = Text{State: NoRows}
@@ -93,7 +102,7 @@ func decodeOracleHomeSQL(result session.Result, major int) (OracleHomeObservatio
 			return OracleHomeObservation{}, ErrInvalidEvidence
 		}
 	}
-	if major >= 12 {
+	if source != OracleHomeLibrary {
 		if fact.LibraryFileSpec.State != Null {
 			return OracleHomeObservation{}, ErrInvalidEvidence
 		}
@@ -112,6 +121,8 @@ func decodeOracleHomeSQL(result session.Result, major int) (OracleHomeObservatio
 
 // OracleHomeRows returns the actual caller-native cursor. Callers own
 // Next/Scan/Err/Close and finite budgets; this reads no remote RAC members.
+//
+//oracleinfo:json OracleHomeJSON opener encodeOracleHomeJSON
 func OracleHomeRows(ctx context.Context, q rowset.Queryer, major int) (*sql.Rows, error) {
 	statement, err := OracleHomeStatement(major)
 	if err != nil {
@@ -120,20 +131,15 @@ func OracleHomeRows(ctx context.Context, q rowset.Queryer, major int) (*sql.Rows
 	return rowset.Query(ctx, q, statement)
 }
 
-// OracleHomeRowsJSON independently consumes the same selected source into bounded
-// JSON, including provenance/inference. No prefix survives a domain, transport,
-// close, cancellation or budget failure. Generic cursor mechanics stay in rowset.
-func OracleHomeRowsJSON(ctx context.Context, q rowset.Queryer, major int, limits rowset.Limits) (json.RawMessage, error) {
+func encodeOracleHomeJSON(ctx context.Context, open rowset.CursorOpener, major int, limits rowset.Limits) (jsontext.Value, error) {
 	if _, err := OracleHomeStatement(major); err != nil {
 		return nil, err
 	}
-	payload, err := rowset.QueryEnvelopeJSON(ctx, func(ctx context.Context) (rowset.Cursor, error) {
-		return OracleHomeRows(ctx, q, major)
-	}, oracleHomeSchema(), limits, rowset.EnvelopeOptions{
+	payload, err := rowset.QueryEnvelopeJSON(ctx, open, oracleHomeSchema(), limits, rowset.EnvelopeOptions{
 		Header: struct {
 			Provenance Provenance `json:"provenance"`
 			Inferred   bool       `json:"inferred"`
-		}{Provenance: oracleHomeProvenance(major), Inferred: major < 12},
+		}{Provenance: oracleHomeProvenance(major, oracleHomeSQLSource(major)), Inferred: major < 12},
 		MaxRows: 1,
 		Validate: projection.ValidateRowset(ErrInvalidEvidence, func(result session.Result) error {
 			_, err := DecodeOracleHome(result, major)
@@ -146,11 +152,6 @@ func OracleHomeRowsJSON(ctx context.Context, q rowset.Queryer, major int, limits
 		}
 		return cause
 	})
-}
-
-// OracleHomeJSON reads the native Oracle home row with its source provenance.
-func OracleHomeJSON(ctx context.Context, q rowset.Queryer, major int, limits rowset.Limits) (json.RawMessage, error) {
-	return OracleHomeRowsJSON(ctx, q, major, limits)
 }
 
 // OracleHomeSource identifies the actual selected source, independently of release.
@@ -185,11 +186,7 @@ func OracleHomeEnvironmentStatement() string {
 
 // DecodeOracleHome decodes the release-selected raw SQL dataset, not a fallback.
 func DecodeOracleHome(result session.Result, major int) (OracleHomeObservation, error) {
-	source := OracleHomeContext
-	if major < 12 {
-		source = OracleHomeLibrary
-	}
-	return DecodeOracleHomeSource(result, major, source)
+	return DecodeOracleHomeSource(result, major, oracleHomeSQLSource(major))
 }
 
 // DecodeOracleHomeSource validates raw source/candidate coherence for a known
@@ -198,25 +195,17 @@ func DecodeOracleHomeSource(result session.Result, major int, source OracleHomeS
 	if major < 9 {
 		return OracleHomeObservation{}, ErrUnsupportedVersion
 	}
-	selected := 12
+
 	switch source {
 	case OracleHomeContext:
 		if major < 12 {
 			return OracleHomeObservation{}, ErrUnsupportedVersion
 		}
-	case OracleHomeEnvironment:
-	case OracleHomeLibrary:
-		selected = 11
+	case OracleHomeEnvironment, OracleHomeLibrary:
 	default:
 		return OracleHomeObservation{}, ErrInvalidEvidence
 	}
-	fact, err := decodeOracleHomeSQL(result, selected)
-	if err != nil {
-		return OracleHomeObservation{}, err
-	}
-	fact.Provenance.OracleMajor = major
-	fact.Provenance.Source = string(source)
-	return fact, nil
+	return decodeOracleHomeSQL(result, major, source)
 }
 
 // ErrOracleHomeExecutorUnavailable reports a caller without admitted OUT-bind execution.
@@ -333,14 +322,7 @@ func ReadOracleHome(ctx context.Context, reader Reader, request OracleHomeReques
 				result = session.Result{Columns: []string{"INSTANCE_ID", "ORACLE_HOME", "LIBRARY_FILE_SPEC"}, Rows: [][]session.Value{{{Text: instance}, {Text: home, Null: home == ""}, {Null: true}}}}
 			}
 		} else {
-			major := request.OracleMajor
-			if source == OracleHomeLibrary {
-				major = 11
-			}
-			statement, selectErr := OracleHomeStatement(major)
-			if selectErr != nil {
-				return OracleHomeObservation{Attempts: attempts}, selectErr
-			}
+			statement := oracleHomeSQL(source)
 			result, err = reader.Query(ctx, session.Statement{Reference: request.Reference, Text: statement})
 		}
 		if joined := factReadError(ctx, err); joined != nil {

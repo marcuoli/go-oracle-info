@@ -3,7 +3,7 @@ package identity
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
+	"github.com/marcuoli/go-oracle-info/internal/projection"
 
 	"github.com/marcuoli/go-oracle-info/internal/oracleversion"
 	"github.com/marcuoli/go-oracle-session/rowset"
@@ -112,7 +112,7 @@ func ReadFullVersionSourceForRelease(ctx context.Context, reader Reader, request
 	if err != nil {
 		return FullVersionSourceResult{}, err
 	}
-	if !validDatasetReader(reader) || request.Reference.Validate() != nil {
+	if !projection.ValidReader(reader) || request.Reference.Validate() != nil {
 		return FullVersionSourceResult{}, ErrInvalidRequest
 	}
 	if err = datasetReadError(ctx, p, nil); err != nil {
@@ -132,12 +132,16 @@ func ReadFullVersionSourceForRelease(ctx context.Context, reader Reader, request
 
 // FullVersionSourceRows returns the actual caller-native cursor; its caller owns
 // Next/Scan/Err/Close, affinity, cancellation and finite stream budgets.
+//
+//oracleinfo:json FullVersionSourceJSON forward
 func FullVersionSourceRows(ctx context.Context, q rowset.Queryer, options FullVersionSourceOptions) (*sql.Rows, error) {
 	return FullVersionSourceRowsForRelease(ctx, q, options, "")
 }
 
 // FullVersionSourceRowsForRelease admits the documented 18.0 and later families
 // with matching numeric version and major. Empty version retains FullVersionSourceRows admission.
+//
+//oracleinfo:json FullVersionSourceJSONForRelease validate readDatasetJSON p decodeDatasetFullVersionSource p
 func FullVersionSourceRowsForRelease(ctx context.Context, q rowset.Queryer, options FullVersionSourceOptions, version string) (*sql.Rows, error) {
 	p, err := fullVersionSourceDatasetPlanForRelease(options, version)
 	if err != nil {
@@ -148,22 +152,6 @@ func FullVersionSourceRowsForRelease(ctx context.Context, q rowset.Queryer, opti
 		return nil, &DatasetError{p.provenance.Source, err}
 	}
 	return r, nil
-}
-
-// FullVersionSourceJSON consumes an independent complete cursor through shared rowset,
-// validates domain facts and publishes nothing on any failure or budget overflow.
-func FullVersionSourceJSON(ctx context.Context, q rowset.Queryer, options FullVersionSourceOptions, limits rowset.Limits) (json.RawMessage, error) {
-	return FullVersionSourceJSONForRelease(ctx, q, options, limits, "")
-}
-
-// FullVersionSourceJSONForRelease admits the documented 18.0 and later families
-// with matching numeric version and major. Empty version retains FullVersionSourceJSON admission.
-func FullVersionSourceJSONForRelease(ctx context.Context, q rowset.Queryer, options FullVersionSourceOptions, limits rowset.Limits, version string) (json.RawMessage, error) {
-	p, err := fullVersionSourceDatasetPlanForRelease(options, version)
-	if err != nil {
-		return nil, err
-	}
-	return readDatasetJSON(ctx, q, p, limits, func(r session.Result) error { _, err := decodeDatasetFullVersionSource(r, p); return err })
 }
 
 // DecodeFullVersion decodes the existing FullVersionSQL projection. It neither

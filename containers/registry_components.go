@@ -3,7 +3,6 @@ package containers
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 
 	"github.com/marcuoli/go-oracle-info/internal/oracleversion"
@@ -123,6 +122,8 @@ func ReadRegistryComponents(ctx context.Context, reader Reader, request Registry
 }
 
 // RegistryComponentsRows transfers the actual native cursor to its owner.
+//
+//oracleinfo:json RegistryComponentsJSON validate readJSON p decodeRegistryComponents p
 func RegistryComponentsRows(ctx context.Context, q rowset.Queryer, options RootDictionaryOptions) (*sql.Rows, error) {
 	p, err := registryComponentsPlan(options)
 	if err != nil {
@@ -133,16 +134,4 @@ func RegistryComponentsRows(ctx context.Context, q rowset.Queryer, options RootD
 		return nil, sourceFailure(p.provenance.Source, err, true)
 	}
 	return rows, nil
-}
-
-// RegistryComponentsJSON consumes a separate complete bounded cursor.
-func RegistryComponentsJSON(ctx context.Context, q rowset.Queryer, options RootDictionaryOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := registryComponentsPlan(options)
-	if err != nil {
-		return nil, err
-	}
-	return readJSON(ctx, q, p, limits, func(r session.Result) error {
-		_, err := decodeRegistryComponents(r, p)
-		return err
-	})
 }

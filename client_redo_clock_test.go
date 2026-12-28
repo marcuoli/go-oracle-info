@@ -2,7 +2,7 @@ package oracleinfo_test
 
 import (
 	"database/sql/driver"
-	"encoding/json"
+	"encoding/json/v2"
 	"testing"
 
 	info "github.com/marcuoli/go-oracle-info"
@@ -39,7 +39,11 @@ func TestRedoClockFacadeJSONVersionAndBudget(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var envelope struct{ Data struct{ Rows [][]any } }
+	var envelope struct {
+		Data struct {
+			Rows [][]any `json:"rows"`
+		} `json:"data"`
+	}
 	if err = json.Unmarshal(payload, &envelope); err != nil || len(envelope.Data.Rows) != 1 || len(envelope.Data.Rows[0]) != 2 || envelope.Data.Rows[0][1] != "2026-11-15T23:59:58" {
 		t.Fatalf("facade lost source label/11g projection: %s %v", payload, err)
 	}

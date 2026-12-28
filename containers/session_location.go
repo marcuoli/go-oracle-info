@@ -3,7 +3,6 @@ package containers
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 
 	"github.com/marcuoli/go-oracle-session/rowset"
@@ -85,6 +84,8 @@ func ReadSessionLocation(ctx context.Context, reader Reader, version string, ref
 }
 
 // SessionLocationRows returns a native cursor owned by the caller.
+//
+//oracleinfo:json SessionLocationJSON validate readJSON p decodeSessionLocation p
 func SessionLocationRows(ctx context.Context, q rowset.Queryer, version string) (*sql.Rows, error) {
 	p, err := sessionLocationPlan(version)
 	if err != nil {
@@ -92,16 +93,4 @@ func SessionLocationRows(ctx context.Context, q rowset.Queryer, version string) 
 	}
 	rows, err := rowset.Query(ctx, q, p.sql)
 	return rows, sourceFailure(p.provenance.Source, err, true)
-}
-
-// SessionLocationJSON reads and validates the complete cursor within the supplied bounds.
-func SessionLocationJSON(ctx context.Context, q rowset.Queryer, version string, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := sessionLocationPlan(version)
-	if err != nil {
-		return nil, err
-	}
-	return readJSON(ctx, q, p, limits, func(result session.Result) error {
-		_, err := decodeSessionLocation(result, p)
-		return err
-	})
 }

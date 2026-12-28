@@ -3,7 +3,6 @@ package metadata
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"strings"
 
 	"github.com/marcuoli/go-oracle-info/internal/oracleversion"
@@ -100,19 +99,12 @@ func ReadApplicationDDL(ctx context.Context, reader Reader, request ApplicationR
 }
 
 // ApplicationDDLRows transfers ownership of the actual native CLOB cursor.
+//
+//oracleinfo:json ApplicationDDLJSON execute jsonSelected p
 func ApplicationDDLRows(ctx context.Context, q rowset.Queryer, options ApplicationOptions) (*sql.Rows, error) {
 	p, err := selectApplication(options)
 	if err != nil {
 		return nil, err
 	}
 	return rowset.Query(ctx, q, p.sql, p.args...)
-}
-
-// ApplicationDDLJSON consumes and validates the complete capture before encoding.
-func ApplicationDDLJSON(ctx context.Context, q rowset.Queryer, options ApplicationOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := selectApplication(options)
-	if err != nil {
-		return nil, err
-	}
-	return jsonSelected(ctx, q, p, limits)
 }

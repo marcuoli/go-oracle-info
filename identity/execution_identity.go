@@ -3,9 +3,9 @@ package identity
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/marcuoli/go-oracle-info/internal/projection"
 	"strconv"
 
 	"github.com/marcuoli/go-oracle-session/rowset"
@@ -160,7 +160,7 @@ func ReadExecutionIdentity(ctx context.Context, reader Reader, request Execution
 	if err != nil {
 		return ExecutionIdentityResult{}, err
 	}
-	if !validDatasetReader(reader) || request.Reference.Validate() != nil {
+	if !projection.ValidReader(reader) || request.Reference.Validate() != nil {
 		return ExecutionIdentityResult{}, ErrInvalidRequest
 	}
 	if err = datasetReadError(ctx, p, nil); err != nil {
@@ -180,6 +180,8 @@ func ReadExecutionIdentity(ctx context.Context, reader Reader, request Execution
 
 // ExecutionIdentityRows returns the actual caller-native cursor; its caller owns
 // Next/Scan/Err/Close, affinity, cancellation and finite stream budgets.
+//
+//oracleinfo:json ExecutionIdentityJSON validate readDatasetJSON p decodeDatasetExecutionIdentity p
 func ExecutionIdentityRows(ctx context.Context, q rowset.Queryer, options ExecutionIdentityOptions) (*sql.Rows, error) {
 	p, err := executionIdentityDatasetPlan(options)
 	if err != nil {
@@ -190,14 +192,4 @@ func ExecutionIdentityRows(ctx context.Context, q rowset.Queryer, options Execut
 		return nil, &DatasetError{p.provenance.Source, err}
 	}
 	return r, nil
-}
-
-// ExecutionIdentityJSON consumes an independent complete cursor through shared rowset,
-// validates domain facts and publishes nothing on any failure or budget overflow.
-func ExecutionIdentityJSON(ctx context.Context, q rowset.Queryer, options ExecutionIdentityOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := executionIdentityDatasetPlan(options)
-	if err != nil {
-		return nil, err
-	}
-	return readDatasetJSON(ctx, q, p, limits, func(r session.Result) error { _, err := decodeDatasetExecutionIdentity(r, p); return err })
 }

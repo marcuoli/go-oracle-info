@@ -3,7 +3,7 @@ package catalog
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
+	"github.com/marcuoli/go-oracle-info/internal/projection"
 	"slices"
 	"strings"
 
@@ -127,7 +127,7 @@ func ReadAlerts(ctx context.Context, reader Reader, request AlertsRequest) (Aler
 	if err != nil {
 		return AlertsResult{}, err
 	}
-	if !validDatasetReader(reader) || request.Reference.Validate() != nil {
+	if !projection.ValidReader(reader) || request.Reference.Validate() != nil {
 		return AlertsResult{}, ErrInvalidRequest
 	}
 	if err = datasetReadError(ctx, p, nil); err != nil {
@@ -147,22 +147,14 @@ func ReadAlerts(ctx context.Context, reader Reader, request AlertsRequest) (Aler
 
 // AlertsRows returns the actual native cursor. Caller owns Next/Scan/Err/Close,
 // affinity, scope, complete LOB/length checks, cancellation and finite budgets.
+//
+//oracleinfo:json AlertsJSON validate readDatasetJSON p decodeDatasetAlerts p
 func AlertsRows(ctx context.Context, q rowset.Queryer, options AlertsOptions) (*sql.Rows, error) {
 	p, err := alertsDatasetPlan(options)
 	if err != nil {
 		return nil, err
 	}
 	return rowset.Query(ctx, q, p.sql, p.args...)
-}
-
-// AlertsJSON validates its independent complete cursor before encoding any bytes.
-// Source/layout absence, SQL NULL, native numeric kinds and ordering are retained.
-func AlertsJSON(ctx context.Context, q rowset.Queryer, options AlertsOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := alertsDatasetPlan(options)
-	if err != nil {
-		return nil, err
-	}
-	return readDatasetJSON(ctx, q, p, limits, func(r session.Result) error { _, err := decodeDatasetAlerts(r, p); return err })
 }
 
 // Alerts selects the observed 12.2 scalar schema or the reviewed XML shape.

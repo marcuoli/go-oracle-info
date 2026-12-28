@@ -33,14 +33,14 @@ func change(r *session.Result, name string, value session.Value) {
 }
 func TestVisibilityScopeIncludesMountedAndNoLocalFilter(t *testing.T) {
 	for _, major := range []int{11, 12, 19, 23, 26} {
-		sql, err := instances.Statement(major)
+		sql, err := instances.InventoryStatement(instances.InventoryOptions{OracleMajor: major})
 		if err != nil || !strings.Contains(sql, "FROM GV$INSTANCE i") || strings.Contains(sql, "i.INST_ID =") || strings.Contains(sql, "OPEN_MODE") || strings.Contains(sql, "STATUS =") {
 			t.Fatal(sql, err)
 		}
 		if strings.Contains(sql, "CON_ID") != (major >= 12) {
 			t.Fatal(major, sql)
 		}
-		got, err := instances.Decode(fixture(major >= 12), major)
+		got, err := instances.DecodeInventory(fixture(major >= 12), instances.InventoryOptions{OracleMajor: major})
 		if err != nil || got.State != instances.Available || got.Provenance.Source != "GV$INSTANCE" || len(got.Rows) != 1 || got.Rows[0].InstanceID.Text != "7" || got.Rows[0].Status.Text != "MOUNTED" || got.Rows[0].Name.Text != " Node7 " || !got.Rows[0].HostName.Null || got.Rows[0].Blocked.Text != "YES" {
 			t.Fatal(got, err)
 		}
@@ -48,7 +48,7 @@ func TestVisibilityScopeIncludesMountedAndNoLocalFilter(t *testing.T) {
 			t.Fatal("absence fabricated")
 		}
 	}
-	if _, err := instances.Statement(10); !errors.Is(err, instances.ErrUnsupportedVersion) {
+	if _, err := instances.InventoryStatement(instances.InventoryOptions{OracleMajor: 10}); !errors.Is(err, instances.ErrUnsupportedVersion) {
 		t.Fatal(err)
 	}
 }
@@ -61,12 +61,12 @@ func TestDecodeVisibilityMetadataOrderDuplicatesAndEmpty(t *testing.T) {
 			r.Rows[k][i], r.Rows[k][j] = r.Rows[k][j], r.Rows[k][i]
 		}
 	}
-	got, err := instances.Decode(r, 19)
+	got, err := instances.DecodeInventory(r, instances.InventoryOptions{OracleMajor: 19})
 	if err != nil || len(got.Rows) != 2 || got.Rows[1].InstanceID.Text != "7" {
 		t.Fatal(got, err)
 	}
 	r.Rows = nil
-	got, err = instances.Decode(r, 19)
+	got, err = instances.DecodeInventory(r, instances.InventoryOptions{OracleMajor: 19})
 	if err != nil || got.State != instances.NoRows || got.Rows == nil || len(got.Rows) != 0 {
 		t.Fatal(got, err)
 	}
@@ -91,7 +91,7 @@ func TestDecodeVisibilityRejectsEveryMalformedPrefix(t *testing.T) {
 			r := fixture(true)
 			r.Rows = append(r.Rows, append([]session.Value(nil), r.Rows[0]...))
 			tc.modify(&r)
-			got, err := instances.Decode(r, 19)
+			got, err := instances.DecodeInventory(r, instances.InventoryOptions{OracleMajor: 19})
 			if !errors.Is(err, instances.ErrInvalidEvidence) || got.State != instances.Unavailable || got.Rows != nil {
 				t.Fatal(got, err)
 			}
@@ -109,7 +109,7 @@ func TestReadVisibilityDoesNotFallbackOrReturnFailedPrefix(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	request := instances.Request{OracleMajor: 19, Reference: ref}
+	request := instances.InventoryRequest{Options: instances.InventoryOptions{OracleMajor: 19}, Reference: ref}
 	calls := 0
 	reader := readerFunc(func(ctx context.Context, s session.Statement) (session.Result, error) {
 		calls++
@@ -118,7 +118,7 @@ func TestReadVisibilityDoesNotFallbackOrReturnFailedPrefix(t *testing.T) {
 		}
 		return fixture(true), nil
 	})
-	got, err := instances.Read(t.Context(), reader, request)
+	got, err := instances.ReadInventory(t.Context(), reader, request)
 	if err != nil || got.State != instances.Available || calls != 1 {
 		t.Fatal(got, err, calls)
 	}
@@ -127,21 +127,21 @@ func TestReadVisibilityDoesNotFallbackOrReturnFailedPrefix(t *testing.T) {
 		calls++
 		return fixture(true), failure
 	}
-	got, err = instances.Read(t.Context(), reader, request)
+	got, err = instances.ReadInventory(t.Context(), reader, request)
 	if !errors.Is(err, failure) || got.State != instances.Unavailable || got.Rows != nil || calls != 2 || strings.Contains(err.Error(), failure.Error()) {
 		t.Fatal(got, err, calls)
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	reader = func(context.Context, session.Statement) (session.Result, error) { cancel(); return fixture(true), nil }
-	got, err = instances.Read(ctx, reader, request)
+	got, err = instances.ReadInventory(ctx, reader, request)
 	if !errors.Is(err, context.Canceled) || got.Rows != nil {
 		t.Fatal(got, err)
 	}
-	_, err = instances.Read(t.Context(), nil, request)
+	_, err = instances.ReadInventory(t.Context(), nil, request)
 	if !errors.Is(err, instances.ErrInvalidRequest) {
 		t.Fatal(err)
 	}
-	_, err = instances.Read(t.Context(), reader, instances.Request{OracleMajor: 19})
+	_, err = instances.ReadInventory(t.Context(), reader, instances.InventoryRequest{Options: instances.InventoryOptions{OracleMajor: 19}})
 	if !errors.Is(err, instances.ErrInvalidRequest) {
 		t.Fatal(err)
 	}

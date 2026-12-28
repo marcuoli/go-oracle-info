@@ -3,7 +3,6 @@ package containers
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 
 	"github.com/marcuoli/go-oracle-session/rowset"
@@ -137,6 +136,8 @@ func ReadInventory(ctx context.Context, reader Reader, request InventoryRequest)
 }
 
 // InventoryRows returns the actual cursor. The caller owns Next, Scan, Err, and Close.
+//
+//oracleinfo:json InventoryJSON validate readJSON p decodeInventory p
 func InventoryRows(ctx context.Context, q rowset.Queryer, options InventoryOptions) (*sql.Rows, error) {
 	p, err := inventoryPlan(options)
 	if err != nil {
@@ -144,16 +145,4 @@ func InventoryRows(ctx context.Context, q rowset.Queryer, options InventoryOptio
 	}
 	rows, err := rowset.Query(ctx, q, p.sql)
 	return rows, sourceFailure(p.provenance.Source, err, true)
-}
-
-// InventoryJSON returns one complete native rowset and provenance within the limits.
-func InventoryJSON(ctx context.Context, q rowset.Queryer, options InventoryOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := inventoryPlan(options)
-	if err != nil {
-		return nil, err
-	}
-	return readJSON(ctx, q, p, limits, func(result session.Result) error {
-		_, err := decodeInventory(result, p)
-		return err
-	})
 }

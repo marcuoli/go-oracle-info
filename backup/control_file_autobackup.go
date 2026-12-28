@@ -3,7 +3,6 @@ package backup
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 
 	"github.com/marcuoli/go-oracle-info/internal/oracleversion"
@@ -133,7 +132,7 @@ func ReadControlFileAutobackup(ctx context.Context, reader Reader, request Contr
 	if err != nil {
 		return ControlFileAutobackupResult{}, err
 	}
-	if !validReader(reader) || request.Reference.Validate() != nil {
+	if !projection.ValidReader(reader) || request.Reference.Validate() != nil {
 		return ControlFileAutobackupResult{}, ErrInvalidRequest
 	}
 	limits, err := rowset.Resolve(request.Limits)
@@ -159,6 +158,8 @@ func ReadControlFileAutobackup(ctx context.Context, reader Reader, request Contr
 }
 
 // ControlFileAutobackupRows returns the actual native cursor owned by the caller.
+//
+//oracleinfo:json ControlFileAutobackupJSON validate readJSON p decodeControlFileAutobackup p
 func ControlFileAutobackupRows(ctx context.Context, q rowset.Queryer, options ControlFileAutobackupOptions) (*sql.Rows, error) {
 	p, err := controlFileAutobackupPlan(options)
 	if err != nil {
@@ -169,16 +170,4 @@ func ControlFileAutobackupRows(ctx context.Context, q rowset.Queryer, options Co
 		return nil, &Error{p.provenance.Source, err}
 	}
 	return rows, nil
-}
-
-// ControlFileAutobackupJSON consumes and validates a separate complete cursor.
-func ControlFileAutobackupJSON(ctx context.Context, q rowset.Queryer, options ControlFileAutobackupOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := controlFileAutobackupPlan(options)
-	if err != nil {
-		return nil, err
-	}
-	return readJSON(ctx, q, p, limits, func(result session.Result) error {
-		_, err := decodeControlFileAutobackup(result, p)
-		return err
-	})
 }

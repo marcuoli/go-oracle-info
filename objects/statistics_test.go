@@ -29,7 +29,7 @@ func TestOldestStatisticsStatement(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			options := objects.StatisticsOptions{OracleMajor: tc.major, Limit: 10, OracleMaintainedAvailable: tc.automatic}
-			text, args, err := objects.OldestStatisticsStatement(options, tc.owners...)
+			text, args, err := objects.OldestStatisticsStatement(objects.OldestStatisticsOptions{StatisticsOptions: options, Owners: tc.owners})
 			want := make([]any, 0, len(tc.owners)+1)
 			for _, owner := range tc.owners {
 				want = append(want, owner)
@@ -86,9 +86,9 @@ func TestOldestStatisticsRowBudgetBoundaries(t *testing.T) {
 	t.Parallel()
 	for _, limit := range []int{1, objects.MaxStatisticsRows} {
 		t.Run(strconv.Itoa(limit), func(t *testing.T) {
-			text, args, err := objects.OldestStatisticsStatement(objects.StatisticsOptions{
+			text, args, err := objects.OldestStatisticsStatement(objects.OldestStatisticsOptions{StatisticsOptions: objects.StatisticsOptions{
 				OracleMajor: 19, Limit: limit, OracleMaintainedAvailable: true,
-			})
+			}})
 			if err != nil || !reflect.DeepEqual(args, []any{limit}) ||
 				!strings.HasSuffix(text, ") WHERE STATISTICS_RANK<=:1 ORDER BY STATISTICS_RANK") {
 				t.Fatalf("row budget lost: %s %v %v", text, args, err)
@@ -116,7 +116,7 @@ func TestOldestStatisticsRejectsUnsafeSelection(t *testing.T) {
 		{"too-many-owners", objects.StatisticsOptions{OracleMajor: 19, Limit: 10}, make([]string, 1001), objects.ErrInvalidStatisticsOptions},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			text, args, err := objects.OldestStatisticsStatement(tc.options, tc.owners...)
+			text, args, err := objects.OldestStatisticsStatement(objects.OldestStatisticsOptions{StatisticsOptions: tc.options, Owners: tc.owners})
 			if !errors.Is(err, tc.want) || text != "" || args != nil {
 				t.Fatalf("unsafe statement emitted: %s %v %v", text, args, err)
 			}

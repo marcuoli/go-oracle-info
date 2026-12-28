@@ -3,7 +3,8 @@ package oracleinfo_test
 import (
 	"context"
 	"database/sql/driver"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"slices"
 	"strings"
@@ -41,7 +42,7 @@ func TestRuntimeDictionaryAdmissionAndCompletion(t *testing.T) {
 		subname     bool
 		unsupported error
 		statement   func(string) (string, error)
-		nativeJSON  func(rowset.Queryer, string, rowset.Limits) (json.RawMessage, error)
+		nativeJSON  func(rowset.Queryer, string, rowset.Limits) (jsontext.Value, error)
 		read        func(context.Context, runtimeDictionaryReader, string, reference.Reference, rowset.Limits) (runtimeObservation, error)
 	}{
 		{source: "DBA_2PC_PENDING", floor: 9, baseColumns: []string{"LOCAL_TRAN_ID", "GLOBAL_TRAN_ID", "STATE", "MIXED", "ADVICE", "FAIL_TIME", "FORCE_TIME", "RETRY_TIME", "COMMIT_NUMBER"},
@@ -49,7 +50,7 @@ func TestRuntimeDictionaryAdmissionAndCompletion(t *testing.T) {
 			statement: func(v string) (string, error) {
 				return performance.InDoubtTransactionsStatement(performance.InDoubtTransactionsOptions{OracleVersion: v})
 			},
-			nativeJSON: func(q rowset.Queryer, v string, lim rowset.Limits) (json.RawMessage, error) {
+			nativeJSON: func(q rowset.Queryer, v string, lim rowset.Limits) (jsontext.Value, error) {
 				return performance.InDoubtTransactionsJSON(t.Context(), q, performance.InDoubtTransactionsOptions{OracleVersion: v}, lim)
 			},
 			read: func(ctx context.Context, r runtimeDictionaryReader, v string, ref reference.Reference, lim rowset.Limits) (runtimeObservation, error) {
@@ -62,7 +63,7 @@ func TestRuntimeDictionaryAdmissionAndCompletion(t *testing.T) {
 			statement: func(v string) (string, error) {
 				return scheduler.RunningJobsStatement(scheduler.RunningJobsOptions{OracleVersion: v})
 			},
-			nativeJSON: func(q rowset.Queryer, v string, lim rowset.Limits) (json.RawMessage, error) {
+			nativeJSON: func(q rowset.Queryer, v string, lim rowset.Limits) (jsontext.Value, error) {
 				return scheduler.RunningJobsJSON(t.Context(), q, scheduler.RunningJobsOptions{OracleVersion: v}, lim)
 			},
 			read: func(ctx context.Context, r runtimeDictionaryReader, v string, ref reference.Reference, lim rowset.Limits) (runtimeObservation, error) {
@@ -75,7 +76,7 @@ func TestRuntimeDictionaryAdmissionAndCompletion(t *testing.T) {
 			statement: func(v string) (string, error) {
 				return objects.MaterializedViewsStatement(objects.MaterializedViewsOptions{OracleVersion: v})
 			},
-			nativeJSON: func(q rowset.Queryer, v string, lim rowset.Limits) (json.RawMessage, error) {
+			nativeJSON: func(q rowset.Queryer, v string, lim rowset.Limits) (jsontext.Value, error) {
 				return objects.MaterializedViewsJSON(t.Context(), q, objects.MaterializedViewsOptions{OracleVersion: v}, lim)
 			},
 			read: func(ctx context.Context, r runtimeDictionaryReader, v string, ref reference.Reference, lim rowset.Limits) (runtimeObservation, error) {
@@ -88,7 +89,7 @@ func TestRuntimeDictionaryAdmissionAndCompletion(t *testing.T) {
 			statement: func(v string) (string, error) {
 				return objects.RecycleBinCountsStatement(objects.RecycleBinCountsOptions{OracleVersion: v})
 			},
-			nativeJSON: func(q rowset.Queryer, v string, lim rowset.Limits) (json.RawMessage, error) {
+			nativeJSON: func(q rowset.Queryer, v string, lim rowset.Limits) (jsontext.Value, error) {
 				return objects.RecycleBinCountsJSON(t.Context(), q, objects.RecycleBinCountsOptions{OracleVersion: v}, lim)
 			},
 			read: func(ctx context.Context, r runtimeDictionaryReader, v string, ref reference.Reference, lim rowset.Limits) (runtimeObservation, error) {
@@ -153,13 +154,14 @@ func TestRuntimeDictionaryAdmissionAndCompletion(t *testing.T) {
 					blob, err := tc.nativeJSON(db, release.v, rowset.Limits{})
 					var decoded struct {
 						Provenance struct {
-							Complete      bool
-							Source, Scope string
-						}
+							Complete bool   `json:"complete"`
+							Source   string `json:"source"`
+							Scope    string `json:"scope"`
+						} `json:"provenance"`
 						Data struct {
-							Columns []rowset.Column
-							Rows    [][]json.RawMessage
-						}
+							Columns []rowset.Column    `json:"columns"`
+							Rows    [][]jsontext.Value `json:"rows"`
+						} `json:"data"`
 					}
 					if err != nil {
 						t.Fatalf("empty JSON: %v", err)

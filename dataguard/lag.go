@@ -3,7 +3,7 @@ package dataguard
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
+	"github.com/marcuoli/go-oracle-info/internal/projection"
 
 	"github.com/marcuoli/go-oracle-info/internal/oracleversion"
 	"github.com/marcuoli/go-oracle-session/rowset"
@@ -106,7 +106,7 @@ func ReadLagForRelease(ctx context.Context, reader Reader, request LagRequest, v
 	if err != nil {
 		return LagResult{}, err
 	}
-	if !validDatasetReader(reader) || request.Reference.Validate() != nil {
+	if !projection.ValidReader(reader) || request.Reference.Validate() != nil {
 		return LagResult{}, ErrInvalidRequest
 	}
 	if err = datasetReadError(ctx, p, nil); err != nil {
@@ -126,12 +126,16 @@ func ReadLagForRelease(ctx context.Context, reader Reader, request LagRequest, v
 
 // LagRows returns the actual caller-native cursor; its caller owns
 // Next/Scan/Err/Close, affinity, cancellation and finite stream budgets.
+//
+//oracleinfo:json LagJSON forward
 func LagRows(ctx context.Context, q rowset.Queryer, options LagOptions) (*sql.Rows, error) {
 	return LagRowsForRelease(ctx, q, options, "")
 }
 
 // LagRowsForRelease admits the documented 11.2 and later families
 // with matching numeric version and major. Empty version retains LagRows admission.
+//
+//oracleinfo:json LagJSONForRelease validate readDatasetJSON p decodeDatasetLag p
 func LagRowsForRelease(ctx context.Context, q rowset.Queryer, options LagOptions, version string) (*sql.Rows, error) {
 	p, err := lagDatasetPlanForRelease(options, version)
 	if err != nil {
@@ -142,22 +146,6 @@ func LagRowsForRelease(ctx context.Context, q rowset.Queryer, options LagOptions
 		return nil, &DatasetError{p.provenance.Source, err}
 	}
 	return r, nil
-}
-
-// LagJSON consumes an independent complete cursor through shared rowset,
-// validates domain facts and publishes nothing on any failure or budget overflow.
-func LagJSON(ctx context.Context, q rowset.Queryer, options LagOptions, limits rowset.Limits) (json.RawMessage, error) {
-	return LagJSONForRelease(ctx, q, options, limits, "")
-}
-
-// LagJSONForRelease admits the documented 11.2 and later families
-// with matching numeric version and major. Empty version retains LagJSON admission.
-func LagJSONForRelease(ctx context.Context, q rowset.Queryer, options LagOptions, limits rowset.Limits, version string) (json.RawMessage, error) {
-	p, err := lagDatasetPlanForRelease(options, version)
-	if err != nil {
-		return nil, err
-	}
-	return readDatasetJSON(ctx, q, p, limits, func(r session.Result) error { _, err := decodeDatasetLag(r, p); return err })
 }
 
 // LagSQL reads available transport/apply observations; absent rows are not zero lag.

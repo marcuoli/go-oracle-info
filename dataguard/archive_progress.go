@@ -3,7 +3,6 @@ package dataguard
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 
 	numtext "github.com/marcuoli/go-oracle-info/internal/numeric"
@@ -46,8 +45,8 @@ type ArchiveProgressResult struct {
 }
 
 // ArchiveProgressStatement selects a reviewed source and bound reporter filters, without a row cap.
-func ArchiveProgressStatement(version string, filter ArchiveProgressOptions) (string, []any, error) {
-	p, e := archiveProgressPlan(version, filter)
+func ArchiveProgressStatement(selectionOptions ArchiveProgressSourceOptions) (string, []any, error) {
+	p, e := archiveProgressPlan(selectionOptions.OracleVersion, selectionOptions.Filter)
 	return p.sql, p.args, e
 }
 
@@ -91,8 +90,8 @@ func archiveProgressPlan(version string, filter ArchiveProgressOptions) (selecti
 }
 
 // DecodeArchiveProgress validates the entire projection before publishing any typed rows.
-func DecodeArchiveProgress(result session.Result, version string, filter ArchiveProgressOptions) (ArchiveProgressResult, error) {
-	p, e := archiveProgressPlan(version, filter)
+func DecodeArchiveProgress(result session.Result, selectionOptions ArchiveProgressSourceOptions) (ArchiveProgressResult, error) {
+	p, e := archiveProgressPlan(selectionOptions.OracleVersion, selectionOptions.Filter)
 	if e != nil {
 		return ArchiveProgressResult{}, e
 	}
@@ -154,21 +153,14 @@ func ReadArchiveProgress(ctx context.Context, reader Reader, request ArchiveProg
 }
 
 // ArchiveProgressRows returns the actual caller-native cursor; callers own Err/Close and budgets.
-func ArchiveProgressRows(ctx context.Context, q rowset.Queryer, version string, filter ArchiveProgressOptions) (*sql.Rows, error) {
-	p, e := archiveProgressPlan(version, filter)
+//
+//oracleinfo:json ArchiveProgressJSON execute readJSON p
+func ArchiveProgressRows(ctx context.Context, q rowset.Queryer, selectionOptions ArchiveProgressSourceOptions) (*sql.Rows, error) {
+	p, e := archiveProgressPlan(selectionOptions.OracleVersion, selectionOptions.Filter)
 	if e != nil {
 		return nil, e
 	}
 	return open(ctx, q, p)
-}
-
-// ArchiveProgressJSON owns its separate cursor and returns nothing on any incomplete read.
-func ArchiveProgressJSON(ctx context.Context, q rowset.Queryer, version string, filter ArchiveProgressOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, e := archiveProgressPlan(version, filter)
-	if e != nil {
-		return nil, e
-	}
-	return readJSON(ctx, q, p, limits)
 }
 
 // ArchiveProgressOptions admits an incarnation, without a historical date cutoff.
@@ -190,24 +182,4 @@ type ArchiveProgressRequest struct {
 type ArchiveProgressSourceOptions struct {
 	OracleVersion string
 	Filter        ArchiveProgressOptions
-}
-
-// ArchiveProgressStatementWithOptions selects the same source as ArchiveProgressStatement using one options value.
-func ArchiveProgressStatementWithOptions(options ArchiveProgressSourceOptions) (string, []any, error) {
-	return ArchiveProgressStatement(options.OracleVersion, options.Filter)
-}
-
-// DecodeArchiveProgressWithOptions selects the same source as DecodeArchiveProgress using one options value.
-func DecodeArchiveProgressWithOptions(result session.Result, options ArchiveProgressSourceOptions) (ArchiveProgressResult, error) {
-	return DecodeArchiveProgress(result, options.OracleVersion, options.Filter)
-}
-
-// ArchiveProgressRowsWithOptions selects the same source as ArchiveProgressRows using one options value.
-func ArchiveProgressRowsWithOptions(ctx context.Context, q rowset.Queryer, options ArchiveProgressSourceOptions) (*sql.Rows, error) {
-	return ArchiveProgressRows(ctx, q, options.OracleVersion, options.Filter)
-}
-
-// ArchiveProgressJSONWithOptions selects the same source as ArchiveProgressJSON using one options value.
-func ArchiveProgressJSONWithOptions(ctx context.Context, q rowset.Queryer, options ArchiveProgressSourceOptions, limits rowset.Limits) (json.RawMessage, error) {
-	return ArchiveProgressJSON(ctx, q, options.OracleVersion, options.Filter, limits)
 }

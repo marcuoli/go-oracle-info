@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"github.com/marcuoli/go-oracle-info/internal/testsql"
+	"github.com/marcuoli/go-oracle-info/memory"
 	"github.com/marcuoli/go-oracle-session/rowset"
 	"github.com/marcuoli/go-oracle-session/session"
 	"strings"
@@ -79,7 +80,10 @@ func TestAllStorageDecodersRejectMalformedLateRows(t *testing.T) {
 		{"segments", func() (selection, error) { return segmentsPlan(19) }, func(r session.Result) error { _, e := DecodeSegments(r, 19); return e }},
 		{"long", func() (selection, error) { return longColumnsPlan(19) }, func(r session.Result) error { _, e := DecodeLongColumns(r, 19); return e }},
 		{"property", func() (selection, error) { return defaultTemporaryPlan(19) }, func(r session.Result) error { _, e := DecodeDefaultTemporary(r, 19); return e }},
-		{"sga", func() (selection, error) { return sgaComponentsPlan(19, InstanceFilter{}) }, func(r session.Result) error { _, e := DecodeSGAComponents(r, 19, InstanceFilter{}); return e }},
+		{"sga", func() (selection, error) { return sgaComponentsPlan(19, memory.InstanceFilter{}) }, func(r session.Result) error {
+			_, e := memory.DecodeSGAComponents(r, memory.SGAComponentsOptions{OracleMajor: 19, Filter: memory.InstanceFilter{}})
+			return e
+		}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -94,7 +98,7 @@ func TestAllStorageDecodersRejectMalformedLateRows(t *testing.T) {
 			late := append([]session.Value(nil), source.Rows[0]...)
 			late[0] = session.Value{Text: "1.5"}
 			source.Rows = append(source.Rows, late)
-			if err = tc.decode(source); !errors.Is(err, ErrInvalidEvidence) {
+			if err = tc.decode(source); !errors.Is(err, ErrInvalidEvidence) && !errors.Is(err, memory.ErrInvalidObservedEvidence) {
 				t.Fatalf("accepted malformed late row: %v", err)
 			}
 		})
@@ -112,12 +116,12 @@ func TestStorageSourcesKeepOwnerAndAllocationPolicyOut(t *testing.T) {
 	if !strings.Contains(sql, "IN ('LONG','LONG RAW')") || strings.Contains(sql, "LIKE") {
 		t.Fatalf("ambiguous LONG attribution: %s", sql)
 	}
-	plan, _ := sgaComponentsPlan(19, InstanceFilter{Instances: []int64{2, 5}})
+	plan, _ := sgaComponentsPlan(19, memory.InstanceFilter{Instances: []int64{2, 5}})
 	if len(plan.args) != 2 || !strings.Contains(plan.sql, "(v.NAME = 'buffer_cache' OR v.POOL = 'shared pool') AND v.INST_ID IN (:1,:2)") {
 		t.Fatalf("SGA instance scope/precedence: %s %+v", plan.sql, plan.args)
 	}
 	source := sourceResult(plan)
-	if facts, err := DecodeSGAComponents(source, 19, InstanceFilter{Instances: []int64{2, 5}}); err == nil || facts.Rows != nil {
+	if facts, err := memory.DecodeSGAComponents(source, memory.SGAComponentsOptions{OracleMajor: 19, Filter: memory.InstanceFilter{Instances: []int64{2, 5}}}); err == nil || facts.Rows != nil {
 		t.Fatal("accepted outside selected reporting instances")
 	}
 }
@@ -193,8 +197,8 @@ func TestSingularTemporaryPropertyJSONRejectsExtraSourceRows(t *testing.T) {
 	}
 }
 
-func sgaComponentsPlan(major int, filter InstanceFilter) (selection, error) {
-	statement, args, err := SGAComponentsStatement(major, filter)
+func sgaComponentsPlan(major int, filter memory.InstanceFilter) (selection, error) {
+	statement, args, err := memory.SGAComponentsStatement(memory.SGAComponentsOptions{OracleMajor: major, Filter: filter})
 	if err != nil {
 		return selection{}, err
 	}

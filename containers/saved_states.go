@@ -3,7 +3,6 @@ package containers
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 
 	"github.com/marcuoli/go-oracle-session/rowset"
@@ -128,6 +127,8 @@ func ReadSavedStates(ctx context.Context, reader Reader, request SavedStatesRequ
 }
 
 // SavedStatesRows returns the actual cursor and transfers its lifetime to the caller.
+//
+//oracleinfo:json SavedStatesJSON validate readJSON p decodeSavedStates p
 func SavedStatesRows(ctx context.Context, q rowset.Queryer, options SavedStatesOptions) (*sql.Rows, error) {
 	p, err := savedStatesPlan(options)
 	if err != nil {
@@ -135,16 +136,4 @@ func SavedStatesRows(ctx context.Context, q rowset.Queryer, options SavedStatesO
 	}
 	rows, err := rowset.Query(ctx, q, p.sql)
 	return rows, sourceFailure(p.provenance.Source, err, true)
-}
-
-// SavedStatesJSON independently returns one complete bounded dictionary dataset.
-func SavedStatesJSON(ctx context.Context, q rowset.Queryer, options SavedStatesOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := savedStatesPlan(options)
-	if err != nil {
-		return nil, err
-	}
-	return readJSON(ctx, q, p, limits, func(result session.Result) error {
-		_, err := decodeSavedStates(result, p)
-		return err
-	})
 }

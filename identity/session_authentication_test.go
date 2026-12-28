@@ -3,7 +3,7 @@ package identity
 import (
 	"context"
 	"database/sql/driver"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"strings"
 	"testing"
@@ -59,16 +59,16 @@ func TestSessionAuthenticationShapeAndSelectedSource(t *testing.T) {
 		}
 	}
 	version := "10.2.0.1.0"
-	legacySQL, legacyArgs, err := SessionAuthenticationStatementWithVersion(version)
+	legacySQL, legacyArgs, err := SessionAuthenticationStatementForRelease(version)
 	if err != nil || legacySQL != sql || len(legacyArgs) != 0 {
 		t.Fatalf("10.2 projection changed: %v", err)
 	}
-	legacy, err := ReadSessionAuthenticationWithVersion(t.Context(), reader, version, ref)
+	legacy, err := ReadSessionAuthenticationForRelease(t.Context(), reader, version, ref)
 	if err != nil || !legacy.Provenance.Complete || legacy.Provenance.OracleMajor != 10 || len(legacy.Rows) != 1 || legacy.Rows[0] != got {
 		t.Fatalf("10.2 read changed: %+v, %v", legacy, err)
 	}
 	for _, version := range []string{"9.2.0.8.0", "10.1.0.5.0", "10", "10.2x"} {
-		out, err := ReadSessionAuthenticationWithVersion(t.Context(), reader, version, ref)
+		out, err := ReadSessionAuthenticationForRelease(t.Context(), reader, version, ref)
 		if !errors.Is(err, ErrUnsupportedVersion) || out.Rows != nil || calls != 7 {
 			t.Fatalf("unexpected execution for version %q: %v", version, err)
 		}
@@ -124,8 +124,10 @@ func TestSessionAuthenticationNativeCursorAndBoundedJSON(t *testing.T) {
 	db, state = testsql.New(t, testsql.Step{Columns: cols, Values: values})
 	payload, err := SessionAuthenticationJSON(ctx, db, options, rowset.Limits{})
 	var parsed struct {
-		Provenance DatasetProvenance
-		Data       struct{ Rows [][]any }
+		Provenance DatasetProvenance `json:"provenance"`
+		Data       struct {
+			Rows [][]any `json:"rows"`
+		} `json:"data"`
 	}
 	if err != nil || json.Unmarshal(payload, &parsed) != nil || state.Closed() != 1 || !parsed.Provenance.Complete || len(parsed.Data.Rows) != 1 ||
 		len(parsed.Data.Rows[0]) != 6 || parsed.Data.Rows[0][1] != "ExamplePrincipal" || parsed.Data.Rows[0][4] != nil {

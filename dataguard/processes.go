@@ -3,7 +3,6 @@ package dataguard
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 
 	"github.com/marcuoli/go-oracle-session/rowset"
@@ -40,8 +39,8 @@ type ProcessesResult struct {
 }
 
 // ProcessesStatement selects a reviewed source and bound reporter filters, without a row cap.
-func ProcessesStatement(version string, filter Filter) (string, []any, error) {
-	p, e := processesPlan(version, filter)
+func ProcessesStatement(selectionOptions ScopeOptions) (string, []any, error) {
+	p, e := processesPlan(selectionOptions.OracleVersion, selectionOptions.Filter)
 	return p.sql, p.args, e
 }
 
@@ -69,8 +68,8 @@ func processesPlan(version string, filter Filter) (selection, error) {
 }
 
 // DecodeProcesses validates the entire projection before publishing any typed rows.
-func DecodeProcesses(result session.Result, version string, filter Filter) (ProcessesResult, error) {
-	p, e := processesPlan(version, filter)
+func DecodeProcesses(result session.Result, selectionOptions ScopeOptions) (ProcessesResult, error) {
+	p, e := processesPlan(selectionOptions.OracleVersion, selectionOptions.Filter)
 	if e != nil {
 		return ProcessesResult{}, e
 	}
@@ -128,39 +127,12 @@ func ReadProcesses(ctx context.Context, reader Reader, request Request) (Process
 }
 
 // ProcessesRows returns the actual caller-native cursor; callers own Err/Close and budgets.
-func ProcessesRows(ctx context.Context, q rowset.Queryer, version string, filter Filter) (*sql.Rows, error) {
-	p, e := processesPlan(version, filter)
+//
+//oracleinfo:json ProcessesJSON execute readJSON p
+func ProcessesRows(ctx context.Context, q rowset.Queryer, selectionOptions ScopeOptions) (*sql.Rows, error) {
+	p, e := processesPlan(selectionOptions.OracleVersion, selectionOptions.Filter)
 	if e != nil {
 		return nil, e
 	}
 	return open(ctx, q, p)
-}
-
-// ProcessesJSON owns its separate cursor and returns nothing on any incomplete read.
-func ProcessesJSON(ctx context.Context, q rowset.Queryer, version string, filter Filter, limits rowset.Limits) (json.RawMessage, error) {
-	p, e := processesPlan(version, filter)
-	if e != nil {
-		return nil, e
-	}
-	return readJSON(ctx, q, p, limits)
-}
-
-// ProcessesStatementWithOptions selects the same source as ProcessesStatement using one options value.
-func ProcessesStatementWithOptions(options ScopeOptions) (string, []any, error) {
-	return ProcessesStatement(options.OracleVersion, options.Filter)
-}
-
-// DecodeProcessesWithOptions selects the same source as DecodeProcesses using one options value.
-func DecodeProcessesWithOptions(result session.Result, options ScopeOptions) (ProcessesResult, error) {
-	return DecodeProcesses(result, options.OracleVersion, options.Filter)
-}
-
-// ProcessesRowsWithOptions selects the same source as ProcessesRows using one options value.
-func ProcessesRowsWithOptions(ctx context.Context, q rowset.Queryer, options ScopeOptions) (*sql.Rows, error) {
-	return ProcessesRows(ctx, q, options.OracleVersion, options.Filter)
-}
-
-// ProcessesJSONWithOptions selects the same source as ProcessesJSON using one options value.
-func ProcessesJSONWithOptions(ctx context.Context, q rowset.Queryer, options ScopeOptions, limits rowset.Limits) (json.RawMessage, error) {
-	return ProcessesJSON(ctx, q, options.OracleVersion, options.Filter, limits)
 }

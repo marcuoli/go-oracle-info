@@ -3,7 +3,6 @@ package dataguard
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 
 	"github.com/marcuoli/go-oracle-session/rowset"
@@ -44,8 +43,8 @@ type ArchiveDestinationStatusResult struct {
 }
 
 // ArchiveDestinationStatusStatement selects a reviewed source and bound reporter filters, without a row cap.
-func ArchiveDestinationStatusStatement(version string, filter Filter) (string, []any, error) {
-	p, e := archiveDestinationStatusPlan(version, filter)
+func ArchiveDestinationStatusStatement(selectionOptions ScopeOptions) (string, []any, error) {
+	p, e := archiveDestinationStatusPlan(selectionOptions.OracleVersion, selectionOptions.Filter)
 	return p.sql, p.args, e
 }
 
@@ -77,8 +76,8 @@ func archiveDestinationStatusPlan(version string, filter Filter) (selection, err
 }
 
 // DecodeArchiveDestinationStatus validates the entire projection before publishing any typed rows.
-func DecodeArchiveDestinationStatus(result session.Result, version string, filter Filter) (ArchiveDestinationStatusResult, error) {
-	p, e := archiveDestinationStatusPlan(version, filter)
+func DecodeArchiveDestinationStatus(result session.Result, selectionOptions ScopeOptions) (ArchiveDestinationStatusResult, error) {
+	p, e := archiveDestinationStatusPlan(selectionOptions.OracleVersion, selectionOptions.Filter)
 	if e != nil {
 		return ArchiveDestinationStatusResult{}, e
 	}
@@ -140,39 +139,12 @@ func ReadArchiveDestinationStatus(ctx context.Context, reader Reader, request Re
 }
 
 // ArchiveDestinationStatusRows returns the actual caller-native cursor; callers own Err/Close and budgets.
-func ArchiveDestinationStatusRows(ctx context.Context, q rowset.Queryer, version string, filter Filter) (*sql.Rows, error) {
-	p, e := archiveDestinationStatusPlan(version, filter)
+//
+//oracleinfo:json ArchiveDestinationStatusJSON execute readJSON p
+func ArchiveDestinationStatusRows(ctx context.Context, q rowset.Queryer, selectionOptions ScopeOptions) (*sql.Rows, error) {
+	p, e := archiveDestinationStatusPlan(selectionOptions.OracleVersion, selectionOptions.Filter)
 	if e != nil {
 		return nil, e
 	}
 	return open(ctx, q, p)
-}
-
-// ArchiveDestinationStatusJSON owns its separate cursor and returns nothing on any incomplete read.
-func ArchiveDestinationStatusJSON(ctx context.Context, q rowset.Queryer, version string, filter Filter, limits rowset.Limits) (json.RawMessage, error) {
-	p, e := archiveDestinationStatusPlan(version, filter)
-	if e != nil {
-		return nil, e
-	}
-	return readJSON(ctx, q, p, limits)
-}
-
-// ArchiveDestinationStatusStatementWithOptions selects the same source as ArchiveDestinationStatusStatement using one options value.
-func ArchiveDestinationStatusStatementWithOptions(options ScopeOptions) (string, []any, error) {
-	return ArchiveDestinationStatusStatement(options.OracleVersion, options.Filter)
-}
-
-// DecodeArchiveDestinationStatusWithOptions selects the same source as DecodeArchiveDestinationStatus using one options value.
-func DecodeArchiveDestinationStatusWithOptions(result session.Result, options ScopeOptions) (ArchiveDestinationStatusResult, error) {
-	return DecodeArchiveDestinationStatus(result, options.OracleVersion, options.Filter)
-}
-
-// ArchiveDestinationStatusRowsWithOptions selects the same source as ArchiveDestinationStatusRows using one options value.
-func ArchiveDestinationStatusRowsWithOptions(ctx context.Context, q rowset.Queryer, options ScopeOptions) (*sql.Rows, error) {
-	return ArchiveDestinationStatusRows(ctx, q, options.OracleVersion, options.Filter)
-}
-
-// ArchiveDestinationStatusJSONWithOptions selects the same source as ArchiveDestinationStatusJSON using one options value.
-func ArchiveDestinationStatusJSONWithOptions(ctx context.Context, q rowset.Queryer, options ScopeOptions, limits rowset.Limits) (json.RawMessage, error) {
-	return ArchiveDestinationStatusJSON(ctx, q, options.OracleVersion, options.Filter, limits)
 }

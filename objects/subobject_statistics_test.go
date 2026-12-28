@@ -3,7 +3,7 @@ package objects
 import (
 	"context"
 	"database/sql/driver"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"reflect"
 	"strings"
@@ -159,8 +159,10 @@ func TestSubobjectStatisticsNativeRowsAndJSON(t *testing.T) {
 		t.Fatal(string(payload), err, state.Closed())
 	}
 	var document struct {
-		Provenance DatasetProvenance
-		Data       struct{ Rows [][]any }
+		Provenance DatasetProvenance `json:"provenance"`
+		Data       struct {
+			Rows [][]any `json:"rows"`
+		} `json:"data"`
 	}
 	if err = json.Unmarshal(payload, &document); err != nil || !document.Provenance.Complete ||
 		!reflect.DeepEqual(document.Data.Rows, [][]any{{"T", "P", nil, "0", nil}, {"T", "P", "S", nil, nil}}) {
@@ -194,7 +196,7 @@ func TestCountSubobjectStatement(t *testing.T) {
 		{"Actual Parent", `s"Suffix`, ` SUBPARTITION ("s""Suffix")`, 4},
 	} {
 		options := CountOptions{ParallelDegree: tc.degree}
-		tableCount, err := CountStatementWithOptions("Case Owner", "Mixed Table", options)
+		tableCount, err := CountStatement("Case Owner", "Mixed Table", options)
 		if err != nil {
 			t.Fatal(err)
 		}

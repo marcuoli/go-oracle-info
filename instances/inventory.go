@@ -5,9 +5,8 @@ package instances
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
+	"encoding/json/jsontext"
 	"errors"
-	"reflect"
 	"strings"
 
 	"github.com/marcuoli/go-oracle-info/internal/projection"
@@ -41,13 +40,14 @@ type Result struct {
 
 // JSONEnvelope keeps source/version/scope apart from ordered native row data.
 type JSONEnvelope struct {
-	Provenance Provenance      `json:"provenance"`
-	Data       json.RawMessage `json:"data"`
+	Provenance Provenance     `json:"provenance"`
+	Data       jsontext.Value `json:"data"`
 }
 
-// Decode validates the whole shape/values before returning any member rows.
+// DecodeInventory validates the whole shape/values before returning any member rows.
 // Repeated instance observations are preserved, never silently deduplicated.
-func Decode(result session.Result, major int) (Result, error) {
+func DecodeInventory(result session.Result, options InventoryOptions) (Result, error) {
+	major := options.OracleMajor
 	plan, err := instancePlan(major)
 	if err != nil {
 		return Result{State: Unavailable}, err
@@ -55,10 +55,10 @@ func Decode(result session.Result, major int) (Result, error) {
 	return decode(result, plan)
 }
 
-// Read executes one global visibility source. An error discards every returned
+// ReadInventory executes one global visibility source. An error discards every returned
 // prefix; callers must not substitute the connected instance as complete coverage.
-func Read(ctx context.Context, reader Reader, request Request) (Result, error) {
-	plan, err := instancePlan(request.OracleMajor)
+func ReadInventory(ctx context.Context, reader Reader, request InventoryRequest) (Result, error) {
+	plan, err := instancePlan(request.Options.OracleMajor)
 	if err != nil {
 		return Result{State: Unavailable}, err
 	}
@@ -74,27 +74,19 @@ func Read(ctx context.Context, reader Reader, request Request) (Result, error) {
 	return facts, nil
 }
 
-// Rows returns the exact caller-owned native cursor. Its owner supplies streaming
+// InventoryRows returns the exact caller-owned native cursor. Its owner supplies streaming
 // deadlines/budgets, Next/Scan/Err checks and Close on every path.
-func Rows(ctx context.Context, q rowset.Queryer, major int) (*sql.Rows, error) {
-	plan, err := instancePlan(major)
+//
+//oracleinfo:json InventoryJSON execute inventoryJSON plan plan.provenance
+func InventoryRows(ctx context.Context, q rowset.Queryer, opts InventoryOptions) (*sql.Rows, error) {
+	plan, err := instancePlan(opts.OracleMajor)
 	if err != nil {
 		return nil, err
 	}
 	return open(ctx, q, plan)
 }
 
-// JSON executes the same global source independently and delegates complete
-// bounded cursor consumption to session/rowset. Any error returns nil JSON.
-func JSON(ctx context.Context, q rowset.Queryer, major int, limits rowset.Limits) (json.RawMessage, error) {
-	plan, err := instancePlan(major)
-	if err != nil {
-		return nil, err
-	}
-	return inventoryJSON(ctx, q, plan, plan.provenance, limits)
-}
-
-func inventoryJSON(ctx context.Context, q rowset.Queryer, plan selection, provenance any, limits rowset.Limits) (json.RawMessage, error) {
+func inventoryJSON(ctx context.Context, q rowset.Queryer, plan selection, provenance any, limits rowset.Limits) (jsontext.Value, error) {
 	payload, err := rowset.QueryEnvelopeJSON(ctx, rowset.OpenQuery(q, plan.sql), plan.schema, limits, rowset.EnvelopeOptions{
 		Provenance: provenance,
 		Validate: projection.ValidateRowset(&Error{Operation: "decode", cause: ErrInvalidEvidence}, func(result session.Result) error {
@@ -153,35 +145,11 @@ type InventoryRequest struct {
 	Reference reference.Reference
 }
 
-// InventoryStatement is the named form of Statement.
-func InventoryStatement(options InventoryOptions) (string, error) {
-	return Statement(options.OracleMajor)
-}
-
-// DecodeInventory is the named form of Decode.
-func DecodeInventory(result session.Result, options InventoryOptions) (Result, error) {
-	return Decode(result, options.OracleMajor)
-}
-
-// ReadInventory is the named form of Read.
-func ReadInventory(ctx context.Context, reader Reader, request InventoryRequest) (Result, error) {
-	return Read(ctx, reader, Request{OracleMajor: request.Options.OracleMajor, Reference: request.Reference})
-}
-
-// InventoryRows is the named form of Rows.
-func InventoryRows(ctx context.Context, q rowset.Queryer, options InventoryOptions) (*sql.Rows, error) {
-	return Rows(ctx, q, options.OracleMajor)
-}
-
-// InventoryJSON is the named form of JSON.
-func InventoryJSON(ctx context.Context, q rowset.Queryer, options InventoryOptions, limits rowset.Limits) (json.RawMessage, error) {
-	return JSON(ctx, q, options.OracleMajor, limits)
-}
-
-// Statement selects all qualified visible GV$INSTANCE rows in the admitted
+// InventoryStatement selects all qualified visible GV$INSTANCE rows in the admitted
 // container scope, including raw mounted/blocked states. It never filters to the
 // connected instance or only open PDB members; reachability policy belongs outside.
-func Statement(major int) (string, error) {
+func InventoryStatement(options InventoryOptions) (string, error) {
+	major := options.OracleMajor
 	plan, err := instancePlan(major)
 	return plan.sql, err
 }
@@ -224,7 +192,7 @@ func selectInventory(major int) selection {
 }
 
 func queryInventory(ctx context.Context, reader Reader, ref reference.Reference, plan selection) (session.Result, error) {
-	if reader == nil || (reflect.ValueOf(reader).Kind() == reflect.Pointer && reflect.ValueOf(reader).IsNil()) || ref.Validate() != nil {
+	if !projection.ValidReader(reader) || ref.Validate() != nil {
 		return session.Result{}, ErrInvalidRequest
 	}
 	if err := ctx.Err(); err != nil {

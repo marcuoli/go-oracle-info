@@ -4,7 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"database/sql/driver"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"io"
 	"reflect"
@@ -247,7 +248,7 @@ type discoveryCase struct {
 	step         testsql.Step
 	invalidIndex int
 	rows         func(context.Context, rowset.Queryer) (*sql.Rows, error)
-	json         func(context.Context, rowset.Queryer, rowset.Limits) (json.RawMessage, error)
+	json         func(context.Context, rowset.Queryer, rowset.Limits) (jsontext.Value, error)
 	read         func(context.Context, Reader) (bool, int, error)
 }
 
@@ -275,35 +276,35 @@ func discoveryCases(t *testing.T) []discoveryCase {
 	}
 	return []discoveryCase{
 		{name: "extracts", step: testsql.Step{SQL: exsql, Columns: []string{"CAPTURE_NAME", "CLIENT_NAME", "CAPTURE_USER", "STATUS", "CLIENT_STATUS", "PURPOSE", "SOURCE_DATABASE"}, Values: [][]driver.Value{{"CAP_A", "EXT_A", "u", "ENABLED", "DETACHED", "GoldenGate Capture", "remote"}, {"CAP_B", nil, nil, "ABORTED", nil, "GoldenGate Capture", nil}}}, invalidIndex: 0,
-			rows: func(c context.Context, q rowset.Queryer) (*sql.Rows, error) { return ExtractsRows(c, q, po) }, json: func(c context.Context, q rowset.Queryer, l rowset.Limits) (json.RawMessage, error) {
+			rows: func(c context.Context, q rowset.Queryer) (*sql.Rows, error) { return ExtractsRows(c, q, po) }, json: func(c context.Context, q rowset.Queryer, l rowset.Limits) (jsontext.Value, error) {
 				return ExtractsJSON(c, q, po, l)
 			}, read: func(c context.Context, r Reader) (bool, int, error) {
 				v, e := ReadExtracts(c, r, ProcessRequest{Options: po, Reference: ref})
 				return v.Provenance.Complete, len(v.Rows), e
 			}},
 		{name: "replicats", step: testsql.Step{SQL: resql, Columns: []string{"REPLICAT_NAME", "SERVER_NAME", "APPLY_USER", "STATUS"}, Values: [][]driver.Value{{"REP_A", "SERV_A", "u", "ATTACHED"}, {nil, "SERV_B", nil, "DETACHED"}}}, invalidIndex: 1,
-			rows: func(c context.Context, q rowset.Queryer) (*sql.Rows, error) { return ReplicatsRows(c, q, po) }, json: func(c context.Context, q rowset.Queryer, l rowset.Limits) (json.RawMessage, error) {
+			rows: func(c context.Context, q rowset.Queryer) (*sql.Rows, error) { return ReplicatsRows(c, q, po) }, json: func(c context.Context, q rowset.Queryer, l rowset.Limits) (jsontext.Value, error) {
 				return ReplicatsJSON(c, q, po, l)
 			}, read: func(c context.Context, r Reader) (bool, int, error) {
 				v, e := ReadReplicats(c, r, ProcessRequest{Options: po, Reference: ref})
 				return v.Provenance.Complete, len(v.Rows), e
 			}},
 		{name: "catalog", step: castep, invalidIndex: 0,
-			rows: func(c context.Context, q rowset.Queryer) (*sql.Rows, error) { return HeartbeatCatalogRows(c, q, co) }, json: func(c context.Context, q rowset.Queryer, l rowset.Limits) (json.RawMessage, error) {
+			rows: func(c context.Context, q rowset.Queryer) (*sql.Rows, error) { return HeartbeatCatalogRows(c, q, co) }, json: func(c context.Context, q rowset.Queryer, l rowset.Limits) (jsontext.Value, error) {
 				return HeartbeatCatalogJSON(c, q, co, l)
 			}, read: func(c context.Context, r Reader) (bool, int, error) {
 				v, e := ReadHeartbeatCatalog(c, r, HeartbeatCatalogRequest{Options: co, Reference: ref})
 				return v.Provenance.Complete, len(v.Rows), e
 			}},
 		{name: "heartbeats", step: heartbeatStep(t, h), invalidIndex: 11,
-			rows: func(c context.Context, q rowset.Queryer) (*sql.Rows, error) { return HeartbeatsRows(c, q, ho) }, json: func(c context.Context, q rowset.Queryer, l rowset.Limits) (json.RawMessage, error) {
+			rows: func(c context.Context, q rowset.Queryer) (*sql.Rows, error) { return HeartbeatsRows(c, q, ho) }, json: func(c context.Context, q rowset.Queryer, l rowset.Limits) (jsontext.Value, error) {
 				return HeartbeatsJSON(c, q, ho, l)
 			}, read: func(c context.Context, r Reader) (bool, int, error) {
 				v, e := ReadHeartbeats(c, r, HeartbeatsRequest{Options: ho, Reference: ref})
 				return v.Provenance.Complete, len(v.Rows), e
 			}},
 		{name: "lag", step: lagStep(t, l), invalidIndex: 9,
-			rows: func(c context.Context, q rowset.Queryer) (*sql.Rows, error) { return HeartbeatLagRows(c, q, lo) }, json: func(c context.Context, q rowset.Queryer, l rowset.Limits) (json.RawMessage, error) {
+			rows: func(c context.Context, q rowset.Queryer) (*sql.Rows, error) { return HeartbeatLagRows(c, q, lo) }, json: func(c context.Context, q rowset.Queryer, l rowset.Limits) (jsontext.Value, error) {
 				return HeartbeatLagJSON(c, q, lo, l)
 			}, read: func(c context.Context, r Reader) (bool, int, error) {
 				v, e := ReadHeartbeatLag(c, r, HeartbeatLagRequest{Options: lo, Reference: ref})
@@ -359,11 +360,11 @@ func TestDiscoveryJSONCompleteValuesAndFinalEnvelopeBoundary(t *testing.T) {
 			db, state := testsql.New(t, c.step)
 			payload, err := c.json(t.Context(), db, rowset.Limits{MaxRows: 100, MaxBytes: 1 << 20})
 			var got struct {
-				Provenance Provenance
+				Provenance Provenance `json:"provenance"`
 				Data       struct {
-					Columns []rowset.Column
-					Rows    [][]any
-				}
+					Columns []rowset.Column `json:"columns"`
+					Rows    [][]any         `json:"rows"`
+				} `json:"data"`
 			}
 			if err != nil || json.Unmarshal(payload, &got) != nil || !got.Provenance.Complete || len(got.Data.Rows) != len(c.step.Values) || state.Closed() != 1 {
 				t.Fatalf("incomplete JSON %s %v", payload, err)

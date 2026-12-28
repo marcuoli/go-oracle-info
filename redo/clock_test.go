@@ -3,7 +3,7 @@ package redo
 import (
 	"context"
 	"database/sql/driver"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"strconv"
 	"strings"
@@ -133,8 +133,10 @@ func TestClockJSONExactNullAndAtomicDomainFailures(t *testing.T) {
 		t.Fatal(err)
 	}
 	var envelope struct {
-		Provenance Provenance
-		Data       struct{ Rows [][]any }
+		Provenance Provenance `json:"provenance"`
+		Data       struct {
+			Rows [][]any `json:"rows"`
+		} `json:"data"`
 	}
 	if err = json.Unmarshal(payload, &envelope); err != nil {
 		t.Fatal(err)

@@ -4,7 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"database/sql/driver"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"reflect"
 	"strconv"
@@ -69,7 +69,7 @@ func TestVersionedVisibilityReleaseMatrix(t *testing.T) {
 				t.Fatalf("visibility query = %q, %v; want %q", got, err, want)
 			}
 			if tc.major >= 11 {
-				legacy, err := instances.Statement(tc.major)
+				legacy, err := instances.InventoryStatement(instances.InventoryOptions{OracleMajor: tc.major})
 				if err != nil || legacy != got {
 					t.Fatalf("existing selection differs: %q, %v", legacy, err)
 				}
@@ -160,11 +160,11 @@ func TestVersionedVisibilityNativeAndAtomicJSON(t *testing.T) {
 		t.Fatal(err)
 	}
 	var envelope struct {
-		Provenance instances.VisibilityProvenance
+		Provenance instances.VisibilityProvenance `json:"provenance"`
 		Data       struct {
-			Columns []rowset.Column
-			Rows    [][]any
-		}
+			Columns []rowset.Column `json:"columns"`
+			Rows    [][]any         `json:"rows"`
+		} `json:"data"`
 	}
 	if err := json.Unmarshal(payload, &envelope); err != nil {
 		t.Fatal(err)

@@ -3,7 +3,6 @@ package redo
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 
 	"github.com/marcuoli/go-oracle-info/internal/oracleversion"
@@ -134,22 +133,12 @@ func ReadThreads(ctx context.Context, reader Reader, request ThreadsRequest) (Th
 }
 
 // ThreadsRows transfers the caller-native cursor.
+//
+//oracleinfo:json ThreadsJSON validate readJSON p decodeThreads p
 func ThreadsRows(ctx context.Context, q rowset.Queryer, options ThreadsOptions) (*sql.Rows, error) {
 	p, err := threadsPlan(options)
 	if err != nil {
 		return nil, err
 	}
 	return open(ctx, q, p)
-}
-
-// ThreadsJSON consumes and validates a separate complete bounded cursor.
-func ThreadsJSON(ctx context.Context, q rowset.Queryer, options ThreadsOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := threadsPlan(options)
-	if err != nil {
-		return nil, err
-	}
-	return readJSON(ctx, q, p, limits, func(result session.Result) error {
-		_, err := decodeThreads(result, p)
-		return err
-	})
 }

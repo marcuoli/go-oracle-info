@@ -3,7 +3,7 @@ package identity
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
+	"github.com/marcuoli/go-oracle-info/internal/projection"
 	"strconv"
 
 	"github.com/marcuoli/go-oracle-info/internal/oracleversion"
@@ -203,7 +203,7 @@ func ReadCloudIdentity(ctx context.Context, reader Reader, request CloudIdentity
 	if err != nil {
 		return CloudIdentityResult{}, err
 	}
-	if !validDatasetReader(reader) || request.Reference.Validate() != nil {
+	if !projection.ValidReader(reader) || request.Reference.Validate() != nil {
 		return CloudIdentityResult{}, ErrInvalidRequest
 	}
 	if err = datasetReadError(ctx, p, nil); err != nil {
@@ -222,6 +222,8 @@ func ReadCloudIdentity(ctx context.Context, reader Reader, request CloudIdentity
 }
 
 // CloudIdentityRows returns the actual caller-owned cursor for the same SQL.
+//
+//oracleinfo:json CloudIdentityJSON validate readDatasetJSON p decodeCloudIdentity p
 func CloudIdentityRows(ctx context.Context, q rowset.Queryer, options CloudIdentityOptions) (*sql.Rows, error) {
 	p, err := cloudIdentityPlan(options)
 	if err != nil {
@@ -232,14 +234,4 @@ func CloudIdentityRows(ctx context.Context, q rowset.Queryer, options CloudIdent
 		return nil, &DatasetError{p.provenance.Source, err}
 	}
 	return r, nil
-}
-
-// CloudIdentityJSON owns a separate bounded cursor and publishes only after
-// successful validation, iteration and close.
-func CloudIdentityJSON(ctx context.Context, q rowset.Queryer, options CloudIdentityOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := cloudIdentityPlan(options)
-	if err != nil {
-		return nil, err
-	}
-	return readDatasetJSON(ctx, q, p, limits, func(r session.Result) error { _, err := decodeCloudIdentity(r, p); return err })
 }

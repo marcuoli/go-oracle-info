@@ -4,7 +4,7 @@ package goldengate
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
 	"errors"
 	"reflect"
 	"strconv"
@@ -174,7 +174,7 @@ func query(ctx context.Context, r Reader, request Request, p selection) (session
 	return result, nil
 }
 
-func nativeJSON(ctx context.Context, q rowset.Queryer, p selection, limits rowset.Limits) (json.RawMessage, error) {
+func nativeJSON(ctx context.Context, q rowset.Queryer, p selection, limits rowset.Limits) (jsontext.Value, error) {
 	p.provenance.Complete = true
 	payload, err := rowset.QueryEnvelopeJSON(ctx, rowset.OpenQuery(q, p.sql, p.args...), p.schema, limits, rowset.EnvelopeOptions{
 		Provenance: p.provenance,

@@ -2,7 +2,7 @@ package platform
 
 import (
 	_ "embed"
-	"encoding/json"
+	"encoding/json/v2"
 )
 
 // OCIRegionID is the exact Oracle region identifier, such as sa-saopaulo-1.

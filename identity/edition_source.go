@@ -3,7 +3,7 @@ package identity
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
+	"github.com/marcuoli/go-oracle-info/internal/projection"
 
 	"github.com/marcuoli/go-oracle-session/rowset"
 	"github.com/marcuoli/go-oracle-session/session"
@@ -79,7 +79,7 @@ func ReadEditionSource(ctx context.Context, reader Reader, request EditionSource
 	if err != nil {
 		return EditionSourceResult{}, err
 	}
-	if !validDatasetReader(reader) || request.Reference.Validate() != nil {
+	if !projection.ValidReader(reader) || request.Reference.Validate() != nil {
 		return EditionSourceResult{}, ErrInvalidRequest
 	}
 	if err = datasetReadError(ctx, p, nil); err != nil {
@@ -99,6 +99,8 @@ func ReadEditionSource(ctx context.Context, reader Reader, request EditionSource
 
 // EditionSourceRows returns the actual caller-native cursor; its caller owns
 // Next/Scan/Err/Close, affinity, cancellation and finite stream budgets.
+//
+//oracleinfo:json EditionSourceJSON validate readDatasetJSON p decodeDatasetEditionSource p
 func EditionSourceRows(ctx context.Context, q rowset.Queryer, options EditionSourceOptions) (*sql.Rows, error) {
 	p, err := editionSourceDatasetPlan(options)
 	if err != nil {
@@ -109,16 +111,6 @@ func EditionSourceRows(ctx context.Context, q rowset.Queryer, options EditionSou
 		return nil, &DatasetError{p.provenance.Source, err}
 	}
 	return r, nil
-}
-
-// EditionSourceJSON consumes an independent complete cursor through shared rowset,
-// validates domain facts and publishes nothing on any failure or budget overflow.
-func EditionSourceJSON(ctx context.Context, q rowset.Queryer, options EditionSourceOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := editionSourceDatasetPlan(options)
-	if err != nil {
-		return nil, err
-	}
-	return readDatasetJSON(ctx, q, p, limits, func(r session.Result) error { _, err := decodeDatasetEditionSource(r, p); return err })
 }
 
 // EditionStatement reads the observed instance edition code on known Oracle 12+.

@@ -3,7 +3,6 @@ package containers
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 
 	"github.com/marcuoli/go-oracle-info/internal/projection"
@@ -108,6 +107,8 @@ func ReadLegacyAuditTablePlacement(ctx context.Context, reader Reader, request L
 }
 
 // LegacyAuditTablePlacementRows transfers the actual native cursor to its owner.
+//
+//oracleinfo:json LegacyAuditTablePlacementJSON validate readJSON p decodeLegacyAuditTablePlacement p
 func LegacyAuditTablePlacementRows(ctx context.Context, q rowset.Queryer, options RootDictionaryOptions) (*sql.Rows, error) {
 	p, err := legacyAuditTablePlacementPlan(options)
 	if err != nil {
@@ -118,16 +119,4 @@ func LegacyAuditTablePlacementRows(ctx context.Context, q rowset.Queryer, option
 		return nil, sourceFailure(p.provenance.Source, err, true)
 	}
 	return rows, nil
-}
-
-// LegacyAuditTablePlacementJSON consumes a separate complete bounded cursor.
-func LegacyAuditTablePlacementJSON(ctx context.Context, q rowset.Queryer, options RootDictionaryOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := legacyAuditTablePlacementPlan(options)
-	if err != nil {
-		return nil, err
-	}
-	return readJSON(ctx, q, p, limits, func(r session.Result) error {
-		_, err := decodeLegacyAuditTablePlacement(r, p)
-		return err
-	})
 }

@@ -26,7 +26,7 @@ func TestInvalidDetailsJSONRejectsMalformedLateOwnerAndStatus(t *testing.T) {
 				second[3] = "VALID"
 			}
 			db, state := testsql.New(t, testsql.Step{Columns: source.Columns, Values: [][]driver.Value{first, second}})
-			payload, err := InvalidDetailsJSON(t.Context(), db, 11, []string{"Case'Owner"}, rowset.Limits{})
+			payload, err := InvalidDetailsJSON(t.Context(), db, InvalidDetailsOptions{OracleMajor: 11, Owners: []string{"Case'Owner"}}, rowset.Limits{})
 			if payload != nil || !errors.Is(err, ErrInvalidEvidence) {
 				t.Fatalf("malformed prefix published: %s %v", payload, err)
 			}
@@ -37,7 +37,7 @@ func TestInvalidDetailsJSONRejectsMalformedLateOwnerAndStatus(t *testing.T) {
 	}
 }
 func TestInvalidDetailsOwnerBindsAreBinaryWithoutSessionMutation(t *testing.T) {
-	query, args, err := InvalidDetailsStatement(11, "APP", "app")
+	query, args, err := InvalidDetailsStatement(InvalidDetailsOptions{OracleMajor: 11, Owners: []string{"APP", "app"}})
 	if err != nil || len(args) != 2 || args[0] != "APP" || args[1] != "app" {
 		t.Fatal(query, args, err)
 	}

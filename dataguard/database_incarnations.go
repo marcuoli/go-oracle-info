@@ -3,7 +3,6 @@ package dataguard
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 
 	"github.com/marcuoli/go-oracle-info/internal/oracleversion"
@@ -108,19 +107,12 @@ func ReadDatabaseIncarnations(ctx context.Context, reader Reader, request Recove
 }
 
 // DatabaseIncarnationsRows transfers the caller-native cursor to its owner.
+//
+//oracleinfo:json DatabaseIncarnationsJSON execute readJSON p
 func DatabaseIncarnationsRows(ctx context.Context, q rowset.Queryer, version string) (*sql.Rows, error) {
 	p, err := databaseIncarnationsPlan(version)
 	if err != nil {
 		return nil, err
 	}
 	return open(ctx, q, p)
-}
-
-// DatabaseIncarnationsJSON reads one bounded complete dataset on a separate cursor.
-func DatabaseIncarnationsJSON(ctx context.Context, q rowset.Queryer, version string, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := databaseIncarnationsPlan(version)
-	if err != nil {
-		return nil, err
-	}
-	return readJSON(ctx, q, p, limits)
 }

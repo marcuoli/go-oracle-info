@@ -3,7 +3,6 @@ package objects
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 
 	"github.com/marcuoli/go-oracle-session/rowset"
 	"github.com/marcuoli/go-oracle-session/session"
@@ -91,22 +90,12 @@ func ReadSynonyms(ctx context.Context, reader Reader, request SynonymsRequest) (
 }
 
 // SynonymsRows returns the caller's actual native cursor.
+//
+//oracleinfo:json SynonymsJSON validate readDatasetJSON p decodeSynonyms p
 func SynonymsRows(ctx context.Context, q rowset.Queryer, options SynonymsOptions) (*sql.Rows, error) {
 	p, err := synonymsPlan(options)
 	if err != nil {
 		return nil, err
 	}
 	return scopedDictionaryRows(ctx, q, p)
-}
-
-// SynonymsJSON owns a separate bounded cursor and publishes only complete results.
-func SynonymsJSON(ctx context.Context, q rowset.Queryer, options SynonymsOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := synonymsPlan(options)
-	if err != nil {
-		return nil, err
-	}
-	return readDatasetJSON(ctx, q, p, limits, func(result session.Result) error {
-		_, err := decodeSynonyms(result, p)
-		return err
-	})
 }

@@ -3,7 +3,6 @@ package storage
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"strconv"
 	"strings"
@@ -186,23 +185,12 @@ func ReadTempFreeSpace(ctx context.Context, reader Reader, req TempFreeSpaceRequ
 
 // TempFreeSpaceRows returns the caller's native cursor for the selected release.
 // Callers own iteration, Err, Close, affinity and finite streaming budgets.
+//
+//oracleinfo:json TempFreeSpaceJSON validate readJSON p decodeTempFreeSpace p
 func TempFreeSpaceRows(ctx context.Context, q rowset.Queryer, oracleVersion string) (*sql.Rows, error) {
 	p, err := tempFreeSpacePlan(oracleVersion)
 	if err != nil {
 		return nil, err
 	}
 	return open(ctx, q, p)
-}
-
-// TempFreeSpaceJSON independently returns a complete bounded native dataset.
-// Byte counts are strings so their exact value survives JSON consumers.
-func TempFreeSpaceJSON(ctx context.Context, q rowset.Queryer, oracleVersion string, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := tempFreeSpacePlan(oracleVersion)
-	if err != nil {
-		return nil, err
-	}
-	return readJSON(ctx, q, p, limits, func(r session.Result) error {
-		_, err := decodeTempFreeSpace(r, p)
-		return err
-	})
 }

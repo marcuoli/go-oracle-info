@@ -3,7 +3,6 @@ package users
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 
 	"github.com/marcuoli/go-oracle-session/rowset"
@@ -104,21 +103,12 @@ func ReadTablespaceQuotas(ctx context.Context, reader Reader, request Request) (
 
 // TablespaceQuotasRows returns the actual caller-owned cursor. The caller owns
 // Next/Scan/Err/Close, deadlines, budgets and admitted handle/container affinity.
+//
+//oracleinfo:json TablespaceQuotasJSON execute readJSON p
 func TablespaceQuotasRows(ctx context.Context, q rowset.Queryer, options Options) (*sql.Rows, error) {
 	p, err := tablespaceQuotasPlan(options)
 	if err != nil {
 		return nil, err
 	}
 	return rowset.Query(ctx, q, p.sql, p.args...)
-}
-
-// TablespaceQuotasJSON independently consumes and finalizes its cursor using the
-// same selection/schema/provenance. It returns no bytes on any failure, including
-// late invalid evidence and a final envelope exceeding the encoded-byte budget.
-func TablespaceQuotasJSON(ctx context.Context, q rowset.Queryer, options Options, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := tablespaceQuotasPlan(options)
-	if err != nil {
-		return nil, err
-	}
-	return readJSON(ctx, q, p, limits)
 }

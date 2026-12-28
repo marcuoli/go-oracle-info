@@ -3,7 +3,6 @@ package goldengate
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 
 	"github.com/marcuoli/go-oracle-session/rowset"
@@ -100,19 +99,12 @@ func ReadHeartbeatLag(ctx context.Context, r Reader, req HeartbeatLagRequest) (H
 
 // HeartbeatLagRows returns the actual caller-native cursor. Callers own
 // Next/Scan/Err/Close, affinity, deadlines and finite streaming budgets.
+//
+//oracleinfo:json HeartbeatLagJSON execute nativeJSON p
 func HeartbeatLagRows(ctx context.Context, q rowset.Queryer, o HeartbeatLagOptions) (*sql.Rows, error) {
 	p, err := heartbeatLagPlan(o)
 	if err != nil {
 		return nil, err
 	}
 	return rowset.Query(ctx, q, p.sql, p.args...)
-}
-
-// HeartbeatLagJSON returns complete bounded exact text and provenance or no bytes.
-func HeartbeatLagJSON(ctx context.Context, q rowset.Queryer, o HeartbeatLagOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := heartbeatLagPlan(o)
-	if err != nil {
-		return nil, err
-	}
-	return nativeJSON(ctx, q, p, limits)
 }

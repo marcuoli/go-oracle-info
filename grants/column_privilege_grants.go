@@ -3,7 +3,6 @@ package grants
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 
 	"github.com/marcuoli/go-oracle-session/rowset"
 	"github.com/marcuoli/go-oracle-session/session"
@@ -111,42 +110,19 @@ func decodeColumnPrivilegeGrant(row []session.Value, index map[string]int) Colum
 	}
 }
 
-// ReadColumnPrivilegeGrants reads once through the caller's admitted reader. It returns no
-// successful prefix on query, capacity, cancellation or validation failure.
-func ReadColumnPrivilegeGrants(ctx context.Context, reader Reader, request Request) (ColumnPrivilegeGrantsResult, error) {
-	return ReadColumnPrivilegeGrantsForRelease(ctx, reader, request, "")
-}
-
-// ReadColumnPrivilegeGrantsForRelease additionally accepts the observed numeric Oracle release
-// so the Oracle 12 selector can include only the available flags.
-func ReadColumnPrivilegeGrantsForRelease(ctx context.Context, reader Reader, request Request, oracleRelease string) (ColumnPrivilegeGrantsResult, error) {
-	return readClassifiedGrants(ctx, reader, ClassifiedRequest{
-		Options:   ClassifiedOptions{Options: request.Options, OracleRelease: oracleRelease},
-		Reference: request.Reference, Limits: request.Limits,
-	}, columnPrivilegeGrantsPlan, decodeColumnPrivilegeGrants)
-}
-
-// ReadColumnPrivilegeGrantsWithOptions reads a complete result with the selected classification scope.
-func ReadColumnPrivilegeGrantsWithOptions(ctx context.Context, reader Reader, request ClassifiedRequest) (ColumnPrivilegeGrantsResult, error) {
+// ReadColumnPrivilegeGrants reads a complete result with the selected classification scope.
+func ReadColumnPrivilegeGrants(ctx context.Context, reader Reader, request ClassifiedRequest) (ColumnPrivilegeGrantsResult, error) {
 	return readClassifiedGrants(ctx, reader, request, columnPrivilegeGrantsPlan, decodeColumnPrivilegeGrants)
 }
 
 // ColumnPrivilegeGrantsRows returns the actual caller-owned native cursor. The caller owns
 // iteration, error and close checks, handle affinity and finite budgets.
+//
+//oracleinfo:json ColumnPrivilegeGrantsJSON execute readJSON plan
 func ColumnPrivilegeGrantsRows(ctx context.Context, q rowset.Queryer, options ClassifiedOptions) (*sql.Rows, error) {
 	plan, err := columnPrivilegeGrantsPlan(options)
 	if err != nil {
 		return nil, err
 	}
 	return rowset.Query(ctx, q, plan.sql, plan.args...)
-}
-
-// ColumnPrivilegeGrantsJSON consumes the selected native rows within the supplied limits.
-// It returns no bytes after a query, close, capacity or validation failure.
-func ColumnPrivilegeGrantsJSON(ctx context.Context, q rowset.Queryer, options ClassifiedOptions, limits rowset.Limits) (json.RawMessage, error) {
-	plan, err := columnPrivilegeGrantsPlan(options)
-	if err != nil {
-		return nil, err
-	}
-	return readJSON(ctx, q, plan, limits)
 }

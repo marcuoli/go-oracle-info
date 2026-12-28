@@ -4,7 +4,7 @@ package identity
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
+	"github.com/marcuoli/go-oracle-info/internal/projection"
 
 	"github.com/marcuoli/go-oracle-info/internal/oracleversion"
 	"github.com/marcuoli/go-oracle-session/rowset"
@@ -118,7 +118,7 @@ func ReadSnapshotForRelease(ctx context.Context, reader Reader, request Snapshot
 	if err != nil {
 		return SnapshotResult{}, err
 	}
-	if !validDatasetReader(reader) || request.Reference.Validate() != nil {
+	if !projection.ValidReader(reader) || request.Reference.Validate() != nil {
 		return SnapshotResult{}, ErrInvalidRequest
 	}
 	if err = datasetReadError(ctx, p, nil); err != nil {
@@ -138,12 +138,16 @@ func ReadSnapshotForRelease(ctx context.Context, reader Reader, request Snapshot
 
 // SnapshotRows returns the actual caller-native cursor; its caller owns
 // Next/Scan/Err/Close, affinity, cancellation and finite stream budgets.
+//
+//oracleinfo:json SnapshotJSON forward
 func SnapshotRows(ctx context.Context, q rowset.Queryer, options SnapshotOptions) (*sql.Rows, error) {
 	return SnapshotRowsForRelease(ctx, q, options, "")
 }
 
 // SnapshotRowsForRelease admits the documented 10.1 and later families
 // with matching numeric version and major. Empty version retains SnapshotRows admission.
+//
+//oracleinfo:json SnapshotJSONForRelease validate readDatasetJSON p decodeDatasetSnapshot p
 func SnapshotRowsForRelease(ctx context.Context, q rowset.Queryer, options SnapshotOptions, version string) (*sql.Rows, error) {
 	p, err := snapshotDatasetPlanForRelease(options, version)
 	if err != nil {
@@ -154,20 +158,4 @@ func SnapshotRowsForRelease(ctx context.Context, q rowset.Queryer, options Snaps
 		return nil, &DatasetError{p.provenance.Source, err}
 	}
 	return r, nil
-}
-
-// SnapshotJSON consumes an independent complete cursor through shared rowset,
-// validates domain facts and publishes nothing on any failure or budget overflow.
-func SnapshotJSON(ctx context.Context, q rowset.Queryer, options SnapshotOptions, limits rowset.Limits) (json.RawMessage, error) {
-	return SnapshotJSONForRelease(ctx, q, options, limits, "")
-}
-
-// SnapshotJSONForRelease admits the documented 10.1 and later families
-// with matching numeric version and major. Empty version retains SnapshotJSON admission.
-func SnapshotJSONForRelease(ctx context.Context, q rowset.Queryer, options SnapshotOptions, limits rowset.Limits, version string) (json.RawMessage, error) {
-	p, err := snapshotDatasetPlanForRelease(options, version)
-	if err != nil {
-		return nil, err
-	}
-	return readDatasetJSON(ctx, q, p, limits, func(r session.Result) error { _, err := decodeDatasetSnapshot(r, p); return err })
 }

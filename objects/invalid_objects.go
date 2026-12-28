@@ -5,7 +5,7 @@ package objects
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
+	"github.com/marcuoli/go-oracle-info/internal/projection"
 	"slices"
 	"strconv"
 	"strings"
@@ -168,7 +168,7 @@ func ReadInvalidObjectsForRelease(ctx context.Context, reader Reader, request In
 
 func readInvalidObjects(ctx context.Context, reader Reader, ref reference.Reference, p datasetSelection) (InvalidObjectsResult, error) {
 	var err error
-	if !validDatasetReader(reader) || ref.Validate() != nil {
+	if !projection.ValidReader(reader) || ref.Validate() != nil {
 		return InvalidObjectsResult{}, ErrInvalidRequest
 	}
 	if err = datasetReadError(ctx, p, nil); err != nil {
@@ -188,12 +188,16 @@ func readInvalidObjects(ctx context.Context, reader Reader, ref reference.Refere
 
 // InvalidObjectsRows returns the actual caller-native cursor; its caller owns
 // Next/Scan/Err/Close, affinity, cancellation and finite stream budgets.
+//
+//oracleinfo:json InvalidObjectsJSON forward
 func InvalidObjectsRows(ctx context.Context, q rowset.Queryer, options InvalidObjectsOptions) (*sql.Rows, error) {
 	return InvalidObjectsRowsForRelease(ctx, q, options, "")
 }
 
 // InvalidObjectsRowsForRelease admits the documented 9.2 and later families
 // with matching numeric version and major. Empty version retains InvalidObjectsRows admission.
+//
+//oracleinfo:json InvalidObjectsJSONForRelease validate readDatasetJSON p decodeDatasetInvalidObjects p
 func InvalidObjectsRowsForRelease(ctx context.Context, q rowset.Queryer, options InvalidObjectsOptions, version string) (*sql.Rows, error) {
 	p, err := invalidObjectsDatasetPlanForRelease(options, version)
 	if err != nil {
@@ -204,22 +208,6 @@ func InvalidObjectsRowsForRelease(ctx context.Context, q rowset.Queryer, options
 		return nil, &DatasetError{p.provenance.Source, err}
 	}
 	return r, nil
-}
-
-// InvalidObjectsJSON consumes an independent complete cursor through shared rowset,
-// validates domain facts and publishes nothing on any failure or budget overflow.
-func InvalidObjectsJSON(ctx context.Context, q rowset.Queryer, options InvalidObjectsOptions, limits rowset.Limits) (json.RawMessage, error) {
-	return InvalidObjectsJSONForRelease(ctx, q, options, limits, "")
-}
-
-// InvalidObjectsJSONForRelease admits the documented 9.2 and later families
-// with matching numeric version and major. Empty version retains InvalidObjectsJSON admission.
-func InvalidObjectsJSONForRelease(ctx context.Context, q rowset.Queryer, options InvalidObjectsOptions, limits rowset.Limits, version string) (json.RawMessage, error) {
-	p, err := invalidObjectsDatasetPlanForRelease(options, version)
-	if err != nil {
-		return nil, err
-	}
-	return readDatasetJSON(ctx, q, p, limits, func(r session.Result) error { _, err := decodeDatasetInvalidObjects(r, p); return err })
 }
 
 // InvalidStatement reads invalid objects in the bound owner list. An empty list
@@ -286,6 +274,8 @@ func ReadClassifiedInvalidObjects(ctx context.Context, r Reader, req ClassifiedI
 }
 
 // ClassifiedInvalidObjectsRows returns a native cursor; caller owns iteration, budgets, Err and Close.
+//
+//oracleinfo:json ClassifiedInvalidObjectsJSON validate readDatasetJSON p decodeDatasetInvalidObjects p
 func ClassifiedInvalidObjectsRows(ctx context.Context, q rowset.Queryer, o ClassifiedInvalidObjectsOptions) (*sql.Rows, error) {
 	p, err := classifiedInvalidObjectsPlan(o)
 	if err != nil {
@@ -294,11 +284,17 @@ func ClassifiedInvalidObjectsRows(ctx context.Context, q rowset.Queryer, o Class
 	return rowset.Query(ctx, q, p.sql, p.args...)
 }
 
-// ClassifiedInvalidObjectsJSON uses a separate cursor and publishes only a complete result.
-func ClassifiedInvalidObjectsJSON(ctx context.Context, q rowset.Queryer, o ClassifiedInvalidObjectsOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := classifiedInvalidObjectsPlan(o)
+// ReadSelectedInvalidObjects applies both maintenance flags when available.
+// On legacy releases the caller's exact owner list defines coverage.
+// Check OracleMaintainedFilter before claiming dictionary classification.
+func ReadSelectedInvalidObjects(ctx context.Context, r Reader, req ClassifiedInvalidObjectsRequest) (InvalidObjectsResult, error) {
+	o := req.Options
+	plan, err := selectedOwners(o.Context, o.Owners...)
 	if err != nil {
-		return nil, err
+		return InvalidObjectsResult{}, err
 	}
-	return readDatasetJSON(ctx, q, p, limits, func(r session.Result) error { _, err := decodeDatasetInvalidObjects(r, p); return err })
+	if plan.userFlag && plan.objectFlag {
+		return ReadClassifiedInvalidObjects(ctx, r, req)
+	}
+	return ReadInvalidObjectsForRelease(ctx, r, InvalidObjectsRequest{Options: InvalidObjectsOptions{OracleMajor: plan.major, Owners: o.Owners}, Reference: req.Reference}, o.Context.OracleVersion)
 }

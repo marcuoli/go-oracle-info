@@ -3,7 +3,6 @@ package containers
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 
 	"github.com/marcuoli/go-oracle-session/rowset"
@@ -108,6 +107,8 @@ func ReadResourceCPUSamples(ctx context.Context, reader Reader, request Resource
 }
 
 // ResourceCPUSamplesRows returns the native cursor owned by the caller.
+//
+//oracleinfo:json ResourceCPUSamplesJSON validate readJSON p decodeResourceCPUSamples p
 func ResourceCPUSamplesRows(ctx context.Context, q rowset.Queryer, options ResourceOptions) (*sql.Rows, error) {
 	p, err := resourceCPUPlan(options)
 	if err != nil {
@@ -115,16 +116,4 @@ func ResourceCPUSamplesRows(ctx context.Context, q rowset.Queryer, options Resou
 	}
 	rows, err := rowset.Query(ctx, q, p.sql)
 	return rows, sourceFailure(p.provenance.Source, err, true)
-}
-
-// ResourceCPUSamplesJSON returns one complete bounded native observation.
-func ResourceCPUSamplesJSON(ctx context.Context, q rowset.Queryer, options ResourceOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := resourceCPUPlan(options)
-	if err != nil {
-		return nil, err
-	}
-	return readJSON(ctx, q, p, limits, func(result session.Result) error {
-		_, err := decodeResourceCPUSamples(result, p)
-		return err
-	})
 }

@@ -59,7 +59,7 @@ func ReadScan(ctx context.Context, reader Reader, request ScanRequest) (ScanObse
 	if err != nil {
 		return ScanObservation{}, err
 	}
-	if !validDatasetReader(reader) || request.ParametersReference.Validate() != nil || request.ListenersReference.Validate() != nil {
+	if !projection.ValidReader(reader) || request.ParametersReference.Validate() != nil || request.ListenersReference.Validate() != nil {
 		return ScanObservation{}, ErrInvalidRequest
 	}
 	limits, err := rowset.Resolve(request.Limits)

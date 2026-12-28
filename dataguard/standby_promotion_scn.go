@@ -3,7 +3,6 @@ package dataguard
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 
 	"github.com/marcuoli/go-oracle-info/internal/oracleversion"
@@ -90,19 +89,12 @@ func ReadStandbyPromotionSCN(ctx context.Context, reader Reader, request Recover
 }
 
 // StandbyPromotionSCNRows transfers the caller-native cursor to its owner.
+//
+//oracleinfo:json StandbyPromotionSCNJSON execute readJSON p
 func StandbyPromotionSCNRows(ctx context.Context, q rowset.Queryer, version string) (*sql.Rows, error) {
 	p, err := standbyPromotionSCNPlan(version)
 	if err != nil {
 		return nil, err
 	}
 	return open(ctx, q, p)
-}
-
-// StandbyPromotionSCNJSON reads one bounded complete dataset on a separate cursor.
-func StandbyPromotionSCNJSON(ctx context.Context, q rowset.Queryer, version string, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := standbyPromotionSCNPlan(version)
-	if err != nil {
-		return nil, err
-	}
-	return readJSON(ctx, q, p, limits)
 }

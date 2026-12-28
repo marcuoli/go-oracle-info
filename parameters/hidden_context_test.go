@@ -3,7 +3,7 @@ package parameters_test
 import (
 	"context"
 	"database/sql/driver"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"reflect"
 	"strings"
@@ -41,12 +41,12 @@ func contextStep(modern bool) testsql.Step {
 }
 func TestContextSourcePreservesOffsetOrdinaryNamesAndRawFlags(t *testing.T) {
 	for _, major := range []int{11, 19, 23, 26} {
-		sql, args, err := parameters.HiddenContextStatement(major, parameters.HiddenContextFilter{Names: []string{"compatible", "_example"}})
+		sql, args, err := parameters.HiddenContextStatement(parameters.HiddenContextOptions{OracleMajor: major, Filter: parameters.HiddenContextFilter{Names: []string{"compatible", "_example"}}})
 		if err != nil || !strings.Contains(sql, "JOIN SYS.X$KSPPCV2 b ON a.INDX + 1 = b.KSPFTCTXPN") || strings.Contains(sql, "SUBSTR(") || strings.Contains(sql, "KSPPSTVL") || len(args) != 2 || args[0] != "compatible" || strings.Contains(sql, "'compatible'") || (strings.Contains(sql, "b.CON_ID AS CON_ID") != (major >= 12)) {
 			t.Fatal(sql, args, err)
 		}
 		result := contextResult(major >= 12)
-		got, err := parameters.DecodeHiddenContext(result, major, parameters.HiddenContextFilter{})
+		got, err := parameters.DecodeHiddenContext(result, parameters.HiddenContextOptions{OracleMajor: major, Filter: parameters.HiddenContextFilter{}})
 		if err != nil || len(got.Rows) != 3 || got.Rows[0].Name.Text != "compatible" || got.Rows[0].ContextRowIndex.Text != "9007199254740993" || got.Rows[1].ParameterNumber.Text != "43" || got.Rows[2].ValueNumber.Text != "2" || !got.Rows[1].Value.Null || !got.Rows[2].IsDefault.Null || got.Rows[1].IsDefault.Text != "future" || got.Provenance.Source != "SYS.X$KSPPI+SYS.X$KSPPCV2" || got.Provenance.Scope != "connected_instance_context_rows" {
 			t.Fatal(got, err)
 		}
@@ -54,13 +54,13 @@ func TestContextSourcePreservesOffsetOrdinaryNamesAndRawFlags(t *testing.T) {
 			t.Fatal("absent/projected NULL conflated", got)
 		}
 	}
-	if _, _, err := parameters.HiddenContextStatement(10, parameters.HiddenContextFilter{}); !errors.Is(err, parameters.ErrUnsupportedVersion) {
+	if _, _, err := parameters.HiddenContextStatement(parameters.HiddenContextOptions{OracleMajor: 10, Filter: parameters.HiddenContextFilter{}}); !errors.Is(err, parameters.ErrUnsupportedVersion) {
 		t.Fatal(err)
 	}
 }
 func TestContextRawDefaultAndExactNameAdmissionMatchesSQL(t *testing.T) {
 	filter := parameters.HiddenContextFilter{NonDefaultOnly: true}
-	sql, _, err := parameters.HiddenContextStatement(19, filter)
+	sql, _, err := parameters.HiddenContextStatement(parameters.HiddenContextOptions{OracleMajor: 19, Filter: filter})
 	if err != nil || !strings.Contains(sql, "NLSSORT(b.KSPFTCTXDF, 'NLS_SORT=BINARY') <> NLSSORT('TRUE', 'NLS_SORT=BINARY')") {
 		t.Fatal(sql, err)
 	}
@@ -68,7 +68,7 @@ func TestContextRawDefaultAndExactNameAdmissionMatchesSQL(t *testing.T) {
 		r := contextResult(false)
 		r.Rows = r.Rows[:1]
 		r.Rows[0][6] = flag
-		got, err := parameters.DecodeHiddenContext(r, 11, filter)
+		got, err := parameters.DecodeHiddenContext(r, parameters.HiddenContextOptions{OracleMajor: 11, Filter: filter})
 		wantBad := flag.Null || flag.Text == "TRUE"
 		if wantBad {
 			if !errors.Is(err, parameters.ErrInvalidEvidence) || got.Rows != nil {
@@ -80,11 +80,11 @@ func TestContextRawDefaultAndExactNameAdmissionMatchesSQL(t *testing.T) {
 	}
 	r := contextResult(false)
 	r.Rows = r.Rows[:1]
-	if _, err = parameters.DecodeHiddenContext(r, 11, parameters.HiddenContextFilter{Names: []string{"COMPATIBLE"}}); !errors.Is(err, parameters.ErrInvalidEvidence) {
+	if _, err = parameters.DecodeHiddenContext(r, parameters.HiddenContextOptions{OracleMajor: 11, Filter: parameters.HiddenContextFilter{Names: []string{"COMPATIBLE"}}}); !errors.Is(err, parameters.ErrInvalidEvidence) {
 		t.Fatal("case scope mismatch accepted", err)
 	}
 	r.Rows = nil
-	got, err := parameters.DecodeHiddenContext(r, 11, parameters.HiddenContextFilter{})
+	got, err := parameters.DecodeHiddenContext(r, parameters.HiddenContextOptions{OracleMajor: 11, Filter: parameters.HiddenContextFilter{}})
 	if err != nil || got.Rows == nil || len(got.Rows) != 0 {
 		t.Fatal(got, err)
 	}
@@ -93,7 +93,7 @@ func TestContextRejectsEveryMalformedLateRowWithoutPrefix(t *testing.T) {
 	for _, change := range []func(*session.Result){func(r *session.Result) { r.Columns = r.Columns[1:] }, func(r *session.Result) { r.Columns[0] = "NAME" }, func(r *session.Result) { r.Rows[2] = r.Rows[2][:1] }, func(r *session.Result) { r.Rows[2][0] = session.Value{Null: true} }, func(r *session.Result) { r.Rows[2][1].Text = "1.5" }, func(r *session.Result) { r.Rows[2][2].Text = "0" }, func(r *session.Result) { r.Rows[2][3].Text = "9223372036854775808" }, func(r *session.Result) { r.Rows[2][4] = session.Value{Null: true} }, func(r *session.Result) { r.Rows[2][5] = session.Value{Text: string([]byte{255})} }, func(r *session.Result) { r.Rows[2][6] = session.Value{Text: "private", Null: true} }} {
 		r := contextResult(false)
 		change(&r)
-		got, err := parameters.DecodeHiddenContext(r, 11, parameters.HiddenContextFilter{})
+		got, err := parameters.DecodeHiddenContext(r, parameters.HiddenContextOptions{OracleMajor: 11, Filter: parameters.HiddenContextFilter{}})
 		if !errors.Is(err, parameters.ErrInvalidEvidence) || got.Rows != nil {
 			t.Fatal(got, err)
 		}
@@ -112,7 +112,7 @@ func TestContextReadBudgetsReferenceAndCancellation(t *testing.T) {
 	}
 	request := parameters.HiddenContextRequest{OracleMajor: 11, Reference: ref}
 	r := contextResult(false)
-	sql, args, _ := parameters.HiddenContextStatement(11, request.Filter)
+	sql, args, _ := parameters.HiddenContextStatement(parameters.HiddenContextOptions{OracleMajor: 11, Filter: request.Filter})
 	calls := 0
 	reader := contextReader(func(ctx context.Context, s session.Statement) (session.Result, error) {
 		calls++
@@ -155,7 +155,7 @@ func TestContextReadBudgetsReferenceAndCancellation(t *testing.T) {
 func TestContextNativeRowsAndJSONKeepAdmissionAtomic(t *testing.T) {
 	step := contextStep(true)
 	db, state := testsql.New(t, step)
-	rows, err := parameters.HiddenContextRows(t.Context(), db, 19, parameters.HiddenContextFilter{})
+	rows, err := parameters.HiddenContextRows(t.Context(), db, parameters.HiddenContextOptions{OracleMajor: 19, Filter: parameters.HiddenContextFilter{}})
 	if err != nil || rows == nil || state.Closed() != 0 || !rows.Next() {
 		t.Fatal(rows, err)
 	}
@@ -180,7 +180,7 @@ func TestContextNativeRowsAndJSONKeepAdmissionAtomic(t *testing.T) {
 			if tc.name == "late-scope" {
 				filter.Names = []string{"compatible", "_example"}
 			}
-			data, err := parameters.HiddenContextJSON(t.Context(), db, 19, filter, tc.limits)
+			data, err := parameters.HiddenContextJSON(t.Context(), db, parameters.HiddenContextOptions{OracleMajor: 19, Filter: filter}, tc.limits)
 			if !errors.Is(err, tc.want) || data != nil {
 				t.Fatal(string(data), err)
 			}
@@ -191,16 +191,18 @@ func TestContextNativeRowsAndJSONKeepAdmissionAtomic(t *testing.T) {
 		s.Values = s.Values[:1]
 		s.Values[0][7] = bad
 		db, _ := testsql.New(t, s)
-		data, err := parameters.HiddenContextJSON(t.Context(), db, 19, parameters.HiddenContextFilter{NonDefaultOnly: true}, rowset.Limits{})
+		data, err := parameters.HiddenContextJSON(t.Context(), db, parameters.HiddenContextOptions{OracleMajor: 19, Filter: parameters.HiddenContextFilter{NonDefaultOnly: true}}, rowset.Limits{})
 		if !errors.Is(err, parameters.ErrInvalidEvidence) || data != nil {
 			t.Fatal(string(data), err)
 		}
 	}
 	db, _ = testsql.New(t, step)
-	data, err := parameters.HiddenContextJSON(t.Context(), db, 19, parameters.HiddenContextFilter{}, rowset.Limits{})
+	data, err := parameters.HiddenContextJSON(t.Context(), db, parameters.HiddenContextOptions{OracleMajor: 19, Filter: parameters.HiddenContextFilter{}}, rowset.Limits{})
 	var envelope struct {
-		Provenance parameters.HiddenContextProvenance
-		Data       struct{ Rows [][]any }
+		Provenance parameters.HiddenContextProvenance `json:"provenance"`
+		Data       struct {
+			Rows [][]any `json:"rows"`
+		} `json:"data"`
 	}
 	if err != nil || json.Unmarshal(data, &envelope) != nil || len(envelope.Data.Rows) != 3 || envelope.Data.Rows[1][6] != nil || envelope.Data.Rows[0][5] != "compatible" {
 		t.Fatal(string(data), err)
@@ -209,7 +211,7 @@ func TestContextNativeRowsAndJSONKeepAdmissionAtomic(t *testing.T) {
 	s := contextStep(true)
 	s.OnNext = func(int) { cancel() }
 	db, state = testsql.New(t, s)
-	data, err = parameters.HiddenContextJSON(ctx, db, 19, parameters.HiddenContextFilter{}, rowset.Limits{})
+	data, err = parameters.HiddenContextJSON(ctx, db, parameters.HiddenContextOptions{OracleMajor: 19, Filter: parameters.HiddenContextFilter{}}, rowset.Limits{})
 	if !errors.Is(err, context.Canceled) || data != nil || state.Closed() != 1 {
 		t.Fatal(string(data), err, state.Closed())
 	}

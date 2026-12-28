@@ -1,10 +1,24 @@
 # Oracle fact implementation pattern
 
+See [automatic source selection](source-resolution.md) for resolved readers, fallback conditions and coverage limits.
+
 This is the common implementation contract for every first-party fact package.
 Use it with [the developer guide](developer-guide.md), source-specific Oracle
 contracts and [the coverage/migration ledger](implementation-coverage.md).
-Uniform ownership and observable behavior matter; public package names and
-historical API signatures are not renamed to make files look alike.
+Use one options-based collection API and one domain owner per fact. Follow the [generation rules](companion-generation.md).
+
+## Ask for a fact once
+
+The core purpose of go-oracle-info is to give applications one reliable way to
+obtain an Oracle fact across database releases, operating systems and deployment
+types. The caller supplies an admitted session and the intended scope. The SDK
+selects the applicable source and interprets the evidence. Applications should
+never need their own version tables or chains of Oracle errors.
+
+For example, [Oracle Home](oracle-home.md) resolves the executing member's home and
+records each attempt. A fallback must answer the same question on the same
+member and container. Label an inference explicitly. If no valid source remains,
+report the limitation. Never turn missing evidence into a successful observation.
 
 ## Source applicability and native qualification
 
@@ -75,10 +89,7 @@ are a complete dataset example. Use one admitted options value for a canonical
 family. Statement takes options. Decode takes result then options. Read takes
 context, reader and request. Rows takes context, queryer and options. JSON takes
 context, queryer, options and limits. A single version argument already has the
-same position. Group multiple existing selectors in options-based forms with
-the `WithOptions` suffix where the original names already carry another
-signature. Preserve existing generic names and scalar observations as
-compatibility APIs.
+same position. Group multiple selectors in one named options type. Keep limits last.
 
 ## Values, scope and completion
 
@@ -142,11 +153,7 @@ their contract in the fact file. Give pure models, evaluators, procedural
 operations, facade wiring and internal helpers files named for their
 responsibility.
 
-Keep published compatibility names and signatures beside the fact they
-represent. If a compatibility selector has a distinct contract, give it a
-responsibility-based home and record the mapping. Preserve its SQL and
-result contract, routing through the same implementation where contracts
-coincide. Remove superseded files and private duplicate paths. Retire the
+Give each distinct contract a single canonical name. Share the selection and decoder whenever contracts coincide. Remove duplicate adapters and retire the
 old `statements.go`, `read.go` and `*_dataset.go` layers as facts move.
 See the [coverage map](implementation-coverage.md#uniform-file-layout).
 
@@ -176,5 +183,5 @@ or provenance presence. Keep native/replay/fixture evidence distinct.
 
 Follow the typed issue, issue branch, CHANGELOG, reviewed PR, full configured
 validation, canonical synchronization and exact source/worktree cleanup rules.
-Preserve public APIs and immutable releases. Public module publication and
+Document breaking migrations and preserve immutable releases. Public module publication and
 consumer adoption remain separate verified delivery gates.

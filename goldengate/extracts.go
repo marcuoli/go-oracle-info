@@ -3,7 +3,6 @@ package goldengate
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 
 	"github.com/marcuoli/go-oracle-session/rowset"
@@ -89,19 +88,12 @@ func ReadExtracts(ctx context.Context, r Reader, req ProcessRequest) (ExtractsRe
 
 // ExtractsRows returns the actual caller-native cursor. The caller retains
 // Next/Scan/Err/Close, handle affinity, deadlines and finite streaming budgets.
+//
+//oracleinfo:json ExtractsJSON execute nativeJSON p
 func ExtractsRows(ctx context.Context, q rowset.Queryer, o ProcessOptions) (*sql.Rows, error) {
 	p, err := extractsPlan(o)
 	if err != nil {
 		return nil, err
 	}
 	return rowset.Query(ctx, q, p.sql, p.args...)
-}
-
-// ExtractsJSON independently consumes a complete bounded source or returns no bytes.
-func ExtractsJSON(ctx context.Context, q rowset.Queryer, o ProcessOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := extractsPlan(o)
-	if err != nil {
-		return nil, err
-	}
-	return nativeJSON(ctx, q, p, limits)
 }

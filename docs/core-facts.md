@@ -9,10 +9,10 @@ configures sessions, infers licensing or decides migration acceptance.
 | --- | --- | --- | --- |
 | Permanent database NLS values | `database.NLSDatabaseStatement` / `DecodeNLSDatabase` | `ReadNLSDatabase` with `NLSDatabaseRequest` | `NLSDatabaseRows` / `NLSDatabaseJSON` |
 | Installed option/feature flags | `database.OptionsStatement` / `DecodeOptions` | `ReadOptions` with `OptionsRequest` | `OptionsRows` / `OptionsJSON` |
-| Dictionary components | existing `registry.Statement` / `Decode` | `registry.Read` with `Request` | `registry.Rows` / `JSON` |
+| Dictionary components | existing `registry.ComponentsStatement` / `DecodeComponents` | `registry.ReadComponents` with `ComponentsRequest` | `registry.ComponentsRows` / `ComponentsJSON` |
 | Control-file properties | `identity.DatabaseInfoStatement` / `DecodeDatabaseInfo` | `ReadDatabaseInfo` with `DatabaseInfoRequest` | `DatabaseInfoRows` / `DatabaseInfoJSON` |
 | Observed session/client context | `identity.SessionContextStatement` / `DecodeSessionContext` | `ReadSessionContext` with `SessionContextRequest` | `SessionContextRows` / `SessionContextJSON` |
-| Detailed services | `services.Statement` / `Decode` | `services.Read` with `Request` | `services.Rows` / `JSON` |
+| Detailed services | `services.DefinitionsStatement` / `DecodeDefinitions` | `services.ReadDefinitions` with `DefinitionsRequest` | `services.DefinitionsRows` / `DefinitionsJSON` |
 | Invalid-object dates | `objects.InvalidDetailsStatement` / `DecodeInvalidDetails` | `ReadInvalidDetails` with `InvalidDetailsRequest` | `InvalidDetailsRows` / `InvalidDetailsJSON` |
 | Upgrade/downgrade/patch history | `patches.HistoryStatement` / `DecodeHistory` | `ReadHistory` with `HistoryRequest` | `HistoryRows` / `HistoryJSON` |
 | Datapatch installation attempts | `patches.SQLPatchStatement` / `DecodeSQLPatch` | `ReadSQLPatch` with `SQLPatchRequest` | `SQLPatchRows` / `SQLPatchJSON` |
@@ -63,7 +63,7 @@ No resultset is serialized as CSV or plaintext.
 - `DatabaseInfoOptions.IncludeSupplementalPL` explicitly admits the procedural
   logging column on the exact source. Unselected is distinct from SQL NULL or NO.
 - Services retain the requested sixteen columns, subject to `EDITION` support.
-  `services.Statement(11)` omits `EDITION`; an optional `true` admits the documented
+  `services.DefinitionsStatement(services.DefinitionsOptions{OracleMajor: 11})` omits `EDITION`. Setting `IncludeEdition: true` admits the documented
   11.2.0.2+ column. The same option is accepted by `Decode`, `Rows` and after the
   limits argument by `JSON`; `Request.IncludeEdition` supplies it to `Read`.
   Sources 12+ select it by default. The root facade uses the observed 11g patch-set

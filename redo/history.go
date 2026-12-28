@@ -3,7 +3,6 @@ package redo
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"strconv"
 
@@ -37,8 +36,8 @@ type HistoryResult struct {
 }
 
 // HistoryStatement selects the reviewed source without SQL row truncation.
-func HistoryStatement(major int, filter HistoryFilter) (string, []any, error) {
-	plan, err := historyPlan(major, filter)
+func HistoryStatement(selectionOptions HistoryOptions) (string, []any, error) {
+	plan, err := historyPlan(selectionOptions.OracleMajor, selectionOptions.Filter)
 	return plan.sql, plan.args, err
 }
 
@@ -107,8 +106,8 @@ func historyPlan(major int, filter HistoryFilter) (selection, error) {
 }
 
 // DecodeHistory validates every supplied row before publishing any typed slice.
-func DecodeHistory(result session.Result, major int, filter HistoryFilter) (HistoryResult, error) {
-	plan, err := historyPlan(major, filter)
+func DecodeHistory(result session.Result, selectionOptions HistoryOptions) (HistoryResult, error) {
+	plan, err := historyPlan(selectionOptions.OracleMajor, selectionOptions.Filter)
 	if err != nil {
 		return HistoryResult{}, err
 	}
@@ -166,40 +165,12 @@ func ReadHistory(ctx context.Context, reader Reader, request HistoryRequest) (Hi
 
 // HistoryRows returns the actual native cursor; callers own iteration, Err,
 // Close, deadlines and finite stream budgets. There is no implicit SQL limit.
-func HistoryRows(ctx context.Context, q rowset.Queryer, major int, filter HistoryFilter) (*sql.Rows, error) {
-	plan, err := historyPlan(major, filter)
+//
+//oracleinfo:json HistoryJSON validate readJSON plan decodeHistory plan
+func HistoryRows(ctx context.Context, q rowset.Queryer, selectionOptions HistoryOptions) (*sql.Rows, error) {
+	plan, err := historyPlan(selectionOptions.OracleMajor, selectionOptions.Filter)
 	if err != nil {
 		return nil, err
 	}
 	return open(ctx, q, plan)
-}
-
-// HistoryJSON consumes its own identical cursor through shared rowset lifecycle
-// and finite limits. No bytes are returned on any terminal/close/budget failure.
-func HistoryJSON(ctx context.Context, q rowset.Queryer, major int, filter HistoryFilter, limits rowset.Limits) (json.RawMessage, error) {
-	plan, err := historyPlan(major, filter)
-	if err != nil {
-		return nil, err
-	}
-	return readJSON(ctx, q, plan, limits, func(result session.Result) error { _, err := decodeHistory(result, plan); return err })
-}
-
-// HistoryStatementWithOptions selects the same source as HistoryStatement using one options value.
-func HistoryStatementWithOptions(options HistoryOptions) (string, []any, error) {
-	return HistoryStatement(options.OracleMajor, options.Filter)
-}
-
-// DecodeHistoryWithOptions selects the same source as DecodeHistory using one options value.
-func DecodeHistoryWithOptions(result session.Result, options HistoryOptions) (HistoryResult, error) {
-	return DecodeHistory(result, options.OracleMajor, options.Filter)
-}
-
-// HistoryRowsWithOptions selects the same source as HistoryRows using one options value.
-func HistoryRowsWithOptions(ctx context.Context, q rowset.Queryer, options HistoryOptions) (*sql.Rows, error) {
-	return HistoryRows(ctx, q, options.OracleMajor, options.Filter)
-}
-
-// HistoryJSONWithOptions selects the same source as HistoryJSON using one options value.
-func HistoryJSONWithOptions(ctx context.Context, q rowset.Queryer, options HistoryOptions, limits rowset.Limits) (json.RawMessage, error) {
-	return HistoryJSON(ctx, q, options.OracleMajor, options.Filter, limits)
 }

@@ -3,7 +3,7 @@ package database
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
+	"encoding/json/jsontext"
 	"strconv"
 
 	"github.com/marcuoli/go-oracle-info/internal/projection"
@@ -44,8 +44,8 @@ type EncryptionResult struct {
 
 // EncryptionStatement selects a single static source. Keeping tablespaces and
 // columns independent prevents a denied source from erasing valid peer facts.
-func EncryptionStatement(major int, root bool, kind EncryptionKind) (string, error) {
-	_, sql, err := encryptionPlan(major, root, kind)
+func EncryptionStatement(selectionOptions EncryptionOptions) (string, error) {
+	_, sql, err := encryptionPlan(selectionOptions.OracleMajor, selectionOptions.Root, selectionOptions.Kind)
 	return sql, err
 }
 
@@ -80,8 +80,8 @@ func encryptionSchema() []rowset.Column {
 
 // DecodeEncryption validates the whole scalar result, including cardinality.
 // Pure decoding does not admit a connection, source visibility or open state.
-func DecodeEncryption(result session.Result, major int, root bool, kind EncryptionKind) (EncryptionResult, error) {
-	provenance, _, err := encryptionPlan(major, root, kind)
+func DecodeEncryption(result session.Result, selectionOptions EncryptionOptions) (EncryptionResult, error) {
+	provenance, _, err := encryptionPlan(selectionOptions.OracleMajor, selectionOptions.Root, selectionOptions.Kind)
 	if err != nil {
 		return EncryptionResult{}, err
 	}
@@ -116,7 +116,7 @@ func ReadEncryption(ctx context.Context, reader Reader, request EncryptionReques
 	if err = factReadError(ctx, err); err != nil {
 		return EncryptionResult{}, err
 	}
-	facts, err := DecodeEncryption(result, request.OracleMajor, request.CDBRoot, request.Kind)
+	facts, err := DecodeEncryption(result, EncryptionOptions{OracleMajor: request.OracleMajor, Root: request.CDBRoot, Kind: request.Kind})
 	if err = factReadError(ctx, err); err != nil {
 		return EncryptionResult{}, err
 	}
@@ -125,28 +125,25 @@ func ReadEncryption(ctx context.Context, reader Reader, request EncryptionReques
 
 // EncryptionRows returns the actual caller-owned cursor for the selected source.
 // The caller owns Next/Scan/Err/Close, scope/grant admission and finite budgets.
-func EncryptionRows(ctx context.Context, q rowset.Queryer, major int, root bool, kind EncryptionKind) (*sql.Rows, error) {
-	_, sql, err := encryptionPlan(major, root, kind)
+//
+//oracleinfo:json EncryptionJSON opener encodeEncryptionJSON
+func EncryptionRows(ctx context.Context, q rowset.Queryer, selectionOptions EncryptionOptions) (*sql.Rows, error) {
+	_, sql, err := encryptionPlan(selectionOptions.OracleMajor, selectionOptions.Root, selectionOptions.Kind)
 	if err != nil {
 		return nil, err
 	}
 	return rowset.Query(ctx, q, sql)
 }
 
-// EncryptionJSON owns a separate cursor through session/rowset, checks complete
-// domain/cardinality and includes provenance in its finite byte budget. No JSON
-// prefix survives query, terminal, close, cancellation, shape or capacity failure.
-func EncryptionJSON(ctx context.Context, q rowset.Queryer, major int, root bool, kind EncryptionKind, limits rowset.Limits) (json.RawMessage, error) {
-	provenance, _, err := encryptionPlan(major, root, kind)
+func encodeEncryptionJSON(ctx context.Context, open rowset.CursorOpener, selectionOptions EncryptionOptions, limits rowset.Limits) (jsontext.Value, error) {
+	provenance, _, err := encryptionPlan(selectionOptions.OracleMajor, selectionOptions.Root, selectionOptions.Kind)
 	if err != nil {
 		return nil, err
 	}
-	payload, err := rowset.QueryEnvelopeJSON(ctx, func(ctx context.Context) (rowset.Cursor, error) {
-		return EncryptionRows(ctx, q, major, root, kind)
-	}, encryptionSchema(), limits, rowset.EnvelopeOptions{
+	payload, err := rowset.QueryEnvelopeJSON(ctx, open, encryptionSchema(), limits, rowset.EnvelopeOptions{
 		Provenance: provenance,
 		Validate: projection.ValidateRowset(ErrInvalidEvidence, func(result session.Result) error {
-			_, err := DecodeEncryption(result, major, root, kind)
+			_, err := DecodeEncryption(result, selectionOptions)
 			return err
 		}),
 	})
@@ -160,24 +157,4 @@ type EncryptionOptions struct {
 	OracleMajor int
 	Root        bool
 	Kind        EncryptionKind
-}
-
-// EncryptionStatementWithOptions selects the same source as EncryptionStatement using one options value.
-func EncryptionStatementWithOptions(options EncryptionOptions) (string, error) {
-	return EncryptionStatement(options.OracleMajor, options.Root, options.Kind)
-}
-
-// DecodeEncryptionWithOptions selects the same source as DecodeEncryption using one options value.
-func DecodeEncryptionWithOptions(result session.Result, options EncryptionOptions) (EncryptionResult, error) {
-	return DecodeEncryption(result, options.OracleMajor, options.Root, options.Kind)
-}
-
-// EncryptionRowsWithOptions selects the same source as EncryptionRows using one options value.
-func EncryptionRowsWithOptions(ctx context.Context, q rowset.Queryer, options EncryptionOptions) (*sql.Rows, error) {
-	return EncryptionRows(ctx, q, options.OracleMajor, options.Root, options.Kind)
-}
-
-// EncryptionJSONWithOptions selects the same source as EncryptionJSON using one options value.
-func EncryptionJSONWithOptions(ctx context.Context, q rowset.Queryer, options EncryptionOptions, limits rowset.Limits) (json.RawMessage, error) {
-	return EncryptionJSON(ctx, q, options.OracleMajor, options.Root, options.Kind, limits)
 }

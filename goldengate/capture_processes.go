@@ -3,7 +3,6 @@ package goldengate
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 
 	"github.com/marcuoli/go-oracle-session/rowset"
@@ -72,6 +71,8 @@ func ReadCapture(ctx context.Context, r Reader, request Request) (CaptureResult,
 
 // CaptureRows returns the actual native cursor. Callers own Next/Scan/Err/Close,
 // source affinity, deadlines and finite stream budgets.
+//
+//oracleinfo:json CaptureJSON execute nativeJSON p
 func CaptureRows(ctx context.Context, q rowset.Queryer, version string) (*sql.Rows, error) {
 	p, err := capturePlan(version)
 	if err != nil {
@@ -82,14 +83,4 @@ func CaptureRows(ctx context.Context, q rowset.Queryer, version string) (*sql.Ro
 		return nil, &Error{p.provenance.Source, err}
 	}
 	return rows, nil
-}
-
-// CaptureJSON consumes its own cursor through shared rowset lifecycle.
-// No JSON survives terminal, close, cancellation, budget or decoding failure.
-func CaptureJSON(ctx context.Context, q rowset.Queryer, version string, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := capturePlan(version)
-	if err != nil {
-		return nil, err
-	}
-	return nativeJSON(ctx, q, p, limits)
 }

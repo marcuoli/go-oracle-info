@@ -3,7 +3,6 @@ package grants
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"strings"
 
@@ -123,20 +122,12 @@ func ReadRole(ctx context.Context, reader Reader, request Request) (RoleResult, 
 
 // RoleRows returns the actual caller-owned native cursor, without row truncation.
 // The caller owns Next/Scan/Err/Close, budgets and source/session affinity.
+//
+//oracleinfo:json RoleJSON execute readJSON plan
 func RoleRows(ctx context.Context, q rowset.Queryer, options Options) (*sql.Rows, error) {
 	plan, err := rolePlan(options)
 	if err != nil {
 		return nil, err
 	}
 	return rowset.Query(ctx, q, plan.sql, plan.args...)
-}
-
-// RoleJSON independently consumes the same selection through shared rowset
-// lifecycle and finite encoded-byte/row budgets. No bytes are returned on failure.
-func RoleJSON(ctx context.Context, q rowset.Queryer, options Options, limits rowset.Limits) (json.RawMessage, error) {
-	plan, err := rolePlan(options)
-	if err != nil {
-		return nil, err
-	}
-	return readJSON(ctx, q, plan, limits)
 }

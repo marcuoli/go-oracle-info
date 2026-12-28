@@ -3,7 +3,6 @@ package statistics
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 
 	"github.com/marcuoli/go-oracle-session/rowset"
 	"github.com/marcuoli/go-oracle-session/session"
@@ -75,19 +74,12 @@ func ReadHighFrequencyPreferences(ctx context.Context, reader Reader, request Re
 }
 
 // HighFrequencyPreferencesRows transfers the actual caller-native cursor.
+//
+//oracleinfo:json HighFrequencyPreferencesJSON execute p.json
 func HighFrequencyPreferencesRows(ctx context.Context, q rowset.Queryer, options HighFrequencyPreferencesOptions) (*sql.Rows, error) {
 	p, err := highFrequencyPreferencesPlan(options)
 	if err != nil {
 		return nil, err
 	}
 	return p.rows(ctx, q)
-}
-
-// HighFrequencyPreferencesJSON consumes a separate cursor within the supplied bounds.
-func HighFrequencyPreferencesJSON(ctx context.Context, q rowset.Queryer, options HighFrequencyPreferencesOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := highFrequencyPreferencesPlan(options)
-	if err != nil {
-		return nil, err
-	}
-	return p.json(ctx, q, limits)
 }

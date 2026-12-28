@@ -3,7 +3,6 @@ package objects
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"strconv"
 
 	"github.com/marcuoli/go-oracle-session/rowset"
@@ -111,22 +110,12 @@ func ReadViewColumns(ctx context.Context, reader Reader, request ViewColumnsRequ
 }
 
 // ViewColumnsRows returns the actual native cursor for the caller to close.
+//
+//oracleinfo:json ViewColumnsJSON validate readDatasetJSON p decodeViewColumns p o
 func ViewColumnsRows(ctx context.Context, q rowset.Queryer, o DefinitionOptions) (*sql.Rows, error) {
 	p, err := viewColumnsPlan(o)
 	if err != nil {
 		return nil, err
 	}
 	return scopedDictionaryRows(ctx, q, p)
-}
-
-// ViewColumnsJSON publishes a complete checked view column envelope.
-func ViewColumnsJSON(ctx context.Context, q rowset.Queryer, o DefinitionOptions, budget rowset.Limits) (json.RawMessage, error) {
-	p, err := viewColumnsPlan(o)
-	if err != nil {
-		return nil, err
-	}
-	return readDatasetJSON(ctx, q, p, budget, func(r session.Result) error {
-		_, err := decodeViewColumns(r, p, o)
-		return err
-	})
 }

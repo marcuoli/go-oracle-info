@@ -3,7 +3,7 @@ package database
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
+	"github.com/marcuoli/go-oracle-info/internal/projection"
 
 	"github.com/marcuoli/go-oracle-info/internal/oracleversion"
 	"github.com/marcuoli/go-oracle-session/rowset"
@@ -87,7 +87,7 @@ func ReadNLSSession(ctx context.Context, reader Reader, request NLSSessionReques
 	if err != nil {
 		return NLSSessionResult{}, err
 	}
-	if !validDatasetReader(reader) || request.Reference.Validate() != nil {
+	if !projection.ValidReader(reader) || request.Reference.Validate() != nil {
 		return NLSSessionResult{}, ErrInvalidRequest
 	}
 	if err = datasetReadError(ctx, p, nil); err != nil {
@@ -106,6 +106,8 @@ func ReadNLSSession(ctx context.Context, reader Reader, request NLSSessionReques
 }
 
 // NLSSessionRows transfers the native cursor to its caller.
+//
+//oracleinfo:json NLSSessionJSON validate readDatasetJSON p decodeNLSSession p
 func NLSSessionRows(ctx context.Context, q rowset.Queryer, options NLSSessionOptions) (*sql.Rows, error) {
 	p, err := nlsSessionPlan(options)
 	if err != nil {
@@ -116,16 +118,4 @@ func NLSSessionRows(ctx context.Context, q rowset.Queryer, options NLSSessionOpt
 		return nil, &DatasetError{p.provenance.Source, err}
 	}
 	return rows, nil
-}
-
-// NLSSessionJSON publishes a bounded observation after cursor close and validation.
-func NLSSessionJSON(ctx context.Context, q rowset.Queryer, options NLSSessionOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := nlsSessionPlan(options)
-	if err != nil {
-		return nil, err
-	}
-	return readDatasetJSON(ctx, q, p, limits, func(raw session.Result) error {
-		_, err := decodeNLSSession(raw, p)
-		return err
-	})
 }

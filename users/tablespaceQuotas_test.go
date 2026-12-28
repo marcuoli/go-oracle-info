@@ -4,7 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"database/sql/driver"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"reflect"
 	"strings"
@@ -155,11 +155,11 @@ func TestTablespaceQuotasNativeJSON(t *testing.T) {
 		t.Fatal(string(payload), err)
 	}
 	var doc struct {
-		Provenance Provenance
+		Provenance Provenance `json:"provenance"`
 		Data       struct {
-			Columns []rowset.Column
-			Rows    [][]any
-		}
+			Columns []rowset.Column `json:"columns"`
+			Rows    [][]any         `json:"rows"`
+		} `json:"data"`
 	}
 	if err = json.Unmarshal(payload, &doc); err != nil || doc.Provenance.Source != "DBA_TS_QUOTAS" || !reflect.DeepEqual(doc.Data.Rows, [][]any{{"Case'User", "DATA", "18446744073709551616", "-1", "NO"}, {"Case'User", "DATA_2", "4096", "0", "YES"}, {"Case'User", "Nulls", nil, nil, nil}}) {
 		t.Fatal(string(payload), err)

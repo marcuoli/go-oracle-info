@@ -3,7 +3,8 @@ package oracleinfo_test
 import (
 	"context"
 	"database/sql/driver"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"strings"
 	"testing"
@@ -210,8 +211,10 @@ func TestConnectedDictionaryNullableProjection(t *testing.T) {
 	db, _ := testsql.New(t, testsql.Step{SQL: sql, Columns: []string{"PROPERTY_NAME", "PROPERTY_VALUE", "DESCRIPTION"}, Values: [][]driver.Value{{"PROP", nil, "label"}}})
 	raw, err := database.PropertiesJSON(t.Context(), db, options, rowset.Limits{})
 	var data struct {
-		Provenance database.DatasetProvenance
-		Data       struct{ Rows [][]json.RawMessage }
+		Provenance database.DatasetProvenance `json:"provenance"`
+		Data       struct {
+			Rows [][]jsontext.Value `json:"rows"`
+		} `json:"data"`
 	}
 	if err != nil || json.Unmarshal(raw, &data) != nil || !data.Provenance.Complete || len(data.Data.Rows) != 1 ||
 		len(data.Data.Rows[0]) != 3 || string(data.Data.Rows[0][1]) != "null" {

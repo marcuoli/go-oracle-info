@@ -4,7 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"database/sql/driver"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"slices"
 	"strings"
@@ -230,8 +230,10 @@ func TestOwnedAndBorrowedCompletion(t *testing.T) {
 	db, state = testsql.New(t, testsql.Step{Columns: cols, Values: values})
 	payload, err := AutomaticCollectionJSON(t.Context(), db, options, rowset.Limits{})
 	var envelope struct {
-		Provenance Provenance
-		Data       struct{ Rows [][]any }
+		Provenance Provenance `json:"provenance"`
+		Data       struct {
+			Rows [][]any `json:"rows"`
+		} `json:"data"`
 	}
 	if err != nil || json.Unmarshal(payload, &envelope) != nil || state.Closed() != 1 ||
 		!envelope.Provenance.Complete || len(envelope.Data.Rows) != 1 || envelope.Data.Rows[0][1] != nil {

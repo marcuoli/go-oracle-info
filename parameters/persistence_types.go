@@ -2,8 +2,9 @@ package parameters
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
 	"errors"
+	"github.com/marcuoli/go-oracle-info/internal/wirejson"
 	"time"
 
 	"github.com/marcuoli/go-oracle-session/rowset"
@@ -151,7 +152,7 @@ var ErrInvalidPersistenceRequest = errors.New("invalid parameter persistence req
 // MaxRows counts members, findings and retained effective/stored value rows; the
 // byte limit includes the complete encoded report. Any failure returns nil JSON.
 // Raw query rows/JSON remain in the existing admitted-reader APIs.
-func PersistenceJSON(ctx context.Context, request PersistenceRequest, limits rowset.Limits) (json.RawMessage, error) {
+func PersistenceJSON(ctx context.Context, request PersistenceRequest, limits rowset.Limits) (jsontext.Value, error) {
 	resolved, err := rowset.Resolve(limits)
 	if err != nil {
 		return nil, err
@@ -192,15 +193,5 @@ func PersistenceJSON(ctx context.Context, request PersistenceRequest, limits row
 			}
 		}
 	}
-	payload, err := json.Marshal(report)
-	if err != nil {
-		return nil, err
-	}
-	if err = ctx.Err(); err != nil {
-		return nil, err
-	}
-	if len(payload) > resolved.MaxBytes {
-		return nil, rowset.ErrCapacity
-	}
-	return payload, nil
+	return wirejson.Bounded(ctx, report, resolved)
 }

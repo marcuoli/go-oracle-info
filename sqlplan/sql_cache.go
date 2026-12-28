@@ -3,7 +3,6 @@ package sqlplan
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"strings"
 
 	"github.com/marcuoli/go-oracle-session/rowset"
@@ -139,19 +138,12 @@ func ReadSQLCache(ctx context.Context, reader Reader, request SQLCacheRequest) (
 }
 
 // SQLCacheRows returns a caller-owned native cursor.
+//
+//oracleinfo:json SQLCacheJSON check sqlPerformanceJSON p decodeSQLCache
 func SQLCacheRows(ctx context.Context, q rowset.Queryer, options SQLCacheOptions) (*sql.Rows, error) {
 	p, err := sqlCachePlan(options)
 	if err != nil {
 		return nil, err
 	}
 	return rowset.Query(ctx, q, p.sql, p.args...)
-}
-
-// SQLCacheJSON consumes a separate cursor and returns bounded, validated JSON.
-func SQLCacheJSON(ctx context.Context, q rowset.Queryer, options SQLCacheOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := sqlCachePlan(options)
-	if err != nil {
-		return nil, err
-	}
-	return sqlPerformanceJSON(ctx, q, p, limits, decodeSQLCache)
 }

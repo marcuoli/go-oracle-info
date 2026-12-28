@@ -3,7 +3,6 @@ package oracleinfo
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"strconv"
 
 	"github.com/marcuoli/go-oracle-info/identity"
@@ -13,25 +12,14 @@ import (
 // PDBParameters returns the caller-owned cursor for visible PDB-attributed
 // instance settings. An empty pdbIDs selects all visible PDB-attributed rows from
 // the root (CON_ID > 2), or only the connected PDB on a direct PDB handle.
+//
+//oracleinfo:json PDBParametersJSON client
 func (c *Client) PDBParameters(ctx context.Context, pdbIDs []int64, filter ParameterFilter) (*sql.Rows, error) {
 	options, err := c.pdbParameterOptions(ctx, pdbIDs, filter)
 	if err != nil {
 		return nil, err
 	}
 	return parameters.ContainerSystemRows(ctx, c.native(), options)
-}
-
-// PDBParametersJSON consumes a separate complete cursor under the given limits.
-func (c *Client) PDBParametersJSON(ctx context.Context, pdbIDs []int64, filter ParameterFilter, limits ...JSONLimits) (json.RawMessage, error) {
-	bounds, err := jsonLimits(limits)
-	if err != nil {
-		return nil, err
-	}
-	options, err := c.pdbParameterOptions(ctx, pdbIDs, filter)
-	if err != nil {
-		return nil, err
-	}
-	return parameters.ContainerSystemJSON(ctx, c.native(), options, bounds)
 }
 
 func (c *Client) pdbParameterOptions(ctx context.Context, pdbIDs []int64, filter ParameterFilter) (parameters.ContainerSystemOptions, error) {

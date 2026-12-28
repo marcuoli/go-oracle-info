@@ -15,7 +15,7 @@ func TestStatementReleaseColumns(t *testing.T) {
 	t.Parallel()
 	for _, major := range []int{0, 10, 11, 12, 17, 18, 19, 23, 26} {
 		t.Run(strconv.Itoa(major), func(t *testing.T) {
-			got, err := registry.Statement(major)
+			got, err := registry.ComponentsStatement(registry.ComponentsOptions{OracleMajor: major})
 			if major < 11 {
 				if got != "" || !errors.Is(err, registry.ErrUnsupportedVersion) {
 					t.Fatalf("%q %v", got, err)
@@ -48,7 +48,7 @@ func TestDecodePreservesRawFactsAndNulls(t *testing.T) {
 		{ID: sql.NullString{String: "CATALOG", Valid: true}, Name: sql.NullString{String: "Dictionary α", Valid: true}, Version: sql.NullString{String: "19.0.0.0.0", Valid: true}, VersionFull: &full, Status: sql.NullString{String: "OPTION OFF", Valid: true}, Modified: sql.NullString{String: " 14-NOV-2026 22:41:00 ", Valid: true}},
 		{ID: sql.NullString{String: "CATALOG", Valid: true}, Name: null, Version: sql.NullString{Valid: true}, VersionFull: &null, Status: sql.NullString{String: "future status", Valid: true}, Modified: null},
 	}
-	got, err := registry.Decode(r, 19)
+	got, err := registry.DecodeComponents(r, registry.ComponentsOptions{OracleMajor: 19})
 	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %+v %v, want %+v", got, err, want)
 	}
@@ -59,7 +59,7 @@ func TestDecodePreservesRawFactsAndNulls(t *testing.T) {
 	for i := range r.Columns {
 		r.Rows[0][i] = session.Value{Null: true, Text: "ignored"}
 	}
-	allNull, err := registry.Decode(session.Result{Columns: r.Columns, Rows: r.Rows[:1]}, 19)
+	allNull, err := registry.DecodeComponents(session.Result{Columns: r.Columns, Rows: r.Rows[:1]}, registry.ComponentsOptions{OracleMajor: 19})
 	if err != nil || !reflect.DeepEqual(allNull, []registry.Component{{VersionFull: &null}}) {
 		t.Fatalf("NULLs: %+v %v", allNull, err)
 	}
@@ -68,12 +68,12 @@ func TestDecodePreservesRawFactsAndNulls(t *testing.T) {
 func TestDecodeLegacyAndEmptyInventory(t *testing.T) {
 	t.Parallel()
 	r := session.Result{Columns: []string{"modified", "status", "version", "comp_name", "comp_id"}, Rows: [][]session.Value{{{Text: "raw local label"}, {Text: "VALID"}, {Text: "11.2.0.4.0"}, {Text: "Dictionary"}, {Text: "CATALOG"}}}}
-	got, err := registry.Decode(r, 11)
+	got, err := registry.DecodeComponents(r, registry.ComponentsOptions{OracleMajor: 11})
 	if err != nil || len(got) != 1 || got[0].VersionFull != nil || got[0].Version.String != "11.2.0.4.0" || got[0].ID.String != "CATALOG" || got[0].Modified.String != "raw local label" {
 		t.Fatalf("legacy: %+v %v", got, err)
 	}
 	r.Rows = nil
-	empty, err := registry.Decode(r, 11)
+	empty, err := registry.DecodeComponents(r, registry.ComponentsOptions{OracleMajor: 11})
 	if err != nil || len(empty) != 0 {
 		t.Fatalf("empty: %+v %v", empty, err)
 	}
@@ -100,7 +100,7 @@ func TestDecodeRejectsInvalidCompleteResultContracts(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			r := registryResult()
 			tt.change(&r)
-			got, err := registry.Decode(r, tt.major)
+			got, err := registry.DecodeComponents(r, registry.ComponentsOptions{OracleMajor: tt.major})
 			if got != nil || !errors.Is(err, tt.want) {
 				t.Fatalf("got %+v %v, want nil %v", got, err, tt.want)
 			}

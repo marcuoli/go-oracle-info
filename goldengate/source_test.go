@@ -3,7 +3,8 @@ package goldengate
 import (
 	"context"
 	"database/sql/driver"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"github.com/marcuoli/go-oracle-info/internal/testsql"
 	"github.com/marcuoli/go-oracle-session/rowset"
@@ -210,7 +211,7 @@ func TestJSONAtomicityForBothSources(t *testing.T) {
 					}
 				}
 				db, state := testsql.New(t, step)
-				var payload json.RawMessage
+				var payload jsontext.Value
 				var err error
 				if apply {
 					payload, err = ApplyCoordinatorsJSON(ctx, db, "19.26.0.0.0", limits)
@@ -222,7 +223,7 @@ func TestJSONAtomicityForBothSources(t *testing.T) {
 						t.Fatal("failed prefix", string(payload), err)
 					}
 				} else {
-					if err != nil || !json.Valid(payload) || !strings.Contains(string(payload), "9007199254740993") || !strings.Contains(string(payload), `"9007199254740993123456789"`) {
+					if err != nil || !jsontext.Value(payload).IsValid() || !strings.Contains(string(payload), "9007199254740993") || !strings.Contains(string(payload), `"9007199254740993123456789"`) {
 						t.Fatal(string(payload), err)
 					}
 				}
@@ -285,7 +286,7 @@ func TestMessageNumberJSONPreservesTextAndNull(t *testing.T) {
 					}
 				}
 				db, state := testsql.New(t, step)
-				var payload json.RawMessage
+				var payload jsontext.Value
 				if apply {
 					payload, err = ApplyCoordinatorsJSON(t.Context(), db, "19.26.0.0.0", rowset.Limits{})
 				} else {
@@ -296,8 +297,8 @@ func TestMessageNumberJSONPreservesTextAndNull(t *testing.T) {
 				}
 				var envelope struct {
 					Data struct {
-						Columns []rowset.Column     `json:"columns"`
-						Rows    [][]json.RawMessage `json:"rows"`
+						Columns []rowset.Column    `json:"columns"`
+						Rows    [][]jsontext.Value `json:"rows"`
 					} `json:"data"`
 				}
 				if err := json.Unmarshal(payload, &envelope); err != nil {

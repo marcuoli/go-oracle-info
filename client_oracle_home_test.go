@@ -3,7 +3,8 @@ package oracleinfo_test
 import (
 	"context"
 	"database/sql/driver"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"strings"
 	"testing"
@@ -43,9 +44,9 @@ func TestOracleHomeFacadeScalarNativeAndJSON(t *testing.T) {
 		db, state := testsql.New(t, append(versionSteps("19"), homeStep())...)
 		payload, err := info.New(db).OracleHomeRowsJSON(t.Context())
 		var fact struct {
-			Provenance identity.Provenance
-			Inferred   bool
-			Data       json.RawMessage
+			Provenance identity.Provenance `json:"provenance"`
+			Inferred   bool                `json:"inferred"`
+			Data       jsontext.Value      `json:"data"`
 		}
 		if err != nil || json.Unmarshal(payload, &fact) != nil || fact.Inferred || fact.Provenance.Scope != "executing_instance" || !strings.Contains(string(fact.Data), `"/db/home"`) || !strings.Contains(string(fact.Data), "null") || state.Closed() != 3 {
 			t.Fatal(string(payload), err)
@@ -123,7 +124,7 @@ func TestOracleHomeFallbackJSONPreservesSourceAndAttempts(t *testing.T) {
 	db, _ := testsql.New(t, append(versionSteps("19"), first, last)...)
 	payload, err := info.New(&nativeSpy{db: db}).OracleHomeJSON(t.Context())
 	var fact identity.OracleHomeObservation
-	if err != nil || json.Unmarshal(payload, &fact) != nil || !fact.Inferred || fact.Home.Value != "/legacy/home" || len(fact.Attempts) != 3 || strings.Contains(string(payload), "private-source-message") {
+	if err != nil || json.Unmarshal(payload, &fact) != nil || fact.Provenance.OracleMajor != 19 || fact.Provenance.Source != string(identity.OracleHomeLibrary) || !fact.Inferred || fact.Home.Value != "/legacy/home" || len(fact.Attempts) != 3 || strings.Contains(string(payload), "private-source-message") {
 		t.Fatal(string(payload), err)
 	}
 }

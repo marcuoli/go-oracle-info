@@ -23,7 +23,7 @@ func TestVisibilityJSONRejectsLateInvalidInstance(t *testing.T) {
 			source := fixture(true)
 			source.Rows = append(source.Rows, append([]session.Value(nil), source.Rows[0]...))
 			change(&source, "INST_ID", session.Value{Text: tc.text, Null: tc.null})
-			if _, err := instances.Decode(source, 19); !errors.Is(err, instances.ErrInvalidEvidence) {
+			if _, err := instances.DecodeInventory(source, instances.InventoryOptions{OracleMajor: 19}); !errors.Is(err, instances.ErrInvalidEvidence) {
 				t.Fatal("typed rejection setup", err)
 			}
 			row := make([]driver.Value, len(source.Columns))
@@ -44,7 +44,7 @@ func TestVisibilityJSONRejectsLateInvalidInstance(t *testing.T) {
 			bad := append([]driver.Value(nil), row...)
 			bad[0] = tc.native
 			db, state := testsql.New(t, testsql.Step{Columns: source.Columns, Values: [][]driver.Value{row, bad}})
-			got, err := instances.JSON(t.Context(), db, 19, rowset.Limits{})
+			got, err := instances.InventoryJSON(t.Context(), db, instances.InventoryOptions{OracleMajor: 19}, rowset.Limits{})
 			if got != nil || !errors.Is(err, instances.ErrInvalidEvidence) {
 				t.Fatalf("invalid visible member published: %s %v", got, err)
 			}

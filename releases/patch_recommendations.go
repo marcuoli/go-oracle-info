@@ -1,8 +1,7 @@
 package releases
 
 import (
-	"bytes"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -94,14 +93,8 @@ func LoadPatchRecommendations(reader io.Reader) (PatchRecommendationCatalog, err
 			} `json:"rows"`
 		} `json:"sections"`
 	}
-	decoder := json.NewDecoder(bytes.NewReader(raw))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&snapshot); err != nil || snapshot.SchemaVersion != 1 || len(snapshot.Sections) == 0 {
+	if err := json.Unmarshal(raw, &snapshot, json.RejectUnknownMembers(true)); err != nil || snapshot.SchemaVersion != 1 || len(snapshot.Sections) == 0 {
 		return PatchRecommendationCatalog{}, fmt.Errorf("%w: expected a version 1 snapshot with source sections", ErrInvalidPatchRecommendations)
-	}
-	var extra any
-	if decoder.Decode(&extra) != io.EOF {
-		return PatchRecommendationCatalog{}, fmt.Errorf("%w: unexpected trailing data", ErrInvalidPatchRecommendations)
 	}
 
 	sections := make(map[PatchRecommendationScope]PatchRecommendationSet, len(snapshot.Sections))

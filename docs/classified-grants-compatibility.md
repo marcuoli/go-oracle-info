@@ -56,8 +56,8 @@ behavior.
 | 26ai | 23.26.1.0.0 | Base + COMMON, INHERITED | Base + COMMON, INHERITED | Base + COMMON, INHERITED, DELEGATE_OPTION | Checked | Passed in scope below | Passed in scope below |
 
 The conservative major-only Oracle 12 selection projects `COMMON` alone.
-`Read…ForRelease` and `ClassifiedOptions.OracleRelease` take the observed
-five-part numeric version and require the same `OracleMajor`. The 12.1.0.2
+`ClassifiedOptions.OracleRelease` takes the observed
+five-part numeric version and requires the same `OracleMajor`. The 12.1.0.2
 boundary enables `DELEGATE_OPTION` for memberships. The 12.2.0.1 boundary
 enables `INHERITED` for all three sources. Actual source NULL and a column
 omitted by selection remain distinct. Numeric major 26 and unreviewed major

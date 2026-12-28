@@ -3,7 +3,7 @@ package classification
 import (
 	"context"
 	"database/sql/driver"
-	"encoding/json"
+	"encoding/json/jsontext"
 	"errors"
 	"slices"
 	"strings"
@@ -186,7 +186,7 @@ func TestObjectsTransports(t *testing.T) {
 	}
 	db, state = testsql.New(t, step)
 	data, err := ObjectsJSON(t.Context(), db, o, rowset.Limits{})
-	if err != nil || !json.Valid(data) || !strings.Contains(string(data), "null") || state.Closed() != 1 {
+	if err != nil || !jsontext.Value(data).IsValid() || !strings.Contains(string(data), "null") || state.Closed() != 1 {
 		t.Fatal(string(data), err)
 	}
 	step.Values = append(step.Values, []driver.Value{"APP", "T", "TABLE", nil, "Y"})

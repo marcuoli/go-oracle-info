@@ -5,7 +5,8 @@ package main
 
 import (
 	"bytes"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"flag"
 	"fmt"
 	"go/ast"
@@ -70,11 +71,11 @@ func listPackages() ([]listedPackage, error) {
 	if err != nil {
 		return nil, err
 	}
-	decoder := json.NewDecoder(bytes.NewReader(output))
+	decoder := jsontext.NewDecoder(bytes.NewReader(output))
 	var packages []listedPackage
 	for {
 		var p listedPackage
-		err := decoder.Decode(&p)
+		err := json.UnmarshalDecode(decoder, &p)
 		if err == io.EOF {
 			break
 		}

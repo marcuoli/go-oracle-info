@@ -4,7 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"database/sql/driver"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"github.com/marcuoli/go-oracle-info/internal/testsql"
 	"github.com/marcuoli/go-oracle-session/rowset"
@@ -94,11 +94,11 @@ func TestDatasetStatusCompleteAPI(t *testing.T) {
 		t.Fatal(string(payload), err)
 	}
 	var document struct {
-		Provenance DatasetProvenance
+		Provenance DatasetProvenance `json:"provenance"`
 		Data       struct {
-			Columns []rowset.Column
-			Rows    [][]any
-		}
+			Columns []rowset.Column `json:"columns"`
+			Rows    [][]any         `json:"rows"`
+		} `json:"data"`
 	}
 	if err = json.Unmarshal(payload, &document); err != nil || !document.Provenance.Complete || !reflect.DeepEqual(document.Data.Rows, [][]any{{"PHYSICAL STANDBY", "MAXIMUM PERFORMANCE", "RESYNCHRONIZATION", "NOT ALLOWED"}}) {
 		t.Fatal(string(payload), document, err)
@@ -209,11 +209,11 @@ func TestDatasetLagCompleteAPI(t *testing.T) {
 		t.Fatal(string(payload), err)
 	}
 	var document struct {
-		Provenance DatasetProvenance
+		Provenance DatasetProvenance `json:"provenance"`
 		Data       struct {
-			Columns []rowset.Column
-			Rows    [][]any
-		}
+			Columns []rowset.Column `json:"columns"`
+			Rows    [][]any         `json:"rows"`
+		} `json:"data"`
 	}
 	if err = json.Unmarshal(payload, &document); err != nil || !document.Provenance.Complete || !reflect.DeepEqual(document.Data.Rows, [][]any{{"apply lag", nil, "day(2) to second(0) interval", "11/18/2026 12:34:56", nil}}) {
 		t.Fatal(string(payload), document, err)

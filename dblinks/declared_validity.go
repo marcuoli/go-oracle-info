@@ -3,7 +3,7 @@ package dblinks
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
+	"encoding/json/jsontext"
 	"errors"
 
 	"github.com/marcuoli/go-oracle-info/internal/projection"
@@ -102,6 +102,8 @@ func ReadDeclaredValidity(ctx context.Context, reader Reader, request Request) (
 }
 
 // DeclaredValidityRows returns the caller's actual native cursor.
+//
+//oracleinfo:json DeclaredValidityJSON execute encodeDeclaredValidityJSON plan
 func DeclaredValidityRows(ctx context.Context, q rowset.Queryer, options Options) (*sql.Rows, error) {
 	plan, err := declaredValidityPlan(options)
 	if err != nil {
@@ -110,12 +112,7 @@ func DeclaredValidityRows(ctx context.Context, q rowset.Queryer, options Options
 	return rowset.Query(ctx, q, plan.sql, plan.args...)
 }
 
-// DeclaredValidityJSON owns a separate bounded cursor and validates all rows.
-func DeclaredValidityJSON(ctx context.Context, q rowset.Queryer, options Options, limits rowset.Limits) (json.RawMessage, error) {
-	plan, err := declaredValidityPlan(options)
-	if err != nil {
-		return nil, err
-	}
+func encodeDeclaredValidityJSON(ctx context.Context, q rowset.Queryer, plan selection, limits rowset.Limits) (jsontext.Value, error) {
 	payload, err := rowset.QueryEnvelopeJSON(ctx, rowset.OpenQuery(q, plan.sql, plan.args...), plan.schema, limits, rowset.EnvelopeOptions{
 		Provenance: plan.provenance,
 		Validate: projection.ValidateRowset(ErrInvalidEvidence, func(result session.Result) error {

@@ -2,7 +2,7 @@ package oracleinfo_test
 
 import (
 	"database/sql/driver"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"reflect"
 	"testing"
@@ -57,8 +57,10 @@ func TestPDBParametersRootAndDirect(t *testing.T) {
 			db, _ = testsql.New(t, steps...)
 			data, err := info.New(db).PDBParametersJSON(t.Context(), test.ids, filter)
 			var payload struct {
-				Provenance parameters.ContainerSystemProvenance
-				Data       struct{ Rows [][]any }
+				Provenance parameters.ContainerSystemProvenance `json:"provenance"`
+				Data       struct {
+					Rows [][]any `json:"rows"`
+				} `json:"data"`
 			}
 			if err != nil || json.Unmarshal(data, &payload) != nil || !payload.Provenance.Complete ||
 				payload.Provenance.Scope != test.scope || len(payload.Data.Rows) != 1 ||

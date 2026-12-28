@@ -3,7 +3,8 @@ package objects
 import (
 	"context"
 	"database/sql/driver"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"reflect"
 	"testing"
@@ -22,7 +23,7 @@ func TestOldestStatisticsOwnedAndNative(t *testing.T) {
 	columns := []string{"OWNER", "TABLE_NAME", "PARTITION_NAME", "SUBPARTITION_NAME", "OBJECT_TYPE", "NUM_ROWS", "LAST_ANALYZED", "STATTYPE_LOCKED", "SCOPE"}
 	values := []driver.Value{"CaseOwner", "T雪", nil, nil, "TABLE", "12.5", nil, nil, "SHARED"}
 	input := session.Result{Columns: columns, Rows: [][]session.Value{{{Text: "CaseOwner"}, {Text: "T雪"}, {Null: true}, {Null: true}, {Text: "TABLE"}, {Text: "12.5"}, {Null: true}, {Null: true}, {Text: "SHARED"}}}}
-	facts, err := DecodeOldestStatisticsWithOptions(input, admitted)
+	facts, err := DecodeOldestStatistics(input, admitted)
 	if err != nil || facts.Provenance.Complete || len(facts.Rows) != 1 || facts.Rows[0].NumRows.String != "12.5" || facts.Rows[0].LastAnalyzed.Valid || facts.Rows[0].Scope == nil || facts.Rows[0].Scope.String != "SHARED" {
 		t.Fatal(facts, err)
 	}
@@ -39,23 +40,25 @@ func TestOldestStatisticsOwnedAndNative(t *testing.T) {
 	}
 	db, state := testsql.New(t, testsql.Step{Columns: columns, Values: [][]driver.Value{values}})
 	spy := &datasetSpy{db: db}
-	r, err := OldestStatisticsRowsWithOptions(t.Context(), spy, admitted)
+	r, err := OldestStatisticsRows(t.Context(), spy, admitted)
 	if err != nil || r != spy.last || !r.Next() || state.Closed() != 0 {
 		t.Fatal(r, err)
 	}
 	r.Close()
 	db, state = testsql.New(t, testsql.Step{Columns: columns, Values: [][]driver.Value{values}})
-	payload, err := OldestStatisticsJSONWithOptions(t.Context(), db, admitted, rowset.Limits{MaxRows: 2, MaxBytes: 8192})
-	if err != nil || !json.Valid(payload) || state.Closed() != 1 {
+	payload, err := OldestStatisticsJSON(t.Context(), db, admitted, rowset.Limits{MaxRows: 2, MaxBytes: 8192})
+	if err != nil || !jsontext.Value(payload).IsValid() || state.Closed() != 1 {
 		t.Fatal(string(payload), err)
 	}
 
 	var document struct {
-		Provenance DatasetProvenance
+		Provenance DatasetProvenance `json:"provenance"`
 		Data       struct {
-			Columns []struct{ Name string }
-			Rows    [][]any
-		}
+			Columns []struct {
+				Name string `json:"name"`
+			} `json:"columns"`
+			Rows [][]any `json:"rows"`
+		} `json:"data"`
 	}
 	if err = json.Unmarshal(payload, &document); err != nil || !document.Provenance.Complete || document.Provenance.Limit != 2 || !reflect.DeepEqual(document.Provenance.Owners, []string{"CaseOwner"}) || !reflect.DeepEqual(document.Data.Rows, [][]any{{"CaseOwner", "T\u96ea", nil, nil, "TABLE", "12.5", nil, nil, "SHARED"}}) {
 		t.Fatal(string(payload), err)
@@ -70,14 +73,14 @@ func TestOldestStatisticsOwnedAndNative(t *testing.T) {
 	}
 	// The options-based JSON path forwards the exact encoded byte limit.
 	db, state = testsql.New(t, testsql.Step{Columns: columns, Values: [][]driver.Value{values}})
-	short, err := OldestStatisticsJSONWithOptions(t.Context(), db, admitted, rowset.Limits{MaxRows: 2, MaxBytes: len(payload) - 1})
+	short, err := OldestStatisticsJSON(t.Context(), db, admitted, rowset.Limits{MaxRows: 2, MaxBytes: len(payload) - 1})
 	if short != nil || !errors.Is(err, rowset.ErrCapacity) || state.Closed() != 1 {
 		t.Fatal(string(short), err, state.Closed())
 	}
 	late := append([]driver.Value(nil), values...)
 	late[0] = "DifferentOwner"
 	db, state = testsql.New(t, testsql.Step{Columns: columns, Values: [][]driver.Value{values, late}})
-	payload, err = OldestStatisticsJSON(t.Context(), db, options, rowset.Limits{}, owners...)
+	payload, err = OldestStatisticsJSON(t.Context(), db, OldestStatisticsOptions{StatisticsOptions: options, Owners: owners}, rowset.Limits{})
 	if !errors.Is(err, ErrInvalidEvidence) || payload != nil || state.Closed() != 1 {
 		t.Fatal(string(payload), err)
 	}

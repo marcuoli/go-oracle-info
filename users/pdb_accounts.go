@@ -3,7 +3,6 @@ package users
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 
 	"github.com/marcuoli/go-oracle-info/internal/oracleversion"
@@ -104,19 +103,12 @@ func ReadPDBAccounts(ctx context.Context, reader Reader, request PDBAccountsRequ
 }
 
 // PDBAccountsRows returns an actual caller-owned native cursor.
+//
+//oracleinfo:json PDBAccountsJSON execute readJSON p
 func PDBAccountsRows(ctx context.Context, q rowset.Queryer, options PDBAccountsOptions) (*sql.Rows, error) {
 	p, err := pdbAccountsPlan(options)
 	if err != nil {
 		return nil, err
 	}
 	return rowset.Query(ctx, q, p.sql, p.args...)
-}
-
-// PDBAccountsJSON returns a complete bounded cursor payload including scope provenance.
-func PDBAccountsJSON(ctx context.Context, q rowset.Queryer, options PDBAccountsOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := pdbAccountsPlan(options)
-	if err != nil {
-		return nil, err
-	}
-	return readJSON(ctx, q, p, limits)
 }

@@ -3,7 +3,7 @@ package identity
 import (
 	"context"
 	"database/sql/driver"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"reflect"
 	"testing"
@@ -135,8 +135,8 @@ func TestLogicalDatabaseNativeCursorAndAtomicJSON(t *testing.T) {
 	db, state = testsql.New(t, step)
 	data, err := LogicalDatabaseJSON(t.Context(), db, options, rowset.Limits{})
 	var envelope struct {
-		Provenance DatasetProvenance
-		Data       rowset.Table
+		Provenance DatasetProvenance `json:"provenance"`
+		Data       rowset.Table      `json:"data"`
 	}
 	if err != nil || json.Unmarshal(data, &envelope) != nil || !envelope.Provenance.Complete || state.Closed() != 1 ||
 		!reflect.DeepEqual(envelope.Data.Rows, [][]any{{"4294967295", "MIXED DB", nil}}) {

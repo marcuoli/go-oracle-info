@@ -3,7 +3,7 @@ package grants
 import (
 	"context"
 	"database/sql/driver"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"reflect"
 	"strings"
@@ -124,8 +124,10 @@ func TestRoleIdentitiesNativeAndJSON(t *testing.T) {
 	db, state = testsql.New(t, step)
 	payload, err := RoleIdentitiesJSON(t.Context(), db, opts, rowset.Limits{})
 	var got struct {
-		Provenance RoleIdentitiesProvenance
-		Data       struct{ Rows [][]any }
+		Provenance RoleIdentitiesProvenance `json:"provenance"`
+		Data       struct {
+			Rows [][]any `json:"rows"`
+		} `json:"data"`
 	}
 	if err != nil || json.Unmarshal(payload, &got) != nil || !got.Provenance.Complete ||
 		state.Closed() != 1 || len(got.Data.Rows) != 3 ||

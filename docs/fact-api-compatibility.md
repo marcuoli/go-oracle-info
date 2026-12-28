@@ -28,7 +28,7 @@ The 10.1/10.2, 11.1/11.2 and 12.1/12.2 columns are deliberately separate. These
 new major-only choices establish no patch-set/RU transition. On 11g oldest
 statistics requires admitted owners; ORACLE_MAINTAINED is used only with explicit
 capability evidence on applicable releases. Memory PDB scope requires 12+, and
-its EffectiveADB variant additionally requires known18+, connected-PDB and a
+its EffectiveADB variant additionally requires known 18+, connected-PDB and a
 caller-established primary NULL/no-row outcome. This is never an automatic
 fallback in the new source API. Unknown-version VersionBootstrapOptions major0
 is a separate explicit bootstrap: it reads VERSION, not VERSION_FULL/RU, and

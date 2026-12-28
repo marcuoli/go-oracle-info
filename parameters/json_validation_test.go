@@ -3,7 +3,7 @@ package parameters_test
 import (
 	"context"
 	"database/sql/driver"
-	"encoding/json"
+	"encoding/json/jsontext"
 	"errors"
 	"strconv"
 	"testing"
@@ -60,37 +60,55 @@ func TestParameterJSONRejectsLateOutOfSelectionRows(t *testing.T) {
 		source        session.Result
 		column, value string
 		decode        func(session.Result) error
-		read          func(context.Context, rowset.Queryer) (json.RawMessage, error)
+		read          func(context.Context, rowset.Queryer) (jsontext.Value, error)
 	}{
-		{"effective name", parameterResult(true, false), "NAME", "_other", func(r session.Result) error { _, e := parameters.DecodeEffective(r, 19, filter); return e }, func(c context.Context, q rowset.Queryer) (json.RawMessage, error) {
-			return parameters.EffectiveJSON(c, q, 19, filter, rowset.Limits{})
+		{"effective name", parameterResult(true, false), "NAME", "_other", func(r session.Result) error {
+			_, e := parameters.DecodeEffective(r, parameters.SourceOptions{OracleMajor: 19, Filter: filter})
+			return e
+		}, func(c context.Context, q rowset.Queryer) (jsontext.Value, error) {
+			return parameters.EffectiveJSON(c, q, parameters.SourceOptions{OracleMajor: 19, Filter: filter}, rowset.Limits{})
 		}},
-		{"effective instance", parameterResult(true, false), "INST_ID", "8", func(r session.Result) error { _, e := parameters.DecodeEffective(r, 19, filter); return e }, func(c context.Context, q rowset.Queryer) (json.RawMessage, error) {
-			return parameters.EffectiveJSON(c, q, 19, filter, rowset.Limits{})
+		{"effective instance", parameterResult(true, false), "INST_ID", "8", func(r session.Result) error {
+			_, e := parameters.DecodeEffective(r, parameters.SourceOptions{OracleMajor: 19, Filter: filter})
+			return e
+		}, func(c context.Context, q rowset.Queryer) (jsontext.Value, error) {
+			return parameters.EffectiveJSON(c, q, parameters.SourceOptions{OracleMajor: 19, Filter: filter}, rowset.Limits{})
 		}},
-		{"system name", systemResult(true), "NAME", "_other", func(r session.Result) error { _, e := parameters.DecodeSystem(r, 19, filter); return e }, func(c context.Context, q rowset.Queryer) (json.RawMessage, error) {
-			return parameters.SystemJSON(c, q, 19, filter, rowset.Limits{})
+		{"system name", systemResult(true), "NAME", "_other", func(r session.Result) error {
+			_, e := parameters.DecodeSystem(r, parameters.SourceOptions{OracleMajor: 19, Filter: filter})
+			return e
+		}, func(c context.Context, q rowset.Queryer) (jsontext.Value, error) {
+			return parameters.SystemJSON(c, q, parameters.SourceOptions{OracleMajor: 19, Filter: filter}, rowset.Limits{})
 		}},
-		{"hidden prefix", parameterResult(true, false), "NAME", "processes", func(r session.Result) error { _, e := parameters.DecodeHidden(r, 19, parameters.Filter{}); return e }, func(c context.Context, q rowset.Queryer) (json.RawMessage, error) {
-			return parameters.HiddenJSON(c, q, 19, parameters.Filter{}, rowset.Limits{})
+		{"hidden prefix", parameterResult(true, false), "NAME", "processes", func(r session.Result) error {
+			_, e := parameters.DecodeHidden(r, parameters.SourceOptions{OracleMajor: 19, Filter: parameters.Filter{}})
+			return e
+		}, func(c context.Context, q rowset.Queryer) (jsontext.Value, error) {
+			return parameters.HiddenJSON(c, q, parameters.SourceOptions{OracleMajor: 19, Filter: parameters.Filter{}}, rowset.Limits{})
 		}},
 		{"stored SID", parameterResult(true, true), "SID", "node8", func(r session.Result) error {
-			_, e := parameters.DecodeSPFileWithOptions(r, parameters.SPFileOptions{OracleMajor: 19, Filter: stored})
+			_, e := parameters.DecodeSPFile(r, parameters.SPFileOptions{OracleMajor: 19, Filter: stored})
 			return e
-		}, func(c context.Context, q rowset.Queryer) (json.RawMessage, error) {
-			return parameters.SPFileJSONWithOptions(c, q, parameters.SPFileOptions{OracleMajor: 19, Filter: stored}, rowset.Limits{MaxRows: 2, MaxBytes: 32768})
+		}, func(c context.Context, q rowset.Queryer) (jsontext.Value, error) {
+			return parameters.SPFileJSON(c, q, parameters.SPFileOptions{OracleMajor: 19, Filter: stored}, rowset.Limits{MaxRows: 2, MaxBytes: 32768})
 		}},
 		{"catalog prefix", hiddenCatalogResult(), "NAME", "processes", func(r session.Result) error {
-			_, e := parameters.DecodeHiddenCatalog(r, 19, parameters.HiddenCatalogFilter{})
+			_, e := parameters.DecodeHiddenCatalog(r, parameters.HiddenCatalogOptions{OracleMajor: 19, Filter: parameters.HiddenCatalogFilter{}})
 			return e
-		}, func(c context.Context, q rowset.Queryer) (json.RawMessage, error) {
-			return parameters.HiddenCatalogJSON(c, q, 19, parameters.HiddenCatalogFilter{}, rowset.Limits{})
+		}, func(c context.Context, q rowset.Queryer) (jsontext.Value, error) {
+			return parameters.HiddenCatalogJSON(c, q, parameters.HiddenCatalogOptions{OracleMajor: 19, Filter: parameters.HiddenCatalogFilter{}}, rowset.Limits{})
 		}},
-		{"catalog substring", hiddenCatalogResult(), "NAME", "_unrelated", func(r session.Result) error { _, e := parameters.DecodeHiddenCatalog(r, 19, substring); return e }, func(c context.Context, q rowset.Queryer) (json.RawMessage, error) {
-			return parameters.HiddenCatalogJSONWithOptions(c, q, parameters.HiddenCatalogOptions{OracleMajor: 19, Filter: substring}, rowset.Limits{MaxRows: 2, MaxBytes: 32768})
+		{"catalog substring", hiddenCatalogResult(), "NAME", "_unrelated", func(r session.Result) error {
+			_, e := parameters.DecodeHiddenCatalog(r, parameters.HiddenCatalogOptions{OracleMajor: 19, Filter: substring})
+			return e
+		}, func(c context.Context, q rowset.Queryer) (jsontext.Value, error) {
+			return parameters.HiddenCatalogJSON(c, q, parameters.HiddenCatalogOptions{OracleMajor: 19, Filter: substring}, rowset.Limits{MaxRows: 2, MaxBytes: 32768})
 		}},
-		{"catalog exact name", hiddenCatalogResult(), "NAME", "_waiters_other", func(r session.Result) error { _, e := parameters.DecodeHiddenCatalog(r, 19, exact); return e }, func(c context.Context, q rowset.Queryer) (json.RawMessage, error) {
-			return parameters.HiddenCatalogJSON(c, q, 19, exact, rowset.Limits{})
+		{"catalog exact name", hiddenCatalogResult(), "NAME", "_waiters_other", func(r session.Result) error {
+			_, e := parameters.DecodeHiddenCatalog(r, parameters.HiddenCatalogOptions{OracleMajor: 19, Filter: exact})
+			return e
+		}, func(c context.Context, q rowset.Queryer) (jsontext.Value, error) {
+			return parameters.HiddenCatalogJSON(c, q, parameters.HiddenCatalogOptions{OracleMajor: 19, Filter: exact}, rowset.Limits{})
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

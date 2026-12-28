@@ -35,7 +35,7 @@ func TestDecodePreservesExactValuesAndScopedOrigins(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			input := sample(tc.value, tc.source, tc.parameter)
-			value, err := memory.DecodePDB(input, tc.kind, tc.options)
+			value, err := memory.DecodeDirectPDB(input, tc.kind, tc.options)
 			if err != nil || value.State != memory.Available || value.ValueGiB != tc.value || value.Parameter != tc.parameter || value.Origin != tc.origin || value.CurrentContainerID != 3 || value.TargetContainerID != 3 || value.InstanceID != 2 {
 				t.Fatal(value, err)
 			}
@@ -50,12 +50,12 @@ func TestDecodePreservesExactValuesAndScopedOrigins(t *testing.T) {
 func TestDecodeDistinguishesNullAndNoRows(t *testing.T) {
 	null := sample("", "3", "sga_target")
 	null.Rows[0][0].Null = true
-	value, err := memory.DecodePDB(null, memory.SGA, memory.PDBOptions{})
+	value, err := memory.DecodeDirectPDB(null, memory.SGA, memory.PDBOptions{})
 	if err != nil || value.State != memory.Null || value.CurrentContainerID != 3 || value.InstanceID != 2 || value.ValueGiB != "" {
 		t.Fatal(value, err)
 	}
 	null.Rows = nil
-	value, err = memory.DecodePDB(null, memory.SGA, memory.PDBOptions{})
+	value, err = memory.DecodeDirectPDB(null, memory.SGA, memory.PDBOptions{})
 	if err != nil || value.State != memory.NoRows || value.SourceContainerID != 0 || value.CurrentContainerID != 0 || value.InstanceID != 0 {
 		t.Fatal(value, err)
 	}
@@ -86,7 +86,7 @@ func TestDecodeRejectsMalformedOrUnadmittedRows(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			input := sample("2", "3", "sga_target")
 			tc.change(&input)
-			if _, err := memory.DecodePDB(input, memory.SGA, memory.PDBOptions{}); !errors.Is(err, memory.ErrInvalidEvidence) {
+			if _, err := memory.DecodeDirectPDB(input, memory.SGA, memory.PDBOptions{}); !errors.Is(err, memory.ErrInvalidEvidence) {
 				t.Fatal("invalid evidence accepted", err)
 			}
 		})

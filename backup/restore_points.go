@@ -3,7 +3,6 @@ package backup
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"strings"
 	"time"
 
@@ -156,7 +155,7 @@ func ReadRestorePoints(ctx context.Context, reader Reader, request RestorePoints
 	if err != nil {
 		return RestorePointsResult{}, err
 	}
-	if !validReader(reader) || request.Reference.Validate() != nil {
+	if !projection.ValidReader(reader) || request.Reference.Validate() != nil {
 		return RestorePointsResult{}, ErrInvalidRequest
 	}
 	limits, err := rowset.Resolve(request.Limits)
@@ -182,6 +181,8 @@ func ReadRestorePoints(ctx context.Context, reader Reader, request RestorePoints
 }
 
 // RestorePointsRows returns the actual cursor for the caller to consume and close.
+//
+//oracleinfo:json RestorePointsJSON validate readJSON p decodeRestorePoints p
 func RestorePointsRows(ctx context.Context, q rowset.Queryer, options RestorePointsOptions) (*sql.Rows, error) {
 	p, err := restorePointsPlan(options)
 	if err != nil {
@@ -192,16 +193,4 @@ func RestorePointsRows(ctx context.Context, q rowset.Queryer, options RestorePoi
 		return nil, &Error{p.provenance.Source, err}
 	}
 	return rows, nil
-}
-
-// RestorePointsJSON returns one complete bounded dataset from a separate cursor.
-func RestorePointsJSON(ctx context.Context, q rowset.Queryer, options RestorePointsOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := restorePointsPlan(options)
-	if err != nil {
-		return nil, err
-	}
-	return readJSON(ctx, q, p, limits, func(r session.Result) error {
-		_, err := decodeRestorePoints(r, p)
-		return err
-	})
 }

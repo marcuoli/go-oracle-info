@@ -3,7 +3,7 @@ package parameters
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
+	"encoding/json/jsontext"
 	"errors"
 	"slices"
 
@@ -194,15 +194,18 @@ func ReadScalarSystem(ctx context.Context, reader Reader, request ScalarSystemRe
 		return scalarSystemFailure(err), err
 	}
 	failure := ScalarSystemResult{State: ScalarSystemFailed, Provenance: ScalarSystemProvenance{Provenance: plan.provenance, OracleVersion: request.Options.OracleVersion}}
+	// Classify the original query error before attaching any classification
+	// sentinel. A denial joined with cleanup failure must remain failed.
+	plan.classifyAccess = false
 	result, err := queryParameters(ctx, reader, request.Reference, plan)
 	if err != nil {
-		switch {
-		case errors.Is(err, ErrSourceInaccessible):
+		switch projection.SourceAccessClass(err) {
+		case ErrSourceInaccessible:
 			failure.State = ScalarSystemInaccessible
-		case errors.Is(err, ErrSourceUnavailable):
+		case ErrSourceUnavailable:
 			failure.State = ScalarSystemUnavailable
 		}
-		return failure, err
+		return failure, projection.ClassifySourceError(err)
 	}
 	facts, decodeErr := decodeScalarSystem(result, plan, request.Options.OracleVersion)
 	if err := errors.Join(decodeErr, ctx.Err()); err != nil {
@@ -214,6 +217,8 @@ func ReadScalarSystem(ctx context.Context, reader Reader, request ScalarSystemRe
 
 // ScalarSystemRows returns the actual caller-native cursor. The caller owns
 // iteration, terminal checks, Close, deadlines and stream budgets.
+//
+//oracleinfo:json ScalarSystemJSON execute encodeScalarSystemJSON plan options
 func ScalarSystemRows(ctx context.Context, q rowset.Queryer, options ScalarSystemOptions) (*sql.Rows, error) {
 	plan, err := scalarSystemPlan(options)
 	if err != nil {
@@ -222,13 +227,7 @@ func ScalarSystemRows(ctx context.Context, q rowset.Queryer, options ScalarSyste
 	return open(ctx, q, plan)
 }
 
-// ScalarSystemJSON independently executes the same selection and publishes only
-// a complete bounded JSON envelope, with version and scope kept as provenance.
-func ScalarSystemJSON(ctx context.Context, q rowset.Queryer, options ScalarSystemOptions, limits rowset.Limits) (json.RawMessage, error) {
-	plan, err := scalarSystemPlan(options)
-	if err != nil {
-		return nil, err
-	}
+func encodeScalarSystemJSON(ctx context.Context, q rowset.Queryer, plan selection, options ScalarSystemOptions, limits rowset.Limits) (jsontext.Value, error) {
 	provenance := ScalarSystemProvenance{Provenance: plan.provenance, OracleVersion: options.OracleVersion, Complete: true}
 	return readParameterJSON(ctx, q, plan, provenance, limits)
 }

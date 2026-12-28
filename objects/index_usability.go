@@ -3,7 +3,6 @@ package objects
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 
 	"github.com/marcuoli/go-oracle-session/rowset"
 	"github.com/marcuoli/go-oracle-session/session"
@@ -119,24 +118,14 @@ func ReadIndexUsability(ctx context.Context, reader Reader, request IndexUsabili
 }
 
 // IndexUsabilityRows returns the caller's actual native cursor.
+//
+//oracleinfo:json IndexUsabilityJSON validate readDatasetJSON p decodeIndexUsability p
 func IndexUsabilityRows(ctx context.Context, q rowset.Queryer, options IndexUsabilityOptions) (*sql.Rows, error) {
 	p, err := indexUsabilityPlan(options)
 	if err != nil {
 		return nil, err
 	}
 	return scopedDictionaryRows(ctx, q, p)
-}
-
-// IndexUsabilityJSON owns a separate bounded cursor and publishes only complete results.
-func IndexUsabilityJSON(ctx context.Context, q rowset.Queryer, options IndexUsabilityOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := indexUsabilityPlan(options)
-	if err != nil {
-		return nil, err
-	}
-	return readDatasetJSON(ctx, q, p, limits, func(result session.Result) error {
-		_, err := decodeIndexUsability(result, p)
-		return err
-	})
 }
 
 func indexMemberPlan(options IndexUsabilityOptions) (datasetSelection, error) {

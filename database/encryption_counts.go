@@ -3,7 +3,7 @@ package database
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
+	"github.com/marcuoli/go-oracle-info/internal/projection"
 
 	"github.com/marcuoli/go-oracle-session/rowset"
 	"github.com/marcuoli/go-oracle-session/session"
@@ -79,7 +79,7 @@ func ReadEncryptionCounts(ctx context.Context, reader Reader, request Encryption
 	if err != nil {
 		return EncryptionCountsResult{}, err
 	}
-	if !validDatasetReader(reader) || request.Reference.Validate() != nil {
+	if !projection.ValidReader(reader) || request.Reference.Validate() != nil {
 		return EncryptionCountsResult{}, ErrInvalidRequest
 	}
 	if err = datasetReadError(ctx, p, nil); err != nil {
@@ -99,6 +99,8 @@ func ReadEncryptionCounts(ctx context.Context, reader Reader, request Encryption
 
 // EncryptionCountsRows returns the actual caller-native cursor; its caller owns
 // Next/Scan/Err/Close, affinity, cancellation and finite stream budgets.
+//
+//oracleinfo:json EncryptionCountsJSON validate readDatasetJSON p decodeDatasetEncryptionCounts p
 func EncryptionCountsRows(ctx context.Context, q rowset.Queryer, options EncryptionCountsOptions) (*sql.Rows, error) {
 	p, err := encryptionCountsDatasetPlan(options)
 	if err != nil {
@@ -109,16 +111,6 @@ func EncryptionCountsRows(ctx context.Context, q rowset.Queryer, options Encrypt
 		return nil, &DatasetError{p.provenance.Source, err}
 	}
 	return r, nil
-}
-
-// EncryptionCountsJSON consumes an independent complete cursor through shared rowset,
-// validates domain facts and publishes nothing on any failure or budget overflow.
-func EncryptionCountsJSON(ctx context.Context, q rowset.Queryer, options EncryptionCountsOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := encryptionCountsDatasetPlan(options)
-	if err != nil {
-		return nil, err
-	}
-	return readDatasetJSON(ctx, q, p, limits, func(r session.Result) error { _, err := decodeDatasetEncryptionCounts(r, p); return err })
 }
 
 // EncryptionSQL counts encrypted tablespaces and columns independently.

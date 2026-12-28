@@ -3,10 +3,10 @@ package objects
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"strings"
 
 	"github.com/marcuoli/go-oracle-info/internal/oracleversion"
+	"github.com/marcuoli/go-oracle-info/internal/projection"
 	"github.com/marcuoli/go-oracle-session/rowset"
 	"github.com/marcuoli/go-oracle-session/session"
 	"github.com/marcuoli/go-sqltemplate/reference"
@@ -119,7 +119,7 @@ func ReadTablesStatisticsForRelease(ctx context.Context, reader Reader, request 
 	if err != nil {
 		return TablesStatisticsResult{}, err
 	}
-	if !validDatasetReader(reader) || request.Reference.Validate() != nil {
+	if !projection.ValidReader(reader) || request.Reference.Validate() != nil {
 		return TablesStatisticsResult{}, ErrInvalidRequest
 	}
 	if err = datasetReadError(ctx, p, nil); err != nil {
@@ -139,12 +139,16 @@ func ReadTablesStatisticsForRelease(ctx context.Context, reader Reader, request 
 
 // TablesStatisticsRows returns the actual caller-native cursor; its caller owns
 // Next/Scan/Err/Close, affinity, cancellation and finite stream budgets.
+//
+//oracleinfo:json TablesStatisticsJSON forward
 func TablesStatisticsRows(ctx context.Context, q rowset.Queryer, options TablesStatisticsOptions) (*sql.Rows, error) {
 	return TablesStatisticsRowsForRelease(ctx, q, options, "")
 }
 
 // TablesStatisticsRowsForRelease admits the documented 9.2 and later families
 // with matching numeric version and major. Empty version retains TablesStatisticsRows admission.
+//
+//oracleinfo:json TablesStatisticsJSONForRelease validate readDatasetJSON p decodeDatasetTablesStatistics p
 func TablesStatisticsRowsForRelease(ctx context.Context, q rowset.Queryer, options TablesStatisticsOptions, version string) (*sql.Rows, error) {
 	p, err := tablesStatisticsDatasetPlanForRelease(options, version)
 	if err != nil {
@@ -157,18 +161,41 @@ func TablesStatisticsRowsForRelease(ctx context.Context, q rowset.Queryer, optio
 	return r, nil
 }
 
-// TablesStatisticsJSON consumes an independent complete cursor through shared rowset,
-// validates domain facts and publishes nothing on any failure or budget overflow.
-func TablesStatisticsJSON(ctx context.Context, q rowset.Queryer, options TablesStatisticsOptions, limits rowset.Limits) (json.RawMessage, error) {
-	return TablesStatisticsJSONForRelease(ctx, q, options, limits, "")
+// TableInventoryRequest permits a names-only alternative when independent
+// counts will be collected. Both references belong to the same admitted lease.
+type TableInventoryRequest struct {
+	OracleVersion, Owner string
+	AllowNamesOnly       bool
+	Statistics, Names    reference.Reference
 }
 
-// TablesStatisticsJSONForRelease admits the documented 9.2 and later families
-// with matching numeric version and major. Empty version retains TablesStatisticsJSON admission.
-func TablesStatisticsJSONForRelease(ctx context.Context, q rowset.Queryer, options TablesStatisticsOptions, limits rowset.Limits, version string) (json.RawMessage, error) {
-	p, err := tablesStatisticsDatasetPlanForRelease(options, version)
-	if err != nil {
-		return nil, err
+// TableInventory never represents absent statistics as recorded SQL NULLs.
+type TableInventory struct {
+	Statistics        *TablesStatisticsResult
+	Names             *TablesResult
+	StatisticsFailure error `json:"-"`
+}
+
+// ReadTableInventory keeps the same exact owner and table eligibility on both reads.
+func ReadTableInventory(ctx context.Context, r Reader, req TableInventoryRequest) (TableInventory, error) {
+	major, ok := oracleversion.LegacyFactMajor(req.OracleVersion)
+	if !ok {
+		return TableInventory{}, ErrUnsupportedVersion
 	}
-	return readDatasetJSON(ctx, q, p, limits, func(r session.Result) error { _, err := decodeDatasetTablesStatistics(r, p); return err })
+	if req.AllowNamesOnly && !projection.DistinctReferences(req.Statistics, req.Names) {
+		return TableInventory{}, ErrInvalidRequest
+	}
+	stats, err := ReadTablesStatisticsForRelease(ctx, r, TablesStatisticsRequest{Options: TablesStatisticsOptions{OracleMajor: major, Owner: req.Owner}, Reference: req.Statistics}, req.OracleVersion)
+	if err == nil {
+		return TableInventory{Statistics: &stats}, nil
+	}
+	out := TableInventory{StatisticsFailure: err}
+	if !req.AllowNamesOnly || ctx.Err() != nil || !projection.OnlyDiagnostic(err, "ORA-00904", "ORA-00942", "ORA-01031") {
+		return out, err
+	}
+	names, err := ReadTablesForRelease(ctx, r, TablesRequest{Options: TablesOptions{OracleMajor: major, Owner: req.Owner}, Reference: req.Names}, req.OracleVersion)
+	if err == nil {
+		out.Names = &names
+	}
+	return out, err
 }

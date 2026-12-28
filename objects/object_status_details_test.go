@@ -34,7 +34,7 @@ func TestObjectStatusDetailsSelection(t *testing.T) {
 	if _, _, err := ObjectStatusDetailsStatement(ObjectStatusDetailsOptions{OracleVersion: "19.3"}); !errors.Is(err, ErrInvalidRequest) {
 		t.Fatal(err)
 	}
-	old, _, err := InvalidDetailsStatement(19, owner)
+	old, _, err := InvalidDetailsStatement(InvalidDetailsOptions{OracleMajor: 19, Owners: []string{owner}})
 	if err != nil || !strings.Contains(old, "STATUS='INVALID'") || strings.Contains(old, "'N/A'") || strings.Contains(old, "SUBOBJECT_NAME") {
 		t.Fatal(old, err)
 	}

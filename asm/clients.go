@@ -3,7 +3,6 @@ package asm
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"strconv"
 	"strings"
@@ -69,8 +68,8 @@ type ClientsResult struct {
 }
 
 // ClientsStatement selects the reviewed source without SQL row truncation.
-func ClientsStatement(major int, filter Filter) (string, []any, error) {
-	plan, err := clientsPlan(major, filter)
+func ClientsStatement(selectionOptions ClientsOptions) (string, []any, error) {
+	plan, err := clientsPlan(selectionOptions.OracleMajor, selectionOptions.Filter)
 	return plan.sql, plan.args, err
 }
 
@@ -120,8 +119,8 @@ func clientsPlan(major int, filter Filter) (selection, error) {
 }
 
 // DecodeClients validates every supplied row before publishing any typed slice.
-func DecodeClients(result session.Result, major int, filter Filter) (ClientsResult, error) {
-	plan, err := clientsPlan(major, filter)
+func DecodeClients(result session.Result, selectionOptions ClientsOptions) (ClientsResult, error) {
+	plan, err := clientsPlan(selectionOptions.OracleMajor, selectionOptions.Filter)
 	if err != nil {
 		return ClientsResult{}, err
 	}
@@ -170,46 +169,18 @@ func ReadClients(ctx context.Context, reader Reader, request Request) (ClientsRe
 
 // ClientsRows returns the actual native cursor; callers own iteration, Err,
 // Close, deadlines and finite stream budgets. There is no implicit SQL limit.
-func ClientsRows(ctx context.Context, q rowset.Queryer, major int, filter Filter) (*sql.Rows, error) {
-	plan, err := clientsPlan(major, filter)
+//
+//oracleinfo:json ClientsJSON validate readJSON plan decodeClients plan
+func ClientsRows(ctx context.Context, q rowset.Queryer, selectionOptions ClientsOptions) (*sql.Rows, error) {
+	plan, err := clientsPlan(selectionOptions.OracleMajor, selectionOptions.Filter)
 	if err != nil {
 		return nil, err
 	}
 	return open(ctx, q, plan)
 }
 
-// ClientsJSON consumes its own identical cursor through shared rowset lifecycle
-// and finite limits. No bytes are returned on any terminal/close/budget failure.
-func ClientsJSON(ctx context.Context, q rowset.Queryer, major int, filter Filter, limits rowset.Limits) (json.RawMessage, error) {
-	plan, err := clientsPlan(major, filter)
-	if err != nil {
-		return nil, err
-	}
-	return readJSON(ctx, q, plan, limits, func(result session.Result) error { _, err := decodeClients(result, plan); return err })
-}
-
 // ClientsOptions carries the source selectors for the options-based fact APIs.
 type ClientsOptions struct {
 	OracleMajor int
 	Filter      Filter
-}
-
-// ClientsStatementWithOptions selects the same source as ClientsStatement using one options value.
-func ClientsStatementWithOptions(options ClientsOptions) (string, []any, error) {
-	return ClientsStatement(options.OracleMajor, options.Filter)
-}
-
-// DecodeClientsWithOptions selects the same source as DecodeClients using one options value.
-func DecodeClientsWithOptions(result session.Result, options ClientsOptions) (ClientsResult, error) {
-	return DecodeClients(result, options.OracleMajor, options.Filter)
-}
-
-// ClientsRowsWithOptions selects the same source as ClientsRows using one options value.
-func ClientsRowsWithOptions(ctx context.Context, q rowset.Queryer, options ClientsOptions) (*sql.Rows, error) {
-	return ClientsRows(ctx, q, options.OracleMajor, options.Filter)
-}
-
-// ClientsJSONWithOptions selects the same source as ClientsJSON using one options value.
-func ClientsJSONWithOptions(ctx context.Context, q rowset.Queryer, options ClientsOptions, limits rowset.Limits) (json.RawMessage, error) {
-	return ClientsJSON(ctx, q, options.OracleMajor, options.Filter, limits)
 }

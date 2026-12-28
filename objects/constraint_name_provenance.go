@@ -3,7 +3,6 @@ package objects
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 
 	"github.com/marcuoli/go-oracle-session/rowset"
 	"github.com/marcuoli/go-oracle-session/session"
@@ -77,22 +76,12 @@ func ReadConstraintNameProvenance(ctx context.Context, reader Reader, request Co
 }
 
 // ConstraintNameProvenanceRows returns the caller's actual native cursor.
+//
+//oracleinfo:json ConstraintNameProvenanceJSON validate readDatasetJSON p decodeConstraintNameProvenance p
 func ConstraintNameProvenanceRows(ctx context.Context, q rowset.Queryer, options ConstraintsOptions) (*sql.Rows, error) {
 	p, err := constraintNameProvenancePlan(options)
 	if err != nil {
 		return nil, err
 	}
 	return scopedDictionaryRows(ctx, q, p)
-}
-
-// ConstraintNameProvenanceJSON owns a separate bounded cursor and publishes only complete results.
-func ConstraintNameProvenanceJSON(ctx context.Context, q rowset.Queryer, options ConstraintsOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := constraintNameProvenancePlan(options)
-	if err != nil {
-		return nil, err
-	}
-	return readDatasetJSON(ctx, q, p, limits, func(result session.Result) error {
-		_, err := decodeConstraintNameProvenance(result, p)
-		return err
-	})
 }

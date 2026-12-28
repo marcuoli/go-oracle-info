@@ -3,7 +3,7 @@ package alertlog
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
+	"github.com/marcuoli/go-oracle-info/internal/projection"
 
 	"github.com/marcuoli/go-oracle-session/rowset"
 	"github.com/marcuoli/go-oracle-session/session"
@@ -83,7 +83,7 @@ func ReadCounts(ctx context.Context, reader Reader, request CountsRequest) (Coun
 	if err != nil {
 		return CountsResult{}, err
 	}
-	if !validReader(reader) || request.Reference.Validate() != nil {
+	if !projection.ValidReader(reader) || request.Reference.Validate() != nil {
 		return CountsResult{}, ErrInvalidRequest
 	}
 	if err = readError(ctx, p, nil); err != nil {
@@ -103,6 +103,8 @@ func ReadCounts(ctx context.Context, reader Reader, request CountsRequest) (Coun
 
 // CountsRows returns the actual caller-native cursor. Its caller owns
 // iteration, Err/Close, affinity, cancellation and finite stream budgets.
+//
+//oracleinfo:json CountsJSON validate readJSON p DecodeCounts options
 func CountsRows(ctx context.Context, q rowset.Queryer, options CountsOptions) (*sql.Rows, error) {
 	p, err := countsPlan(options)
 	if err != nil {
@@ -113,16 +115,6 @@ func CountsRows(ctx context.Context, q rowset.Queryer, options CountsOptions) (*
 		return nil, &Error{p.provenance.Source, err}
 	}
 	return r, nil
-}
-
-// CountsJSON consumes its own complete cursor, validates domain facts, then
-// publishes bounded standard JSON. Any scan/terminal/close/budget error returns nil.
-func CountsJSON(ctx context.Context, q rowset.Queryer, options CountsOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := countsPlan(options)
-	if err != nil {
-		return nil, err
-	}
-	return readJSON(ctx, q, p, limits, func(r session.Result) error { _, err := DecodeCounts(r, options); return err })
 }
 
 // CountsSQL groups errors in the bound positive window (:1, seconds).

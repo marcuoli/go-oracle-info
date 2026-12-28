@@ -4,8 +4,8 @@ package alertlog
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
+	"github.com/marcuoli/go-oracle-info/internal/projection"
 	"strconv"
 	"strings"
 
@@ -97,7 +97,7 @@ func ReadEntries(ctx context.Context, reader Reader, request EntriesRequest) (En
 	if err != nil {
 		return EntriesResult{}, err
 	}
-	if !validReader(reader) || request.Reference.Validate() != nil {
+	if !projection.ValidReader(reader) || request.Reference.Validate() != nil {
 		return EntriesResult{}, ErrInvalidRequest
 	}
 	if err = readError(ctx, p, nil); err != nil {
@@ -117,6 +117,8 @@ func ReadEntries(ctx context.Context, reader Reader, request EntriesRequest) (En
 
 // EntriesRows returns the actual caller-native cursor. Its caller owns
 // iteration, Err/Close, affinity, cancellation and finite stream budgets.
+//
+//oracleinfo:json EntriesJSON validate readJSON p DecodeEntries options
 func EntriesRows(ctx context.Context, q rowset.Queryer, options EntriesOptions) (*sql.Rows, error) {
 	p, err := entriesPlan(options)
 	if err != nil {
@@ -127,16 +129,6 @@ func EntriesRows(ctx context.Context, q rowset.Queryer, options EntriesOptions) 
 		return nil, &Error{p.provenance.Source, err}
 	}
 	return r, nil
-}
-
-// EntriesJSON consumes its own complete cursor, validates domain facts, then
-// publishes bounded standard JSON. Any scan/terminal/close/budget error returns nil.
-func EntriesJSON(ctx context.Context, q rowset.Queryer, options EntriesOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := entriesPlan(options)
-	if err != nil {
-		return nil, err
-	}
-	return readJSON(ctx, q, p, limits, func(r session.Result) error { _, err := DecodeEntries(r, options); return err })
 }
 
 // EntriesSQL selects the newest bounded error entries in the bound positive

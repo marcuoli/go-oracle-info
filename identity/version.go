@@ -50,6 +50,28 @@ func ReadVersion(ctx context.Context, reader Reader, refs VersionReferences) (Ve
 	if err != nil {
 		return observation, err
 	}
+	return completeVersion(ctx, reader, refs.Full, observation, major)
+}
+
+// ReadVersionFromBootstrap reuses a complete VERSION from the same admitted
+// instance. Attempts records only the additional query issued here.
+func ReadVersionFromBootstrap(ctx context.Context, reader Reader, legacy string, full reference.Reference) (VersionObservation, error) {
+	o := VersionObservation{PropertyEvidence: PropertyEvidence{State: Unavailable, Source: InstanceVersionSource}, Legacy: Text{State: Available, Value: legacy}}
+	if err := validatePropertyReader(reader, full); err != nil {
+		return o, err
+	}
+	if err := ctx.Err(); err != nil {
+		return o, err
+	}
+	major, err := numericVersionMajor(legacy)
+	if err != nil {
+		return o, err
+	}
+	return completeVersion(ctx, reader, full, o, major)
+}
+
+func completeVersion(ctx context.Context, reader Reader, ref reference.Reference, observation VersionObservation, major int) (VersionObservation, error) {
+	legacy := observation.Legacy
 	observation.State = legacy.State
 	if legacy.State != Available {
 		return observation, nil
@@ -62,7 +84,7 @@ func ReadVersion(ctx context.Context, reader Reader, refs VersionReferences) (Ve
 	if err != nil {
 		return observation, err
 	}
-	full, err := scalarProperty(ctx, reader, refs.Full, statement, InstanceFullVersionSource, DecodeVersion, &observation.Attempts)
+	full, err := scalarProperty(ctx, reader, ref, statement, InstanceFullVersionSource, DecodeVersion, &observation.Attempts)
 	if err != nil {
 		observation.Fallback = true
 		return observation, err

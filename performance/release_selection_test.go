@@ -79,7 +79,7 @@ func TestBlockersLegacyCompletion(t *testing.T) {
 		t.Fatal(facts, err)
 	}
 	db, state := testsql.New(t, testsql.Step{SQL: p.sql, Columns: cols})
-	payload, err := BlockersJSONForRelease(t.Context(), db, o, rowset.Limits{}, version)
+	payload, err := BlockersJSONForRelease(t.Context(), db, o, version, rowset.Limits{})
 	if err != nil || !strings.Contains(string(payload), `"complete":true`) || state.Closed() != 1 {
 		t.Fatal(string(payload), err)
 	}
@@ -103,7 +103,7 @@ func TestResourceLimitsLegacyCompletion(t *testing.T) {
 		t.Fatal(facts, err)
 	}
 	db, state := testsql.New(t, testsql.Step{SQL: p.sql, Columns: cols})
-	payload, err := ResourceLimitsJSONForRelease(t.Context(), db, o, rowset.Limits{}, version)
+	payload, err := ResourceLimitsJSONForRelease(t.Context(), db, o, version, rowset.Limits{})
 	if err != nil || !strings.Contains(string(payload), `"complete":true`) || state.Closed() != 1 {
 		t.Fatal(string(payload), err)
 	}

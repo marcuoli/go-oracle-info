@@ -4,8 +4,9 @@
 package main
 
 import (
-	"bytes"
-	"encoding/json"
+	jsonv1 "encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"flag"
 	"io"
 	"os"
@@ -50,13 +51,8 @@ func main() {
 		if readErr != nil || closeErr != nil || len(payload) > 8<<20 {
 			fail()
 		}
-		decoder := json.NewDecoder(bytes.NewReader(payload))
-		decoder.DisallowUnknownFields()
 		var result session.Result
-		err = decoder.Decode(&result)
-		var extra any
-		end := decoder.Decode(&extra)
-		if err != nil || end != io.EOF {
+		if err := decodeResult(payload, &result); err != nil {
 			fail()
 		}
 		catalog, err := goldengate.DecodeHeartbeatCatalog(result, o)
@@ -79,9 +75,14 @@ func main() {
 			add(source.Owner()+"."+source.Name(), sql, args, err)
 		}
 	}
-	if json.NewEncoder(os.Stdout).Encode(selections) != nil {
+	if json.MarshalEncode(jsontext.NewEncoder(os.Stdout, json.FormatNilSliceAsNull(true), jsontext.EscapeForHTML(true), jsontext.EscapeForJS(true)), selections) != nil {
 		fail()
 	}
+}
+
+// Session capture files encode Duration as a number of nanoseconds.
+func decodeResult(payload []byte, result *session.Result) error {
+	return json.Unmarshal(payload, result, jsonv1.FormatDurationAsNano(true), json.RejectUnknownMembers(true))
 }
 
 func fail() {

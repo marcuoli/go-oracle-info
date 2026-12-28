@@ -3,7 +3,7 @@ package alertlog
 import (
 	"context"
 	"database/sql/driver"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"reflect"
 	"strings"
@@ -181,8 +181,8 @@ func TestClientErrorsBorrowedCursorAndAtomicJSON(t *testing.T) {
 	db, state = testsql.New(t, step)
 	data, err := ClientErrorsJSON(t.Context(), db, o, rowset.Limits{})
 	var payload struct {
-		Provenance ClientErrorsProvenance
-		Data       rowset.Table
+		Provenance ClientErrorsProvenance `json:"provenance"`
+		Data       rowset.Table           `json:"data"`
 	}
 	if err != nil || json.Unmarshal(data, &payload) != nil || !payload.Provenance.Complete ||
 		payload.Provenance.OracleVersion != "19.33.0.1.0" || payload.Provenance.ContainerID != 62 ||
