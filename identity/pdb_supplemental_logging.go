@@ -3,7 +3,6 @@ package identity
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 
 	"github.com/marcuoli/go-oracle-session/rowset"
 	"github.com/marcuoli/go-oracle-session/session"
@@ -74,22 +73,12 @@ func ReadPDBSupplementalLogging(ctx context.Context, reader Reader, request PDBL
 
 // PDBSupplementalLoggingRows returns the caller-native cursor. The caller owns iteration,
 // terminal errors, closing, deadlines and budgets.
+//
+//oracleinfo:json PDBSupplementalLoggingJSON validate readDatasetJSON p decodePDBSupplementalLogging p options
 func PDBSupplementalLoggingRows(ctx context.Context, q rowset.Queryer, options PDBLoggingOptions) (*sql.Rows, error) {
 	p, err := pdbSupplementalLoggingPlan(options)
 	if err != nil {
 		return nil, err
 	}
 	return pdbLoggingRows(ctx, q, p)
-}
-
-// PDBSupplementalLoggingJSON publishes a complete bounded result after validating PDB identity.
-func PDBSupplementalLoggingJSON(ctx context.Context, q rowset.Queryer, options PDBLoggingOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := pdbSupplementalLoggingPlan(options)
-	if err != nil {
-		return nil, err
-	}
-	return readDatasetJSON(ctx, q, p, limits, func(result session.Result) error {
-		_, err := decodePDBSupplementalLogging(result, p, options)
-		return err
-	})
 }

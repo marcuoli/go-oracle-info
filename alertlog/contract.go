@@ -2,9 +2,8 @@ package alertlog
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
 	"errors"
-	"reflect"
 
 	"github.com/marcuoli/go-oracle-info/internal/numeric"
 	"github.com/marcuoli/go-oracle-info/internal/projection"
@@ -63,18 +62,6 @@ func admittedMajor(major int) error {
 	return ErrUnsupportedVersion
 }
 
-func validReader(reader Reader) bool {
-	if reader == nil {
-		return false
-	}
-	v := reflect.ValueOf(reader)
-	switch v.Kind() {
-	case reflect.Chan, reflect.Func, reflect.Interface, reflect.Map, reflect.Pointer, reflect.Slice:
-		return !v.IsNil()
-	}
-	return true
-}
-
 func readError(ctx context.Context, p selection, err error) error {
 	if err = errors.Join(err, ctx.Err()); err != nil {
 		return &Error{p.provenance.Source, err}
@@ -99,7 +86,7 @@ func columns(result session.Result, p selection, integerFields ...string) (map[s
 }
 
 // Only shared rowset owns cursor consumption. Domain validation precedes encoding.
-func readJSON(ctx context.Context, q rowset.Queryer, p selection, limits rowset.Limits, validate func(session.Result) error) (json.RawMessage, error) {
+func readJSON(ctx context.Context, q rowset.Queryer, p selection, limits rowset.Limits, validate func(session.Result) error) (jsontext.Value, error) {
 	p.provenance.Complete = true
 	payload, err := rowset.QueryEnvelopeJSON(ctx, rowset.OpenQuery(q, p.sql, p.args...), p.schema, limits, rowset.EnvelopeOptions{
 		Provenance: p.provenance,

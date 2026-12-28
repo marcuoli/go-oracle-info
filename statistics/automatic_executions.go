@@ -3,7 +3,6 @@ package statistics
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"strconv"
 	"time"
 
@@ -146,19 +145,12 @@ func ReadAutomaticExecutions(ctx context.Context, reader Reader, request Request
 }
 
 // AutomaticExecutionsRows transfers the actual caller-native cursor.
+//
+//oracleinfo:json AutomaticExecutionsJSON execute p.json
 func AutomaticExecutionsRows(ctx context.Context, q rowset.Queryer, options AutomaticExecutionsOptions) (*sql.Rows, error) {
 	p, err := automaticExecutionsPlan(options)
 	if err != nil {
 		return nil, err
 	}
 	return p.rows(ctx, q)
-}
-
-// AutomaticExecutionsJSON consumes a separate cursor within the supplied bounds.
-func AutomaticExecutionsJSON(ctx context.Context, q rowset.Queryer, options AutomaticExecutionsOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := automaticExecutionsPlan(options)
-	if err != nil {
-		return nil, err
-	}
-	return p.json(ctx, q, limits)
 }

@@ -3,7 +3,6 @@ package containers
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 
 	"github.com/marcuoli/go-oracle-info/internal/oracleversion"
@@ -165,6 +164,8 @@ func ReadResourcePlanCagingHistory(ctx context.Context, reader Reader, request R
 }
 
 // ResourcePlanCagingHistoryRows returns the native cursor owned by the caller.
+//
+//oracleinfo:json ResourcePlanCagingHistoryJSON validate readJSON p decodeResourcePlanCagingHistory p
 func ResourcePlanCagingHistoryRows(ctx context.Context, q rowset.Queryer, options ResourceOptions) (*sql.Rows, error) {
 	p, err := resourcePlanCagingPlan(options)
 	if err != nil {
@@ -172,16 +173,4 @@ func ResourcePlanCagingHistoryRows(ctx context.Context, q rowset.Queryer, option
 	}
 	rows, err := rowset.Query(ctx, q, p.sql)
 	return rows, sourceFailure(p.provenance.Source, err, true)
-}
-
-// ResourcePlanCagingHistoryJSON returns one complete bounded native observation.
-func ResourcePlanCagingHistoryJSON(ctx context.Context, q rowset.Queryer, options ResourceOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := resourcePlanCagingPlan(options)
-	if err != nil {
-		return nil, err
-	}
-	return readJSON(ctx, q, p, limits, func(result session.Result) error {
-		_, err := decodeResourcePlanCagingHistory(result, p)
-		return err
-	})
 }

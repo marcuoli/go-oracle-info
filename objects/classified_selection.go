@@ -101,3 +101,21 @@ func (c *classifiedSelection) narrowObjects(p datasetSelection, boundary string)
 	p.excludedOwners = slices.Clone(c.excluded)
 	return p, nil
 }
+
+// selectedOwners admits only explicit application owners. Older sources can
+// report exact owner scope, never a positive dictionary maintenance flag.
+func selectedOwners(c classification.Context, owners ...string) (*classifiedSelection, error) {
+	plan, err := classifySelection(c)
+	if err != nil {
+		return nil, err
+	}
+	if len(owners) == 0 {
+		return nil, ErrInvalidRequest
+	}
+	for _, owner := range owners {
+		if _, err := QuoteIdentifier(owner); err != nil || slices.Contains(plan.excluded, owner) {
+			return nil, ErrInvalidRequest
+		}
+	}
+	return plan, nil
+}

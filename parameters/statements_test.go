@@ -14,7 +14,7 @@ func TestEffectiveSelectionBindsExactCurrentScope(t *testing.T) {
 	instances := []int64{1, 7}
 	for _, major := range []int{11, 12, 19, 23} {
 		t.Run(string(rune('A'+major)), func(t *testing.T) {
-			sql, args, err := parameters.EffectiveStatement(major, parameters.Filter{Names: names, Instances: instances})
+			sql, args, err := parameters.EffectiveStatement(parameters.SourceOptions{OracleMajor: major, Filter: parameters.Filter{Names: names, Instances: instances}})
 			if err != nil || !reflect.DeepEqual(args, []any{int64(1), int64(7), names[0], names[1]}) {
 				t.Fatal(sql, args, err)
 			}
@@ -42,7 +42,7 @@ func TestEffectiveSelectionBindsExactCurrentScope(t *testing.T) {
 func TestSPFileSelectionPreservesDormantAndWildcard(t *testing.T) {
 	t.Parallel()
 	filter := parameters.SPFileFilter{Names: []string{"control_files"}, Instances: []int64{2}, SIDs: []string{"DormantCase"}}
-	sql, args, err := parameters.SPFileStatement(19, filter)
+	sql, args, err := parameters.SPFileStatement(parameters.SPFileOptions{OracleMajor: 19, Filter: filter})
 	if err != nil || !reflect.DeepEqual(args, []any{int64(2), "control_files", "DormantCase", "*"}) {
 		t.Fatal(sql, args, err)
 	}
@@ -57,7 +57,7 @@ func TestSPFileSelectionPreservesDormantAndWildcard(t *testing.T) {
 	if strings.Contains(sql, "JOIN") || strings.Contains(sql, "ISSPECIFIED=") || strings.Contains(sql, "GV$INSTANCE") || strings.Contains(sql, "TO_NUMBER(p.TYPE") {
 		t.Fatal("stored applicability/native type inferred")
 	}
-	all, args, err := parameters.SPFileStatement(11, parameters.SPFileFilter{})
+	all, args, err := parameters.SPFileStatement(parameters.SPFileOptions{OracleMajor: 11, Filter: parameters.SPFileFilter{}})
 	if err != nil || len(args) != 0 || strings.Contains(all, " WHERE ") || strings.Contains(all, "CON_ID") || strings.Contains(all, "SID IN") {
 		t.Fatal("all stored/dormant clauses narrowed", all, args, err)
 	}
@@ -70,7 +70,7 @@ func TestParameterFilterValidation(t *testing.T) {
 		"too-many": {Names: make([]string, 1001)}, "zero-id": {Instances: []int64{0}}, "negative-id": {Instances: []int64{-1}},
 	} {
 		t.Run(name, func(t *testing.T) {
-			sql, args, err := parameters.EffectiveStatement(19, filter)
+			sql, args, err := parameters.EffectiveStatement(parameters.SourceOptions{OracleMajor: 19, Filter: filter})
 			if err == nil || sql != "" || args != nil {
 				t.Fatal("invalid filter accepted")
 			}
@@ -80,14 +80,14 @@ func TestParameterFilterValidation(t *testing.T) {
 	for i := range sids {
 		sids[i] = "I"
 	}
-	if sql, args, err := parameters.SPFileStatement(19, parameters.SPFileFilter{SIDs: sids}); err == nil || sql != "" || args != nil {
+	if sql, args, err := parameters.SPFileStatement(parameters.SPFileOptions{OracleMajor: 19, Filter: parameters.SPFileFilter{SIDs: sids}}); err == nil || sql != "" || args != nil {
 		t.Fatal("wildcard exceeded Oracle IN budget")
 	}
 	sids[0] = "*"
-	if _, args, err := parameters.SPFileStatement(19, parameters.SPFileFilter{SIDs: sids}); err != nil || len(args) != 1000 {
+	if _, args, err := parameters.SPFileStatement(parameters.SPFileOptions{OracleMajor: 19, Filter: parameters.SPFileFilter{SIDs: sids}}); err != nil || len(args) != 1000 {
 		t.Fatal("boundary including wildcard rejected", err)
 	}
-	if _, _, err := parameters.EffectiveStatement(10, parameters.Filter{}); err == nil {
+	if _, _, err := parameters.EffectiveStatement(parameters.SourceOptions{OracleMajor: 10, Filter: parameters.Filter{}}); err == nil {
 		t.Fatal("unsupported source accepted")
 	}
 }
@@ -96,14 +96,14 @@ func TestHiddenSelectionIsVisibleLiteralUnderscoreSubset(t *testing.T) {
 	t.Parallel()
 	for _, major := range []int{11, 12, 19, 23} {
 		filter := parameters.Filter{Names: []string{"_candidate", "processes", "__raw"}, Instances: []int64{1, 7}}
-		sql, args, err := parameters.HiddenStatement(major, filter)
+		sql, args, err := parameters.HiddenStatement(parameters.SourceOptions{OracleMajor: major, Filter: filter})
 		if err != nil || !strings.Contains(sql, `NLSSORT(SUBSTR(p.NAME,1,1), 'NLS_SORT=BINARY') = NLSSORT('_', 'NLS_SORT=BINARY')`) || !strings.Contains(sql, "FROM GV$SYSTEM_PARAMETER2 p") || !reflect.DeepEqual(args, []any{int64(1), int64(7), "_candidate", "processes", "__raw"}) {
 			t.Fatal(sql, args, err)
 		}
 		if strings.Contains(sql, "X$") || strings.Contains(sql, "ISDEFAULT=") || strings.Contains(sql, "ISDEFAULT =") || strings.Contains(sql, "_candidate") {
 			t.Fatal("source expanded or report policy added", sql)
 		}
-		effective, _, err := parameters.EffectiveStatement(major, filter)
+		effective, _, err := parameters.EffectiveStatement(parameters.SourceOptions{OracleMajor: major, Filter: filter})
 		if err != nil {
 			t.Fatal(err)
 		}

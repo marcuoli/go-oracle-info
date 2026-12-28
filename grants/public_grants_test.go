@@ -3,7 +3,7 @@ package grants
 import (
 	"context"
 	"database/sql/driver"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"reflect"
 	"strings"
@@ -136,7 +136,7 @@ func TestPublicRoleReaderAndJSONUseSameProjection(t *testing.T) {
 		}
 		return result, nil
 	})
-	facts, err := ReadRoleMembershipsForRelease(t.Context(), reader, Request{Options: options.Options, Reference: ref}, options.OracleRelease)
+	facts, err := ReadRoleMemberships(t.Context(), reader, ClassifiedRequest{Options: options, Reference: ref})
 	if err != nil || len(facts.Records) != 1 || facts.Records[0].GrantedRoleOracleMaintained == nil ||
 		facts.Records[0].GrantedRoleOracleMaintained.Text != "N" || !reflect.DeepEqual(facts.Provenance.Names, []string{"PUBLIC"}) {
 		t.Fatalf("missing recorded role flag or scope: %+v, %v", facts, err)
@@ -159,9 +159,9 @@ func TestPublicRoleReaderAndJSONUseSameProjection(t *testing.T) {
 	payload, err := RoleMembershipsJSON(t.Context(), db, options, rowset.Limits{})
 	var envelope struct {
 		Data struct {
-			Columns []rowset.Column
-			Rows    [][]*string
-		}
+			Columns []rowset.Column `json:"columns"`
+			Rows    [][]*string     `json:"rows"`
+		} `json:"data"`
 	}
 	jsonErr := json.Unmarshal(payload, &envelope)
 	data := envelope.Data
@@ -227,12 +227,12 @@ func TestApplicationPublicGrantsAreFilteredBeforeTransport(t *testing.T) {
 		return classifiedFixture(rolePlan, roleRow), nil
 	})
 	request := ClassifiedRequest{Options: options, Reference: ref}
-	facts, err := ReadRoleMembershipsWithOptions(t.Context(), reader, request)
+	facts, err := ReadRoleMemberships(t.Context(), reader, request)
 	if err != nil || len(facts.Records) != 1 || facts.Provenance.Scope != applicationPublicScope || facts.Records[0].GrantedRole.Text != "APP_ROLE" {
 		t.Fatalf("missing positively classified PUBLIC grant: %+v, %v", facts, err)
 	}
 	roleRow["GRANTED_ROLE_ORACLE_MAINTAINED"] = "Y"
-	facts, err = ReadRoleMembershipsWithOptions(t.Context(), reader, request)
+	facts, err = ReadRoleMemberships(t.Context(), reader, request)
 	if !errors.Is(err, ErrInvalidEvidence) || len(facts.Records) != 0 {
 		t.Fatalf("unexpected success with a contradictory role flag: %+v, %v", facts, err)
 	}

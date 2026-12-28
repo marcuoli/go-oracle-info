@@ -1,8 +1,10 @@
 package database
 
 import (
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
+	"github.com/marcuoli/go-oracle-info/memory"
+	"github.com/marcuoli/go-oracle-info/storage"
 	"testing"
 )
 
@@ -21,17 +23,19 @@ func TestDatasetReleaseSelectionMatrix(t *testing.T) {
 		{name: "CPUCount", selectSQL: func(major int) (string, []any, error) { return CPUCountStatement(CPUCountOptions{OracleMajor: major}) }},
 		{name: "Products", selectSQL: func(major int) (string, []any, error) { return ProductsStatement(ProductsOptions{OracleMajor: major}) }},
 		{name: "DatafileSize", selectSQL: func(major int) (string, []any, error) {
-			return DatafileSizeStatement(DatafileSizeOptions{OracleMajor: major})
+			return storage.DatafileSizeStatement(storage.DatafileSizeOptions{OracleMajor: major})
 		}},
-		{name: "Storage", selectSQL: func(major int) (string, []any, error) { return StorageStatement(StorageOptions{OracleMajor: major}) }},
+		{name: "Storage", selectSQL: func(major int) (string, []any, error) {
+			return storage.FileNamesStatement(storage.FileNamesOptions{OracleMajor: major})
+		}},
 		{name: "EncryptionCounts", selectSQL: func(major int) (string, []any, error) {
 			return EncryptionCountsStatement(EncryptionCountsOptions{OracleMajor: major})
 		}},
 		{name: "SGAAllocated", selectSQL: func(major int) (string, []any, error) {
-			return SGAAllocatedStatement(SGAAllocatedOptions{OracleMajor: major})
+			return memory.SGAAllocatedStatement(memory.SGAAllocatedOptions{OracleMajor: major})
 		}},
 		{name: "PGAAllocated", selectSQL: func(major int) (string, []any, error) {
-			return PGAAllocatedStatement(PGAAllocatedOptions{OracleMajor: major})
+			return memory.PGAAllocatedStatement(memory.PGAAllocatedOptions{OracleMajor: major})
 		}},
 		{name: "PDBCount", selectSQL: func(major int) (string, []any, error) {
 			return PDBCountStatement(PDBCountOptions{OracleMajor: major, Root: true})
@@ -64,7 +68,7 @@ func TestDatasetReleaseSelectionMatrix(t *testing.T) {
 				if err != nil || text == "" {
 					t.Fatal(c.name, major, text, err)
 				}
-			} else if !errors.Is(err, ErrUnsupportedVersion) || text != "" {
+			} else if (!errors.Is(err, ErrUnsupportedVersion) && !errors.Is(err, memory.ErrUnsupportedVersion) && !errors.Is(err, storage.ErrUnsupportedVersion)) || text != "" {
 				t.Fatal(c.name, major, text, err)
 			}
 		}

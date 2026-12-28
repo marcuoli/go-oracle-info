@@ -3,7 +3,6 @@ package sqlplan
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"strings"
 
@@ -138,20 +137,12 @@ func ReadBaseline(ctx context.Context, reader Reader, request Request) (Baseline
 
 // BaselineRows returns the actual caller-owned native cursor, without row truncation.
 // The caller owns Next/Scan/Err/Close, budgets and source/session affinity.
+//
+//oracleinfo:json BaselineJSON execute readJSON plan
 func BaselineRows(ctx context.Context, q rowset.Queryer, options Options) (*sql.Rows, error) {
 	plan, err := baselinePlan(options)
 	if err != nil {
 		return nil, err
 	}
 	return rowset.Query(ctx, q, plan.sql, plan.args...)
-}
-
-// BaselineJSON independently consumes the same selection through shared rowset
-// lifecycle and finite encoded-byte/row budgets. No bytes are returned on failure.
-func BaselineJSON(ctx context.Context, q rowset.Queryer, options Options, limits rowset.Limits) (json.RawMessage, error) {
-	plan, err := baselinePlan(options)
-	if err != nil {
-		return nil, err
-	}
-	return readJSON(ctx, q, plan, limits)
 }

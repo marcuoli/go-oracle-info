@@ -3,7 +3,6 @@ package redo
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"strconv"
 
@@ -55,8 +54,8 @@ type ArchivedLogsResult struct {
 }
 
 // ArchivedLogsStatement selects the reviewed source without SQL row truncation.
-func ArchivedLogsStatement(major int, filter HistoryFilter) (string, []any, error) {
-	plan, err := archivedLogsPlan(major, filter)
+func ArchivedLogsStatement(selectionOptions HistoryOptions) (string, []any, error) {
+	plan, err := archivedLogsPlan(selectionOptions.OracleMajor, selectionOptions.Filter)
 	return plan.sql, plan.args, err
 }
 
@@ -155,8 +154,8 @@ func archivedLogsPlan(major int, filter HistoryFilter) (selection, error) {
 }
 
 // DecodeArchivedLogs validates every supplied row before publishing any typed slice.
-func DecodeArchivedLogs(result session.Result, major int, filter HistoryFilter) (ArchivedLogsResult, error) {
-	plan, err := archivedLogsPlan(major, filter)
+func DecodeArchivedLogs(result session.Result, selectionOptions HistoryOptions) (ArchivedLogsResult, error) {
+	plan, err := archivedLogsPlan(selectionOptions.OracleMajor, selectionOptions.Filter)
 	if err != nil {
 		return ArchivedLogsResult{}, err
 	}
@@ -231,40 +230,12 @@ func ReadArchivedLogs(ctx context.Context, reader Reader, request HistoryRequest
 
 // ArchivedLogsRows returns the actual native cursor; callers own iteration, Err,
 // Close, deadlines and finite stream budgets. There is no implicit SQL limit.
-func ArchivedLogsRows(ctx context.Context, q rowset.Queryer, major int, filter HistoryFilter) (*sql.Rows, error) {
-	plan, err := archivedLogsPlan(major, filter)
+//
+//oracleinfo:json ArchivedLogsJSON validate readJSON plan decodeArchivedLogs plan
+func ArchivedLogsRows(ctx context.Context, q rowset.Queryer, selectionOptions HistoryOptions) (*sql.Rows, error) {
+	plan, err := archivedLogsPlan(selectionOptions.OracleMajor, selectionOptions.Filter)
 	if err != nil {
 		return nil, err
 	}
 	return open(ctx, q, plan)
-}
-
-// ArchivedLogsJSON consumes its own identical cursor through shared rowset lifecycle
-// and finite limits. No bytes are returned on any terminal/close/budget failure.
-func ArchivedLogsJSON(ctx context.Context, q rowset.Queryer, major int, filter HistoryFilter, limits rowset.Limits) (json.RawMessage, error) {
-	plan, err := archivedLogsPlan(major, filter)
-	if err != nil {
-		return nil, err
-	}
-	return readJSON(ctx, q, plan, limits, func(result session.Result) error { _, err := decodeArchivedLogs(result, plan); return err })
-}
-
-// ArchivedLogsStatementWithOptions selects the same source as ArchivedLogsStatement using one options value.
-func ArchivedLogsStatementWithOptions(options HistoryOptions) (string, []any, error) {
-	return ArchivedLogsStatement(options.OracleMajor, options.Filter)
-}
-
-// DecodeArchivedLogsWithOptions selects the same source as DecodeArchivedLogs using one options value.
-func DecodeArchivedLogsWithOptions(result session.Result, options HistoryOptions) (ArchivedLogsResult, error) {
-	return DecodeArchivedLogs(result, options.OracleMajor, options.Filter)
-}
-
-// ArchivedLogsRowsWithOptions selects the same source as ArchivedLogsRows using one options value.
-func ArchivedLogsRowsWithOptions(ctx context.Context, q rowset.Queryer, options HistoryOptions) (*sql.Rows, error) {
-	return ArchivedLogsRows(ctx, q, options.OracleMajor, options.Filter)
-}
-
-// ArchivedLogsJSONWithOptions selects the same source as ArchivedLogsJSON using one options value.
-func ArchivedLogsJSONWithOptions(ctx context.Context, q rowset.Queryer, options HistoryOptions, limits rowset.Limits) (json.RawMessage, error) {
-	return ArchivedLogsJSON(ctx, q, options.OracleMajor, options.Filter, limits)
 }

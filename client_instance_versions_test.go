@@ -2,7 +2,7 @@ package oracleinfo_test
 
 import (
 	"database/sql/driver"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	info "github.com/marcuoli/go-oracle-info"
 	"github.com/marcuoli/go-oracle-info/instances"
@@ -38,12 +38,12 @@ func TestInstanceVersionsFacadeNativeCursorAndJSON(t *testing.T) {
 		t.Fatal(string(payload), err)
 	}
 	var envelope struct {
-		Precision     string
+		Precision     string `json:"precision"`
 		ContextSource string `json:"context_source"`
 		Data          struct {
 			Columns []rowset.Column `json:"columns"`
 			Rows    [][]any         `json:"rows"`
-		}
+		} `json:"data"`
 	}
 	if err := json.Unmarshal(payload, &envelope); err != nil {
 		t.Fatal(err)

@@ -3,7 +3,7 @@ package parameters_test
 import (
 	"context"
 	"database/sql/driver"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"slices"
 	"strings"
@@ -28,8 +28,8 @@ func TestHiddenCatalogWithSessionDefaultSelection(t *testing.T) {
 	filter := parameters.HiddenCatalogFilter{Names: []string{"_waiters_test"}, NameContains: "WAITERS"}
 	const column = ", b.KSPPSTDF AS SESSION_IS_DEFAULT"
 	for _, major := range []int{9, 10, 11, 12, 18, 19, 21, 23} {
-		legacy, legacyArgs, legacyErr := parameters.HiddenCatalogStatement(major, filter)
-		stmt, args, err := parameters.HiddenCatalogWithSessionDefaultStatement(major, filter)
+		legacy, legacyArgs, legacyErr := parameters.HiddenCatalogStatement(parameters.HiddenCatalogOptions{OracleMajor: major, Filter: filter})
+		stmt, args, err := parameters.HiddenCatalogWithSessionDefaultStatement(parameters.HiddenCatalogOptions{OracleMajor: major, Filter: filter})
 		if major < 11 {
 			if !errors.Is(err, parameters.ErrUnsupportedVersion) || stmt != "" || args != nil {
 				t.Fatalf("major %d submitted unsupported SQL: %q %v", major, stmt, err)
@@ -58,7 +58,7 @@ func TestReadHiddenCatalogWithSessionDefaultPreservesRawFlag(t *testing.T) {
 		}
 		return extendedHiddenCatalogResult(), nil
 	})
-	legacy, err := parameters.DecodeHiddenCatalog(hiddenCatalogResult(), 23, request.Filter)
+	legacy, err := parameters.DecodeHiddenCatalog(hiddenCatalogResult(), parameters.HiddenCatalogOptions{OracleMajor: 23, Filter: request.Filter})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -79,7 +79,7 @@ func TestReadHiddenCatalogWithSessionDefaultPreservesRawFlag(t *testing.T) {
 	if !errors.Is(err, parameters.ErrInvalidEvidence) || got.Rows != nil {
 		t.Fatalf("published malformed late result: %+v %v", got, err)
 	}
-	if _, err = parameters.DecodeHiddenCatalogWithSessionDefault(hiddenCatalogResult(), 23, request.Filter); !errors.Is(err, parameters.ErrInvalidEvidence) {
+	if _, err = parameters.DecodeHiddenCatalogWithSessionDefault(hiddenCatalogResult(), parameters.HiddenCatalogOptions{OracleMajor: 23, Filter: request.Filter}); !errors.Is(err, parameters.ErrInvalidEvidence) {
 		t.Fatalf("accepted absent flag: %v", err)
 	}
 
@@ -106,7 +106,7 @@ func TestHiddenCatalogWithSessionDefaultNativeAndJSONShape(t *testing.T) {
 		},
 	}
 	db, state := testsql.New(t, step)
-	rows, err := parameters.HiddenCatalogWithSessionDefaultRows(t.Context(), db, 23, filter)
+	rows, err := parameters.HiddenCatalogWithSessionDefaultRows(t.Context(), db, parameters.HiddenCatalogOptions{OracleMajor: 23, Filter: filter})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -119,12 +119,12 @@ func TestHiddenCatalogWithSessionDefaultNativeAndJSONShape(t *testing.T) {
 	}
 
 	db, _ = testsql.New(t, step)
-	data, err := parameters.HiddenCatalogWithSessionDefaultJSON(t.Context(), db, 23, filter, rowset.Limits{})
+	data, err := parameters.HiddenCatalogWithSessionDefaultJSON(t.Context(), db, parameters.HiddenCatalogOptions{OracleMajor: 23, Filter: filter}, rowset.Limits{})
 	var envelope struct {
 		Data struct {
-			Columns []rowset.Column
-			Rows    [][]any
-		}
+			Columns []rowset.Column `json:"columns"`
+			Rows    [][]any         `json:"rows"`
+		} `json:"data"`
 	}
 	if err != nil || json.Unmarshal(data, &envelope) != nil || len(envelope.Data.Columns) != len(step.Columns) ||
 		len(envelope.Data.Rows) != 2 || len(envelope.Data.Rows[0]) != 7 || len(envelope.Data.Rows[1]) != 7 ||
@@ -139,7 +139,7 @@ func TestHiddenCatalogWithSessionDefaultNativeAndJSONShape(t *testing.T) {
 	}
 
 	db, state = testsql.New(t, step)
-	data, err = parameters.HiddenCatalogWithSessionDefaultJSON(t.Context(), db, 23, filter, rowset.Limits{MaxRows: 1})
+	data, err = parameters.HiddenCatalogWithSessionDefaultJSON(t.Context(), db, parameters.HiddenCatalogOptions{OracleMajor: 23, Filter: filter}, rowset.Limits{MaxRows: 1})
 	if !errors.Is(err, rowset.ErrCapacity) || data != nil || state.Closed() != 1 {
 		t.Fatalf("published over-budget result: %s %v", data, err)
 	}

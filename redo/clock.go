@@ -3,7 +3,6 @@ package redo
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"github.com/marcuoli/go-oracle-info/internal/datetime"
 	"time"
@@ -94,20 +93,12 @@ func ReadClock(ctx context.Context, reader Reader, request Request) (ClockResult
 
 // ClockRows returns the actual caller-native SYSDATE cursor. Its owner retains
 // iteration, exact one-row/value admission, Err/Close, deadlines and budgets.
+//
+//oracleinfo:json ClockJSON validate readJSON plan decodeClock plan
 func ClockRows(ctx context.Context, q rowset.Queryer, major int) (*sql.Rows, error) {
 	plan, err := clockPlan(major)
 	if err != nil {
 		return nil, err
 	}
 	return open(ctx, q, plan)
-}
-
-// ClockJSON completely consumes one shared rowset, applies DecodeClock admission
-// and encodes the original native table. Any failure publishes nil JSON.
-func ClockJSON(ctx context.Context, q rowset.Queryer, major int, limits rowset.Limits) (json.RawMessage, error) {
-	plan, err := clockPlan(major)
-	if err != nil {
-		return nil, err
-	}
-	return readJSON(ctx, q, plan, limits, func(result session.Result) error { _, err := decodeClock(result, plan); return err })
 }

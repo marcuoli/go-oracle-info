@@ -4,9 +4,8 @@ package networkacl
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
+	"encoding/json/jsontext"
 	"errors"
-	"reflect"
 	"strings"
 
 	"github.com/marcuoli/go-oracle-info/internal/numeric"
@@ -107,7 +106,7 @@ func columns(result session.Result, plan selection) (map[string]int, error) {
 }
 
 func query(ctx context.Context, reader Reader, request Request, plan selection) (session.Result, error) {
-	if reader == nil || (reflect.ValueOf(reader).Kind() == reflect.Pointer && reflect.ValueOf(reader).IsNil()) || request.Reference.Validate() != nil {
+	if !projection.ValidReader(reader) || request.Reference.Validate() != nil {
 		return session.Result{}, ErrInvalidRequest
 	}
 	limits, err := rowset.Resolve(request.Limits)
@@ -127,7 +126,7 @@ func query(ctx context.Context, reader Reader, request Request, plan selection) 
 	return result, nil
 }
 
-func readJSON(ctx context.Context, q rowset.Queryer, plan selection, limits rowset.Limits) (json.RawMessage, error) {
+func readJSON(ctx context.Context, q rowset.Queryer, plan selection, limits rowset.Limits) (jsontext.Value, error) {
 	payload, err := rowset.QueryEnvelopeJSON(ctx, rowset.OpenQuery(q, plan.sql, plan.args...), plan.schema, limits, rowset.EnvelopeOptions{
 		Provenance: plan.provenance,
 		Validate: projection.ValidateRowset(ErrInvalidEvidence, func(result session.Result) error {
@@ -171,8 +170,8 @@ type Result struct {
 // ErrUnsupportedCapability rejects unavailable release/source combinations.
 var ErrUnsupportedCapability = errors.New("ACL dataset requires Oracle 12c or later")
 
-// Statement selects reviewed aliases for one source, without privilege fallback.
-func Statement(options Options) (string, []any, error) {
+// InventoryStatement selects reviewed aliases for one source, without privilege fallback.
+func InventoryStatement(options Options) (string, []any, error) {
 	p, e := selectACL(options)
 	return p.sql, p.args, e
 }
@@ -266,9 +265,9 @@ func selectACL(options Options) (selection, error) {
 	return selection{sql: "SELECT " + strings.Join(expressions, ", ") + " FROM " + source + " t ORDER BY " + order, args: []any{}, schema: schema, integers: integers, provenance: Provenance{Source: source, OracleMajor: options.OracleMajor, Scope: scope, Dataset: options.Dataset}}, nil
 }
 
-// Decode validates every row; only an admitted Reader can attest transport EOF.
+// DecodeInventory validates every row; only an admitted Reader can attest transport EOF.
 // Legacy IS_GRANT/INVERT remain raw under the documented unified aliases.
-func Decode(result session.Result, options Options) (Result, error) {
+func DecodeInventory(result session.Result, options Options) (Result, error) {
 	p, e := selectACL(options)
 	if e != nil {
 		return Result{}, e
@@ -351,8 +350,8 @@ func decode(result session.Result, plan selection) (Result, error) {
 	return Result{Provenance: plan.provenance, Records: records}, nil
 }
 
-// Read executes one complete admitted read, with no privilege fallback or prefix.
-func Read(ctx context.Context, reader Reader, request Request) (Result, error) {
+// ReadInventory executes one complete admitted read, with no privilege fallback or prefix.
+func ReadInventory(ctx context.Context, reader Reader, request Request) (Result, error) {
 	plan, err := selectACL(request.Options)
 	if err != nil {
 		return Result{}, err
@@ -368,47 +367,14 @@ func Read(ctx context.Context, reader Reader, request Request) (Result, error) {
 	return facts, nil
 }
 
-// Rows returns the caller-native cursor; the caller owns Next/Scan/Err/Close,
+// InventoryRows returns the caller-native cursor; the caller owns Next/Scan/Err/Close,
 // finite budgets and session affinity. No identity or privilege changes occur.
-func Rows(ctx context.Context, q rowset.Queryer, options Options) (*sql.Rows, error) {
+//
+//oracleinfo:json InventoryJSON execute readJSON p
+func InventoryRows(ctx context.Context, q rowset.Queryer, options Options) (*sql.Rows, error) {
 	p, e := selectACL(options)
 	if e != nil {
 		return nil, e
 	}
 	return rowset.Query(ctx, q, p.sql, p.args...)
-}
-
-// JSON independently consumes/finalizes the source with finite row/byte budgets.
-// It publishes no bytes after query, terminal, close or cancellation failure.
-func JSON(ctx context.Context, q rowset.Queryer, options Options, limits rowset.Limits) (json.RawMessage, error) {
-	p, e := selectACL(options)
-	if e != nil {
-		return nil, e
-	}
-	return readJSON(ctx, q, p, limits)
-}
-
-// InventoryStatement is the named form of Statement.
-func InventoryStatement(options Options) (string, []any, error) {
-	return Statement(options)
-}
-
-// DecodeInventory is the named form of Decode.
-func DecodeInventory(result session.Result, options Options) (Result, error) {
-	return Decode(result, options)
-}
-
-// ReadInventory is the named form of Read.
-func ReadInventory(ctx context.Context, reader Reader, request Request) (Result, error) {
-	return Read(ctx, reader, request)
-}
-
-// InventoryRows is the named form of Rows.
-func InventoryRows(ctx context.Context, q rowset.Queryer, options Options) (*sql.Rows, error) {
-	return Rows(ctx, q, options)
-}
-
-// InventoryJSON is the named form of JSON.
-func InventoryJSON(ctx context.Context, q rowset.Queryer, options Options, limits rowset.Limits) (json.RawMessage, error) {
-	return JSON(ctx, q, options, limits)
 }

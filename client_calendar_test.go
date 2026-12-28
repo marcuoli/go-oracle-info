@@ -17,10 +17,12 @@ func TestDictionaryDateSelectorsUseGregorianComponents(t *testing.T) {
 				expressions []string
 				statement   func() (string, []any, error)
 			}{
-				{"users", []string{"t.LOCK_DATE", "t.EXPIRY_DATE", "t.CREATED"}, func() (string, []any, error) { return users.Statement(users.Options{OracleMajor: major}) }},
+				{"users", []string{"t.LOCK_DATE", "t.EXPIRY_DATE", "t.CREATED"}, func() (string, []any, error) { return users.InventoryStatement(users.Options{OracleMajor: major}) }},
 				{"table metadata", []string{"t.LAST_ANALYZED"}, func() (string, []any, error) { return users.TableMetadataStatement(users.Options{OracleMajor: major}) }},
-				{"database links", []string{"t.CREATED"}, func() (string, []any, error) { return dblinks.Statement(dblinks.Options{OracleMajor: major}) }},
-				{"triggers", []string{"o.LAST_DDL_TIME"}, func() (string, []any, error) { return triggers.Statement(triggers.Options{OracleMajor: major}) }},
+				{"database links", []string{"t.CREATED"}, func() (string, []any, error) { return dblinks.InventoryStatement(dblinks.Options{OracleMajor: major}) }},
+				{"triggers", []string{"o.LAST_DDL_TIME"}, func() (string, []any, error) {
+					return triggers.InventoryStatement(triggers.Options{OracleMajor: major})
+				}},
 			} {
 				t.Run(tc.name, func(t *testing.T) {
 					sql, _, err := tc.statement()

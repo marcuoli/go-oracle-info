@@ -3,7 +3,7 @@ package catalog
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
+	"github.com/marcuoli/go-oracle-info/internal/projection"
 	"slices"
 	"strings"
 
@@ -124,7 +124,7 @@ func ReadCells(ctx context.Context, reader Reader, request CellsRequest) (CellsR
 	if err != nil {
 		return CellsResult{}, err
 	}
-	if !validDatasetReader(reader) || request.Reference.Validate() != nil {
+	if !projection.ValidReader(reader) || request.Reference.Validate() != nil {
 		return CellsResult{}, ErrInvalidRequest
 	}
 	if err = datasetReadError(ctx, p, nil); err != nil {
@@ -144,22 +144,14 @@ func ReadCells(ctx context.Context, reader Reader, request CellsRequest) (CellsR
 
 // CellsRows returns the actual native cursor. Caller owns Next/Scan/Err/Close,
 // affinity, scope, complete LOB/length checks, cancellation and finite budgets.
+//
+//oracleinfo:json CellsJSON validate readDatasetJSON p decodeDatasetCells p
 func CellsRows(ctx context.Context, q rowset.Queryer, options CellsOptions) (*sql.Rows, error) {
 	p, err := cellsDatasetPlan(options)
 	if err != nil {
 		return nil, err
 	}
 	return rowset.Query(ctx, q, p.sql, p.args...)
-}
-
-// CellsJSON validates its independent complete cursor before encoding any bytes.
-// Source/layout absence, SQL NULL, native numeric kinds and ordering are retained.
-func CellsJSON(ctx context.Context, q rowset.Queryer, options CellsOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := cellsDatasetPlan(options)
-	if err != nil {
-		return nil, err
-	}
-	return readDatasetJSON(ctx, q, p, limits, func(r session.Result) error { _, err := decodeDatasetCells(r, p); return err })
 }
 
 const CellsTemplate = `SELECT {{.Instance}} AS INST_ID,

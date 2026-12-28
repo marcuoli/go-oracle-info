@@ -3,7 +3,7 @@ package storage
 import (
 	"context"
 	"database/sql/driver"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"io"
 	"strings"
@@ -160,8 +160,10 @@ func TestFileHealthCompletenessAndNativeEnvelope(t *testing.T) {
 	db, state := testsql.New(t, step, failing)
 	payload, err := FileRecoveryJSON(t.Context(), db, opts, rowset.Limits{})
 	var envelope struct {
-		Provenance Provenance
-		Data       struct{ Rows [][]any }
+		Provenance Provenance `json:"provenance"`
+		Data       struct {
+			Rows [][]any `json:"rows"`
+		} `json:"data"`
 	}
 	decodeErr := json.Unmarshal(payload, &envelope)
 	if err != nil || decodeErr != nil || !envelope.Provenance.Complete || len(envelope.Data.Rows) != 2 ||

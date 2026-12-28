@@ -3,7 +3,7 @@ package objects
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
+	"encoding/json/jsontext"
 	"fmt"
 	"strings"
 	"unicode/utf8"
@@ -218,7 +218,7 @@ func matchesObjectStatusKey(row ObjectStatusRow, keys []ObjectStatusKey) bool {
 // ReadObjectStatus reads one batch on a caller-admitted reader and returns
 // no successful prefix after query, cancellation, bounds or evidence failure.
 func ReadObjectStatus(ctx context.Context, reader Reader, request ObjectStatusRequest) (ObjectStatusResult, error) {
-	if !validDatasetReader(reader) || request.Reference.Validate() != nil {
+	if !projection.ValidReader(reader) || request.Reference.Validate() != nil {
 		return ObjectStatusResult{}, ErrInvalidRequest
 	}
 	plan, err := selectObjectStatus(request.Options)
@@ -249,6 +249,8 @@ func ReadObjectStatus(ctx context.Context, reader Reader, request ObjectStatusRe
 
 // ObjectStatusRows returns the actual native cursor. The caller owns iteration,
 // finite budgets, terminal errors and close.
+//
+//oracleinfo:json ObjectStatusJSON execute encodeObjectStatusJSON plan
 func ObjectStatusRows(ctx context.Context, q rowset.Queryer, options ObjectStatusOptions) (*sql.Rows, error) {
 	plan, err := selectObjectStatus(options)
 	if err != nil {
@@ -257,12 +259,7 @@ func ObjectStatusRows(ctx context.Context, q rowset.Queryer, options ObjectStatu
 	return rowset.Query(ctx, q, plan.sql, plan.args...)
 }
 
-// ObjectStatusJSON independently consumes and validates a complete bounded cursor.
-func ObjectStatusJSON(ctx context.Context, q rowset.Queryer, options ObjectStatusOptions, limits rowset.Limits) (json.RawMessage, error) {
-	plan, err := selectObjectStatus(options)
-	if err != nil {
-		return nil, err
-	}
+func encodeObjectStatusJSON(ctx context.Context, q rowset.Queryer, plan objectStatusSelection, limits rowset.Limits) (jsontext.Value, error) {
 	plan.provenance.Complete = true
 	payload, err := rowset.QueryEnvelopeJSON(ctx, rowset.OpenQuery(q, plan.sql, plan.args...), plan.schema, limits, rowset.EnvelopeOptions{
 		Provenance: plan.provenance,

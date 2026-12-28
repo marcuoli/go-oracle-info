@@ -3,7 +3,8 @@ package memory_test
 import (
 	"context"
 	"database/sql/driver"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"slices"
 	"testing"
@@ -242,8 +243,10 @@ func TestPGAAllocationJSONRetainsExactNumbersAndCursorFinalization(t *testing.T)
 	db, state := testsql.New(t, step)
 	payload, err := memory.PGAAllocationJSON(t.Context(), db, opts, rowset.Limits{})
 	var envelope struct {
-		Provenance memory.DatasetProvenance
-		Data       struct{ Rows [][]json.RawMessage }
+		Provenance memory.DatasetProvenance `json:"provenance"`
+		Data       struct {
+			Rows [][]jsontext.Value `json:"rows"`
+		} `json:"data"`
 	}
 	if err != nil || json.Unmarshal(payload, &envelope) != nil || !envelope.Provenance.Complete ||
 		len(envelope.Data.Rows) != 1 || len(envelope.Data.Rows[0]) != 6 ||

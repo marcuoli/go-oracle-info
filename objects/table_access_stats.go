@@ -3,7 +3,7 @@ package objects
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
+	"github.com/marcuoli/go-oracle-info/internal/projection"
 	"strconv"
 
 	"github.com/marcuoli/go-oracle-info/internal/oracleversion"
@@ -142,7 +142,7 @@ func ReadTableAccessStatsWithLimit(ctx context.Context, reader Reader, request T
 	if err != nil {
 		return TableAccessStatsResult{}, err
 	}
-	if !validDatasetReader(reader) || request.Reference.Validate() != nil {
+	if !projection.ValidReader(reader) || request.Reference.Validate() != nil {
 		return TableAccessStatsResult{}, ErrInvalidRequest
 	}
 	if err = datasetReadError(ctx, p, nil); err != nil {
@@ -161,12 +161,16 @@ func ReadTableAccessStatsWithLimit(ctx context.Context, reader Reader, request T
 }
 
 // TableAccessStatsRows returns the actual caller-owned cursor for the same SQL.
+//
+//oracleinfo:json TableAccessStatsJSON forward
 func TableAccessStatsRows(ctx context.Context, q rowset.Queryer, options TableAccessStatsOptions) (*sql.Rows, error) {
 	return TableAccessStatsRowsWithLimit(ctx, q, options, tableAccessStatsLimit)
 }
 
 // TableAccessStatsRowsWithLimit returns the actual cursor. When limit is finite,
 // the caller must check for the extra sentinel row before accepting the result.
+//
+//oracleinfo:json TableAccessStatsJSONWithLimit validate readDatasetJSON p decodeTableAccessStats p limit
 func TableAccessStatsRowsWithLimit(ctx context.Context, q rowset.Queryer, options TableAccessStatsOptions, limit int) (*sql.Rows, error) {
 	p, err := tableAccessStatsPlan(options, limit)
 	if err != nil {
@@ -177,20 +181,4 @@ func TableAccessStatsRowsWithLimit(ctx context.Context, q rowset.Queryer, option
 		return nil, &DatasetError{p.provenance.Source, err}
 	}
 	return r, nil
-}
-
-// TableAccessStatsJSON owns a separate bounded cursor and publishes only after
-// successful validation, iteration and close.
-func TableAccessStatsJSON(ctx context.Context, q rowset.Queryer, options TableAccessStatsOptions, limits rowset.Limits) (json.RawMessage, error) {
-	return TableAccessStatsJSONWithLimit(ctx, q, options, tableAccessStatsLimit, limits)
-}
-
-// TableAccessStatsJSONWithLimit preserves the selected SQL cap and separate
-// transport limits. Both must allow the result before any JSON is returned.
-func TableAccessStatsJSONWithLimit(ctx context.Context, q rowset.Queryer, options TableAccessStatsOptions, limit int, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := tableAccessStatsPlan(options, limit)
-	if err != nil {
-		return nil, err
-	}
-	return readDatasetJSON(ctx, q, p, limits, func(r session.Result) error { _, err := decodeTableAccessStats(r, p, limit); return err })
 }

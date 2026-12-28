@@ -27,7 +27,7 @@ The complete family is:
 - DecodeTablespaceQuotas(session.Result, Options) (TablespaceQuotasResult, error)
 - ReadTablespaceQuotas(context.Context, Reader, Request) (TablespaceQuotasResult, error)
 - TablespaceQuotasRows(context.Context, rowset.Queryer, Options) (*sql.Rows, error)
-- TablespaceQuotasJSON(context.Context, rowset.Queryer, Options, rowset.Limits) (json.RawMessage, error)
+- TablespaceQuotasJSON(context.Context, rowset.Queryer, Options, rowset.Limits) (jsontext.Value, error)
 
 TablespaceQuotasResult contains Provenance and Records []TablespaceQuota. The
 selected DBA_TS_QUOTAS source explicitly aliases USERNAME, TABLESPACE_NAME,

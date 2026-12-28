@@ -3,7 +3,6 @@ package storage
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"math/big"
 	"strconv"
@@ -122,22 +121,14 @@ func ReadDatabaseFiles(ctx context.Context, reader Reader, request Request) (Dat
 
 // DatabaseFilesRows returns the actual caller-owned native cursor. Its caller
 // owns Next/Scan/Err/Close, admission, deadlines and finite stream budgets.
+//
+//oracleinfo:json DatabaseFilesJSON validate readJSON plan decodeDatabaseFiles plan
 func DatabaseFilesRows(ctx context.Context, q rowset.Queryer, major int) (*sql.Rows, error) {
 	plan, err := databaseFilesPlan(major)
 	if err != nil {
 		return nil, err
 	}
 	return open(ctx, q, plan)
-}
-
-// DatabaseFilesJSON independently consumes the same source through shared
-// rowset limits and terminal/close handling. No failed prefix is returned.
-func DatabaseFilesJSON(ctx context.Context, q rowset.Queryer, major int, limits rowset.Limits) (json.RawMessage, error) {
-	plan, err := databaseFilesPlan(major)
-	if err != nil {
-		return nil, err
-	}
-	return readJSON(ctx, q, plan, limits, func(r session.Result) error { _, err := decodeDatabaseFiles(r, plan); return err })
 }
 
 // DatafileBytes sums exact visible DATAFILE allocation, excluding tempfiles,

@@ -3,7 +3,6 @@ package grants
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 
 	"github.com/marcuoli/go-oracle-session/rowset"
 	"github.com/marcuoli/go-oracle-session/session"
@@ -101,42 +100,19 @@ func decodeObjectPrivilegeGrant(row []session.Value, index map[string]int) Objec
 	}
 }
 
-// ReadObjectPrivilegeGrants reads once through the caller's admitted reader. It returns no
-// successful prefix on query, capacity, cancellation or validation failure.
-func ReadObjectPrivilegeGrants(ctx context.Context, reader Reader, request Request) (ObjectPrivilegeGrantsResult, error) {
-	return ReadObjectPrivilegeGrantsForRelease(ctx, reader, request, "")
-}
-
-// ReadObjectPrivilegeGrantsForRelease additionally accepts the observed numeric Oracle release
-// so the Oracle 12 selector can include only the available flags.
-func ReadObjectPrivilegeGrantsForRelease(ctx context.Context, reader Reader, request Request, oracleRelease string) (ObjectPrivilegeGrantsResult, error) {
-	return readClassifiedGrants(ctx, reader, ClassifiedRequest{
-		Options:   ClassifiedOptions{Options: request.Options, OracleRelease: oracleRelease},
-		Reference: request.Reference, Limits: request.Limits,
-	}, objectPrivilegeGrantsPlan, decodeObjectPrivilegeGrants)
-}
-
-// ReadObjectPrivilegeGrantsWithOptions reads a complete result with the selected classification scope.
-func ReadObjectPrivilegeGrantsWithOptions(ctx context.Context, reader Reader, request ClassifiedRequest) (ObjectPrivilegeGrantsResult, error) {
+// ReadObjectPrivilegeGrants reads a complete result with the selected classification scope.
+func ReadObjectPrivilegeGrants(ctx context.Context, reader Reader, request ClassifiedRequest) (ObjectPrivilegeGrantsResult, error) {
 	return readClassifiedGrants(ctx, reader, request, objectPrivilegeGrantsPlan, decodeObjectPrivilegeGrants)
 }
 
 // ObjectPrivilegeGrantsRows returns the actual caller-owned native cursor. The caller owns
 // iteration, error and close checks, handle affinity and finite budgets.
+//
+//oracleinfo:json ObjectPrivilegeGrantsJSON execute readJSON plan
 func ObjectPrivilegeGrantsRows(ctx context.Context, q rowset.Queryer, options ClassifiedOptions) (*sql.Rows, error) {
 	plan, err := objectPrivilegeGrantsPlan(options)
 	if err != nil {
 		return nil, err
 	}
 	return rowset.Query(ctx, q, plan.sql, plan.args...)
-}
-
-// ObjectPrivilegeGrantsJSON consumes the selected native rows within the supplied limits.
-// It returns no bytes after a query, close, capacity or validation failure.
-func ObjectPrivilegeGrantsJSON(ctx context.Context, q rowset.Queryer, options ClassifiedOptions, limits rowset.Limits) (json.RawMessage, error) {
-	plan, err := objectPrivilegeGrantsPlan(options)
-	if err != nil {
-		return nil, err
-	}
-	return readJSON(ctx, q, plan, limits)
 }

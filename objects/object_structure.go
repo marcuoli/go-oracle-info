@@ -3,7 +3,6 @@ package objects
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"strings"
 	"unicode/utf8"
 
@@ -327,7 +326,7 @@ func ReadObjectStructure(ctx context.Context, reader Reader, request ObjectStruc
 	if err != nil {
 		return ObjectStructureResult{}, err
 	}
-	if !validDatasetReader(reader) || request.Reference.Validate() != nil {
+	if !projection.ValidReader(reader) || request.Reference.Validate() != nil {
 		return ObjectStructureResult{}, ErrInvalidRequest
 	}
 	limits, err := rowset.Resolve(request.Limits)
@@ -354,22 +353,12 @@ func ReadObjectStructure(ctx context.Context, reader Reader, request ObjectStruc
 
 // ObjectStructureRows returns the caller's own native cursor. The caller must
 // check iteration and close errors before relying on the observations.
+//
+//oracleinfo:json ObjectStructureJSON validate readDatasetJSON p decodeObjectStructure p o.Scope
 func ObjectStructureRows(ctx context.Context, q rowset.Queryer, o ObjectStructureOptions) (*sql.Rows, error) {
 	p, err := objectStructurePlan(o)
 	if err != nil {
 		return nil, err
 	}
 	return scopedDictionaryRows(ctx, q, p)
-}
-
-// ObjectStructureJSON publishes a complete, validated owner-scoped envelope.
-func ObjectStructureJSON(ctx context.Context, q rowset.Queryer, o ObjectStructureOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := objectStructurePlan(o)
-	if err != nil {
-		return nil, err
-	}
-	return readDatasetJSON(ctx, q, p, limits, func(data session.Result) error {
-		_, err := decodeObjectStructure(data, p, o.Scope)
-		return err
-	})
 }

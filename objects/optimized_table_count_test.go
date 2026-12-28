@@ -16,7 +16,7 @@ func TestOptimizedTableCountStrategy(t *testing.T) {
 	ref, _ := reference.NewReference("unit", "objects", "count", 1)
 	metaRef, _ := reference.NewReference("unit", "objects", "metadata", 2)
 	base := TableCountOptions{OracleMajor: 19, Owner: "HR", Table: "MiXeD"}
-	plain, err := CountStatementWithOptions(base.Owner, base.Table, CountOptions{})
+	plain, err := CountStatement(base.Owner, base.Table, CountOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}

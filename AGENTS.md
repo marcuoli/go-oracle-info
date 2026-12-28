@@ -36,3 +36,7 @@ Applications retain non-default/explicit-name report unions and peer selection.
 Instance-wide scalar-row system parameters and qualified instance visibility are documented in [system parameter contracts](docs/system-parameters.md). Preserve the published SYSTEM_PARAMETER2 list APIs; per-member scheduling, partial coverage and report selection remain consumer-owned.
 
 The opt-in parameters.EvaluatePersistence/PersistenceJSON contract compares existing admitted effective/SPFILE observations only; see docs/parameter-persistence.md. Keep raw selectors and ModifiedSystem unchanged. Require complete fresh sources and admitted startup/scope evidence, preserve SID versus INST_ID and actual list/container identity, and retain unknown defaults/equivalence/PDB/PFILE states. Never infer guaranteed future restart behavior, fabricate native rows or add connection/host access for computed findings.
+
+## Collection companions
+
+Follow docs/companion-generation.md for every new native collection. Annotate the native cursor, generate JSON with go generate . and check in the regenerated files. Use one options-based family per fact. Retire redundant aliases and migrate call sites. Never hand-edit generated methods.

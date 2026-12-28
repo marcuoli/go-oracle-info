@@ -3,7 +3,7 @@ package sqlplan
 import (
 	"context"
 	"database/sql/driver"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"reflect"
 	"strings"
@@ -130,8 +130,8 @@ func TestSQLCacheJSONExactCountersAndLateScopeFailure(t *testing.T) {
 	db, state := testsql.New(t, step)
 	data, err := SQLCacheJSON(t.Context(), db, opt, rowset.Limits{})
 	var envelope struct {
-		Provenance SQLProvenance
-		Data       rowset.Table
+		Provenance SQLProvenance `json:"provenance"`
+		Data       rowset.Table  `json:"data"`
 	}
 	if err != nil || json.Unmarshal(data, &envelope) != nil ||
 		!envelope.Provenance.Complete || envelope.Provenance.Source != "GV$SQL" || envelope.Provenance.SQLID != performanceTestSQLID ||

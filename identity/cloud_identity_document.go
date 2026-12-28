@@ -3,7 +3,9 @@ package identity
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
+	"github.com/marcuoli/go-oracle-info/internal/projection"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -95,7 +97,7 @@ func decodeCloudIdentityDocument(result session.Result, p datasetSelection) (Clo
 		return CloudIdentityDocumentResult{}, ErrInvalidEvidence
 	}
 	characters := utf8.RuneCountInString(payload.Text)
-	if characters > cloudIdentityMaxCharacters || length.Text != strconv.Itoa(characters) || !json.Valid([]byte(payload.Text)) {
+	if characters > cloudIdentityMaxCharacters || length.Text != strconv.Itoa(characters) || !jsontext.Value(payload.Text).IsValid(jsontext.AllowDuplicateNames(true)) {
 		return CloudIdentityDocumentResult{}, ErrInvalidEvidence
 	}
 	out.Payload = payload
@@ -109,24 +111,27 @@ func decodeCloudIdentityDocument(result session.Result, p datasetSelection) (Clo
 // A valid non-object document has no named fields. Only exact unique top-level
 // array keys provide counts. The original document retains even ambiguous keys.
 func cloudIdentityDocumentCounts(payload string) (*int, *int, error) {
-	decoder := json.NewDecoder(strings.NewReader(payload))
-	decoder.UseNumber()
-	first, err := decoder.Token()
+	decoder := jsontext.NewDecoder(strings.NewReader(payload), jsontext.AllowDuplicateNames(true))
+	first, err := decoder.ReadToken()
 	if err != nil {
 		return nil, nil, ErrInvalidEvidence
 	}
-	if first != json.Delim('{') {
+	if first.Kind() != '{' {
 		return nil, nil, nil
 	}
 	var applications, dataGuard *int
 	var seenApplications, seenDataGuard bool
-	for decoder.More() {
-		field, err := decoder.Token()
-		var value json.RawMessage
-		if err != nil || decoder.Decode(&value) != nil {
+	for decoder.PeekKind() != '}' {
+		field, err := decoder.ReadToken()
+		if err != nil {
 			return nil, nil, ErrInvalidEvidence
 		}
-		switch field {
+		name := field.String() // Consume the borrowed token before reading the value.
+		value, valueErr := decoder.ReadValue()
+		if valueErr != nil {
+			return nil, nil, ErrInvalidEvidence
+		}
+		switch name {
 		case "APPLICATIONS":
 			applications = nil
 			if !seenApplications {
@@ -144,13 +149,13 @@ func cloudIdentityDocumentCounts(payload string) (*int, *int, error) {
 	return applications, dataGuard, nil
 }
 
-func cloudIdentityArrayCount(value json.RawMessage) *int {
+func cloudIdentityArrayCount(value jsontext.Value) *int {
 	// Decoder already validated this value. Only a literal array denotes a count.
 	if len(value) == 0 || value[0] != '[' {
 		return nil
 	}
-	var elements []json.RawMessage
-	if json.Unmarshal(value, &elements) != nil {
+	var elements []jsontext.Value
+	if json.Unmarshal(value, &elements, jsontext.AllowDuplicateNames(true)) != nil {
 		return nil
 	}
 	count := len(elements)
@@ -164,7 +169,7 @@ func ReadCloudIdentityDocument(ctx context.Context, reader Reader, request Cloud
 	if err != nil {
 		return CloudIdentityDocumentResult{}, err
 	}
-	if !validDatasetReader(reader) || request.Reference.Validate() != nil {
+	if !projection.ValidReader(reader) || request.Reference.Validate() != nil {
 		return CloudIdentityDocumentResult{}, ErrInvalidRequest
 	}
 	if err = datasetReadError(ctx, p, nil); err != nil {
@@ -184,6 +189,8 @@ func ReadCloudIdentityDocument(ctx context.Context, reader Reader, request Cloud
 
 // CloudIdentityDocumentRows returns the caller-native cursor including the raw
 // private document. The caller owns completeness checks, budgets and Close.
+//
+//oracleinfo:json CloudIdentityDocumentJSON validate readDatasetJSON p decodeCloudIdentityDocument p
 func CloudIdentityDocumentRows(ctx context.Context, q rowset.Queryer, options CloudIdentityOptions) (*sql.Rows, error) {
 	p, err := cloudIdentityDocumentPlan(options)
 	if err != nil {
@@ -194,17 +201,4 @@ func CloudIdentityDocumentRows(ctx context.Context, q rowset.Queryer, options Cl
 		return nil, &DatasetError{p.provenance.Source, err}
 	}
 	return rows, nil
-}
-
-// CloudIdentityDocumentJSON owns a separate bounded cursor. The result includes
-// the full caller-private document as a JSON string column, preserving its text.
-func CloudIdentityDocumentJSON(ctx context.Context, q rowset.Queryer, options CloudIdentityOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := cloudIdentityDocumentPlan(options)
-	if err != nil {
-		return nil, err
-	}
-	return readDatasetJSON(ctx, q, p, limits, func(result session.Result) error {
-		_, err := decodeCloudIdentityDocument(result, p)
-		return err
-	})
 }

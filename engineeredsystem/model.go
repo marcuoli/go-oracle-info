@@ -4,8 +4,9 @@
 package engineeredsystem
 
 import (
-	"encoding/json"
+	"encoding/json/v2"
 	"fmt"
+	"github.com/marcuoli/go-oracle-info/internal/wirejson"
 	"slices"
 	"strings"
 	"time"
@@ -127,7 +128,7 @@ type Payload struct {
 // rejected payload; base64 is an explicit byte-preserving representation.
 func (p Payload) MarshalJSON() ([]byte, error) {
 	type fields Payload
-	return json.Marshal(struct {
+	return wirejson.Marshal(struct {
 		fields
 		XMLBytes []byte `json:"xml_bytes"`
 	}{fields: fields(p), XMLBytes: []byte(p.XML)})

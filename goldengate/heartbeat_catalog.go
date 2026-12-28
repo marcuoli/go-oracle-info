@@ -3,7 +3,6 @@ package goldengate
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"strings"
 
@@ -182,22 +181,14 @@ func ReadHeartbeatCatalog(ctx context.Context, r Reader, req HeartbeatCatalogReq
 
 // HeartbeatCatalogRows returns the actual native metadata cursor. Callers own
 // Next/Scan/Err/Close, handle affinity, deadlines and finite streaming budgets.
+//
+//oracleinfo:json HeartbeatCatalogJSON execute nativeJSON p
 func HeartbeatCatalogRows(ctx context.Context, q rowset.Queryer, o HeartbeatCatalogOptions) (*sql.Rows, error) {
 	p, err := heartbeatCatalogPlan(o)
 	if err != nil {
 		return nil, err
 	}
 	return rowset.Query(ctx, q, p.sql, p.args...)
-}
-
-// HeartbeatCatalogJSON returns complete raw metadata with provenance. Unsupported
-// layouts remain metadata, not a failed/truncated catalog or guessed data query.
-func HeartbeatCatalogJSON(ctx context.Context, q rowset.Queryer, o HeartbeatCatalogOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := heartbeatCatalogPlan(o)
-	if err != nil {
-		return nil, err
-	}
-	return nativeJSON(ctx, q, p, limits)
 }
 
 // ReadNativeHeartbeatCatalog borrows the caller's native handle and delegates all

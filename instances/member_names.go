@@ -1,13 +1,16 @@
 package instances
 
 import (
+	"context"
 	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/marcuoli/go-oracle-info/internal/projection"
 	"github.com/marcuoli/go-oracle-info/parameters"
 	"github.com/marcuoli/go-oracle-session/session"
+	"github.com/marcuoli/go-sqltemplate/reference"
 )
 
 // MemberNameState describes the evidence for one reporting instance.
@@ -191,4 +194,44 @@ func memberScope(value *session.Value, major int, current int64) bool {
 func usableName(name session.Value) bool {
 	return !name.Null && name.Text != "" && utf8.ValidString(name.Text) &&
 		strings.TrimSpace(name.Text) == name.Text && strings.IndexFunc(name.Text, unicode.IsControl) < 0
+}
+
+// MemberNamesRequest requires completed visibility from this same admitted anchor.
+type MemberNamesRequest struct {
+	Visible           VisibilityResult
+	ContainerID       int64
+	Scalar, Effective reference.Reference
+}
+
+// MemberNames retains both attempts independently of the name verdicts.
+type MemberNames struct {
+	EffectiveAttempted bool
+	Names              []MemberName
+	Scalar             parameters.ScalarSystemResult
+	ScalarFailure      error `json:"-"`
+	Effective          *parameters.EffectiveResult
+}
+
+// ReadMemberNames uses the list source only on qualified scalar access denial.
+// Connection availability and retirement remain enforced by the supplied reader.
+func ReadMemberNames(ctx context.Context, r Reader, req MemberNamesRequest) (MemberNames, error) {
+	v := req.Visible
+	a := v.Provenance
+	plan, err := visibilityPlan(VisibilityOptions{OracleVersion: a.OracleVersion})
+	if err != nil || !a.Complete || a.Provenance != plan.provenance || v.State != Available || req.ContainerID < 0 || req.ContainerID != 0 && a.OracleMajor < 12 || !projection.DistinctReferences(req.Scalar, req.Effective) {
+		return MemberNames{}, ErrInvalidRequest
+	}
+	filter := parameters.Filter{Names: []string{"instance_name"}}
+	scalar, err := parameters.ReadScalarSystem(ctx, r, parameters.ScalarSystemRequest{Options: parameters.ScalarSystemOptions{OracleVersion: a.OracleVersion, Scope: parameters.ScalarSystemCurrentAndDatabase, Filter: filter}, Reference: req.Scalar})
+	out := MemberNames{Scalar: scalar, ScalarFailure: err, Names: ResolveMemberNames(v, scalar, req.ContainerID)}
+	if scalar.State != parameters.ScalarSystemInaccessible || a.OracleMajor < 11 || ctx.Err() != nil || !memberSources(v, scalar, req.ContainerID) {
+		return out, err
+	}
+	out.EffectiveAttempted = true
+	alt, err := parameters.ReadEffective(ctx, r, parameters.Request{OracleMajor: a.OracleMajor, Filter: filter, Reference: req.Effective})
+	if err == nil {
+		out.Effective = &alt
+		out.Names = ResolveEffectiveMemberNames(v, scalar, alt, req.ContainerID)
+	}
+	return out, err
 }

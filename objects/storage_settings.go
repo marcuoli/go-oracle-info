@@ -3,7 +3,6 @@ package objects
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -333,22 +332,12 @@ func ReadStorageSettings(ctx context.Context, reader Reader, request StorageSett
 }
 
 // StorageSettingsRows returns the actual native cursor. The caller owns its lifetime.
+//
+//oracleinfo:json StorageSettingsJSON validate readDatasetJSON p decodeStorageSettings p options.Scope
 func StorageSettingsRows(ctx context.Context, q rowset.Queryer, options StorageSettingsOptions) (*sql.Rows, error) {
 	p, err := storageSettingsPlan(options)
 	if err != nil {
 		return nil, err
 	}
 	return scopedDictionaryRows(ctx, q, p)
-}
-
-// StorageSettingsJSON publishes an independent complete bounded dictionary observation.
-func StorageSettingsJSON(ctx context.Context, q rowset.Queryer, options StorageSettingsOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := storageSettingsPlan(options)
-	if err != nil {
-		return nil, err
-	}
-	return readDatasetJSON(ctx, q, p, limits, func(result session.Result) error {
-		_, err := decodeStorageSettings(result, p, options.Scope)
-		return err
-	})
 }

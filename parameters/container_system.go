@@ -3,7 +3,7 @@ package parameters
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
+	"encoding/json/jsontext"
 	"errors"
 	"slices"
 	"strconv"
@@ -300,6 +300,8 @@ func ReadContainerSystem(ctx context.Context, reader Reader, request ContainerSy
 
 // ContainerSystemRows returns the actual caller-native cursor. Callers own
 // Next, Scan, Err, Close, handle affinity and finite streaming budgets.
+//
+//oracleinfo:json ContainerSystemJSON execute encodeContainerSystemJSON p
 func ContainerSystemRows(ctx context.Context, q rowset.Queryer, options ContainerSystemOptions) (*sql.Rows, error) {
 	p, err := containerSystemPlan(options)
 	if err != nil {
@@ -309,13 +311,7 @@ func ContainerSystemRows(ctx context.Context, q rowset.Queryer, options Containe
 	return rows, markContainerSystemAccess(err)
 }
 
-// ContainerSystemJSON independently consumes the same projection through the
-// shared rowset helper. Failures return nil JSON, including final byte-budget checks.
-func ContainerSystemJSON(ctx context.Context, q rowset.Queryer, options ContainerSystemOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := containerSystemPlan(options)
-	if err != nil {
-		return nil, err
-	}
+func encodeContainerSystemJSON(ctx context.Context, q rowset.Queryer, p containerSystemSelection, limits rowset.Limits) (jsontext.Value, error) {
 	invalid := &Error{Source: p.provenance.Source, cause: ErrInvalidEvidence}
 	p.evidence.Complete = true
 	payload, err := rowset.QueryEnvelopeJSON(ctx, rowset.OpenQuery(q, p.sql, p.args...), p.schema, limits, rowset.EnvelopeOptions{

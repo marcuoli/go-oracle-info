@@ -3,7 +3,7 @@ package grants
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
+	"encoding/json/jsontext"
 	"errors"
 	"slices"
 
@@ -130,6 +130,8 @@ func ReadSchemaPrivileges(ctx context.Context, reader Reader, request SchemaPriv
 }
 
 // SchemaPrivilegesRows transfers the actual cursor, iteration and close to the caller.
+//
+//oracleinfo:json SchemaPrivilegesJSON execute encodeSchemaPrivilegesJSON p o
 func SchemaPrivilegesRows(ctx context.Context, q rowset.Queryer, o SchemaPrivilegesOptions) (*sql.Rows, error) {
 	p, err := schemaPrivilegesPlan(o)
 	if err != nil {
@@ -138,12 +140,7 @@ func SchemaPrivilegesRows(ctx context.Context, q rowset.Queryer, o SchemaPrivile
 	return rowset.Query(ctx, q, p.sql, p.args...)
 }
 
-// SchemaPrivilegesJSON publishes only a fully validated, closed result.
-func SchemaPrivilegesJSON(ctx context.Context, q rowset.Queryer, o SchemaPrivilegesOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := schemaPrivilegesPlan(o)
-	if err != nil {
-		return nil, err
-	}
+func encodeSchemaPrivilegesJSON(ctx context.Context, q rowset.Queryer, p selection, o SchemaPrivilegesOptions, limits rowset.Limits) (jsontext.Value, error) {
 	payload, err := rowset.QueryEnvelopeJSON(ctx, rowset.OpenQuery(q, p.sql, p.args...), p.schema, limits, rowset.EnvelopeOptions{
 		Provenance: SchemaPrivilegesProvenance{Provenance: p.provenance, OracleVersion: o.OracleVersion, Complete: true},
 		Validate: projection.ValidateRowset(ErrInvalidEvidence, func(result session.Result) error {

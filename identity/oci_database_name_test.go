@@ -4,7 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"database/sql/driver"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"reflect"
 	"strings"
@@ -136,8 +136,8 @@ func TestOCIDatabaseNameNativeAndJSON(t *testing.T) {
 		db, state := testsql.New(t, step)
 		payload, err := OCIDatabaseNameJSON(t.Context(), db, options, rowset.Limits{})
 		var envelope struct {
-			Provenance DatasetProvenance
-			Data       rowset.Table
+			Provenance DatasetProvenance `json:"provenance"`
+			Data       rowset.Table      `json:"data"`
 		}
 		if err != nil || json.Unmarshal(payload, &envelope) != nil || !envelope.Provenance.Complete ||
 			len(envelope.Data.Columns) != 1 || envelope.Data.Columns[0].Name != "DATABASE_NAME" ||

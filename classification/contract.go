@@ -2,7 +2,7 @@ package classification
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
 	"errors"
 	"reflect"
 	"slices"
@@ -141,7 +141,7 @@ func read[T any](ctx context.Context, r Reader, req Request, p plan, decode func
 	return facts, nil
 }
 
-func readJSON[T any](ctx context.Context, q rowset.Queryer, p plan, limits rowset.Limits, decode func(session.Result, plan) (T, error)) (json.RawMessage, error) {
+func readJSON[T any](ctx context.Context, q rowset.Queryer, p plan, limits rowset.Limits, decode func(session.Result, plan) (T, error)) (jsontext.Value, error) {
 	p.provenance.Complete = true
 	payload, err := rowset.QueryEnvelopeJSON(ctx, rowset.OpenQuery(q, p.query, p.args...), p.schema, limits, rowset.EnvelopeOptions{
 		Provenance: p.provenance,

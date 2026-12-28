@@ -3,7 +3,7 @@ package parameters_test
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"reflect"
 	"strings"
@@ -179,8 +179,8 @@ func TestContainerSystemNativeRowsAndJSON(t *testing.T) {
 		t.Fatal(err)
 	}
 	var decoded struct {
-		Provenance parameters.ContainerSystemProvenance
-		Data       rowset.Table
+		Provenance parameters.ContainerSystemProvenance `json:"provenance"`
+		Data       rowset.Table                         `json:"data"`
 	}
 	if err := json.Unmarshal(data, &decoded); err != nil {
 		t.Fatal(err)

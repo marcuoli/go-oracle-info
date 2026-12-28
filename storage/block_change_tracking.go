@@ -3,7 +3,6 @@ package storage
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 
 	"github.com/marcuoli/go-oracle-session/rowset"
 	"github.com/marcuoli/go-oracle-session/session"
@@ -80,22 +79,12 @@ func ReadBlockChangeTracking(ctx context.Context, reader Reader, request Physica
 }
 
 // BlockChangeTrackingRows transfers the actual caller-native cursor.
+//
+//oracleinfo:json BlockChangeTrackingJSON validate readJSON p decodeBlockChangeTracking p
 func BlockChangeTrackingRows(ctx context.Context, q rowset.Queryer, options PhysicalFileOptions) (*sql.Rows, error) {
 	p, err := blockChangeTrackingPlan(options)
 	if err != nil {
 		return nil, err
 	}
 	return open(ctx, q, p)
-}
-
-// BlockChangeTrackingJSON independently consumes a cursor and returns complete bounded JSON.
-func BlockChangeTrackingJSON(ctx context.Context, q rowset.Queryer, options PhysicalFileOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := blockChangeTrackingPlan(options)
-	if err != nil {
-		return nil, err
-	}
-	return readJSON(ctx, q, p, limits, func(result session.Result) error {
-		_, err := decodeBlockChangeTracking(result, p)
-		return err
-	})
 }

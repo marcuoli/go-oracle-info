@@ -3,6 +3,7 @@ package identity
 import (
 	"context"
 	"database/sql"
+	"github.com/marcuoli/go-oracle-info/internal/projection"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -80,7 +81,7 @@ func pdbLoggingColumns(result session.Result, p datasetSelection, options PDBLog
 
 func readPDBLogging[T any](ctx context.Context, reader Reader, request PDBLoggingRequest, p datasetSelection, decode func(session.Result, datasetSelection, PDBLoggingOptions) (T, error)) (T, error) {
 	var zero T
-	if !validDatasetReader(reader) || request.Reference.Validate() != nil {
+	if !projection.ValidReader(reader) || request.Reference.Validate() != nil {
 		return zero, ErrInvalidRequest
 	}
 	if err := datasetReadError(ctx, p, nil); err != nil {

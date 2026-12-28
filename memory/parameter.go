@@ -3,8 +3,8 @@ package memory
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
+	"github.com/marcuoli/go-oracle-info/internal/projection"
 	"strings"
 
 	"github.com/marcuoli/go-oracle-session/rowset"
@@ -15,7 +15,7 @@ import (
 // source fallback. It neither reconnects nor retries a failed statement. A primary
 // observation remains returned if a later fallback fails, with that failure intact.
 func Collect(ctx context.Context, reader Reader, request Request) (Observation, error) {
-	if reader == nil {
+	if !projection.ValidReader(reader) {
 		return Observation{}, errors.New("configured-memory reader is required")
 	}
 	if err := ctx.Err(); err != nil {
@@ -25,7 +25,7 @@ func Collect(ctx context.Context, reader Reader, request Request) (Observation, 
 	if o.PDB.EffectiveADB {
 		return Observation{}, ErrUnsupportedScope
 	}
-	statement, err := Statement(request.Parameter, o)
+	statement, err := parameterStatement(request.Parameter, o)
 	if err != nil {
 		return Observation{}, err
 	}
@@ -43,7 +43,7 @@ func Collect(ctx context.Context, reader Reader, request Request) (Observation, 
 	}
 	observation := Observation{State: NoRows}
 	if err == nil {
-		observation, err = Decode(result, request.Parameter, o)
+		observation, err = decodeParameterValue(result, request.Parameter, o)
 	}
 	if onlyNoRows(err) {
 		err = nil
@@ -60,7 +60,7 @@ func Collect(ctx context.Context, reader Reader, request Request) (Observation, 
 		return observation, nil
 	}
 	o.PDB.EffectiveADB = true
-	statement, err = Statement(request.Parameter, o)
+	statement, err = parameterStatement(request.Parameter, o)
 	if err != nil {
 		return observation, err
 	}
@@ -75,7 +75,7 @@ func Collect(ctx context.Context, reader Reader, request Request) (Observation, 
 	if missing {
 		return observation, nil
 	}
-	effective, err := Decode(result, request.Parameter, o)
+	effective, err := decodeParameterValue(result, request.Parameter, o)
 	if cancelled := ctx.Err(); cancelled != nil {
 		return observation, errors.Join(err, cancelled)
 	}
@@ -100,14 +100,14 @@ const (
 // ErrUnsupportedScope rejects unknown releases and unadmitted container shapes.
 var ErrUnsupportedScope = errors.New("unsupported configured-memory scope")
 
-// Statement returns unannotated SQL for an admitted configured-memory scope.
+// parameterStatement returns unannotated SQL for an admitted configured-memory scope.
 // Root-discovered statements bind target_container_id; data is never interpolated.
-func Statement(parameter Parameter, o Options) (string, error) {
+func parameterStatement(parameter Parameter, o Options) (string, error) {
 	if err := validateOptions(o); err != nil {
 		return "", err
 	}
 	if o.Scope == ConnectedPDB {
-		return PDBStatement(parameter, o.PDB)
+		return DirectPDBStatement(parameter, o.PDB)
 	}
 	if o.Scope == DiscoveredPDB {
 		return pdbStatement(parameter, o.PDB, ":target_container_id", "SYS.GV_$SYSTEM_PARAMETER")
@@ -139,8 +139,8 @@ func Statement(parameter Parameter, o Options) (string, error) {
 		numeric("TO_NUMBER(SYS_CONTEXT('USERENV','INSTANCE'))") + " AS INSTANCE_ID, " + numeric(current) + " AS TARGET_CONTAINER_ID FROM (" + inner + ") WHERE SOURCE_PRIORITY=1", nil
 }
 
-// Decode validates Statement results, preserving NULL/no-row and provenance.
-func Decode(result session.Result, parameter Parameter, o Options) (Observation, error) {
+// decodeParameterValue validates parameterStatement results, preserving NULL/no-row and provenance.
+func decodeParameterValue(result session.Result, parameter Parameter, o Options) (Observation, error) {
 	if err := validateOptions(o); err != nil {
 		return Observation{}, err
 	}
@@ -205,7 +205,7 @@ func parameterPlan(parameter Parameter, options Options) (datasetSelection, erro
 	if err := datasetMajor(options.OracleMajor); err != nil {
 		return datasetSelection{}, err
 	}
-	text, err := Statement(parameter, options)
+	text, err := parameterStatement(parameter, options)
 	if err != nil {
 		return datasetSelection{}, err
 	}
@@ -220,14 +220,14 @@ func parameterPlan(parameter Parameter, options Options) (datasetSelection, erro
 	return memorySelection(text, source, parameter, options, names), nil
 }
 
-// Read selects and decodes one complete configured-memory source without
+// ReadParameter selects and decodes one complete configured-memory source without
 // fallback. Collect remains the independent-evidence/guarded-fallback property API.
-func Read(ctx context.Context, reader Reader, request SourceRequest) (Observation, error) {
+func ReadParameter(ctx context.Context, reader Reader, request SourceRequest) (Observation, error) {
 	p, err := parameterPlan(request.Parameter, request.Options)
 	if err != nil {
 		return Observation{}, err
 	}
-	if !validDatasetReader(reader) || request.Reference.Validate() != nil {
+	if !projection.ValidReader(reader) || request.Reference.Validate() != nil {
 		return Observation{}, ErrInvalidRequest
 	}
 	if err = datasetReadError(ctx, p, nil); err != nil {
@@ -240,31 +240,23 @@ func Read(ctx context.Context, reader Reader, request SourceRequest) (Observatio
 	if _, err = datasetColumns(result, p); err != nil {
 		return Observation{}, err
 	}
-	facts, err := Decode(result, request.Parameter, request.Options)
+	facts, err := decodeParameterValue(result, request.Parameter, request.Options)
 	if err = datasetReadError(ctx, p, err); err != nil {
 		return Observation{}, err
 	}
 	return facts, nil
 }
 
-// Rows returns the actual native cursor for Statement. Its caller owns every
+// ParameterRows returns the actual native cursor for ParameterStatement. Its caller owns every
 // Next/Scan/Err/Close, deadline, scope/handle-affinity and finite stream budget.
-func Rows(ctx context.Context, q rowset.Queryer, parameter Parameter, options Options) (*sql.Rows, error) {
-	p, err := parameterPlan(parameter, options)
+//
+//oracleinfo:json ParameterJSON validate readDatasetJSON p DecodeParameter opts
+func ParameterRows(ctx context.Context, q rowset.Queryer, opts ParameterOptions) (*sql.Rows, error) {
+	p, err := parameterPlan(opts.Parameter, opts.Options)
 	if err != nil {
 		return nil, err
 	}
 	return rowset.Query(ctx, q, p.sql, p.args...)
-}
-
-// JSON independently consumes/finalizes and validates one complete source.
-// It never starts an effective-source fallback or publishes a failed prefix.
-func JSON(ctx context.Context, q rowset.Queryer, parameter Parameter, options Options, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := parameterPlan(parameter, options)
-	if err != nil {
-		return nil, err
-	}
-	return readDatasetJSON(ctx, q, p, limits, func(r session.Result) error { _, err := Decode(r, parameter, options); return err })
 }
 
 // ParameterStatement selects the same scoped projection and bind values as ParameterRows.
@@ -282,20 +274,5 @@ func DecodeParameter(result session.Result, options ParameterOptions) (Observati
 	if _, err = datasetColumns(result, plan); err != nil {
 		return Observation{}, err
 	}
-	return Decode(result, options.Parameter, options.Options)
-}
-
-// ReadParameter is the named form of Read.
-func ReadParameter(ctx context.Context, reader Reader, request SourceRequest) (Observation, error) {
-	return Read(ctx, reader, request)
-}
-
-// ParameterRows is the named form of Rows.
-func ParameterRows(ctx context.Context, q rowset.Queryer, options ParameterOptions) (*sql.Rows, error) {
-	return Rows(ctx, q, options.Parameter, options.Options)
-}
-
-// ParameterJSON is the named form of JSON.
-func ParameterJSON(ctx context.Context, q rowset.Queryer, options ParameterOptions, limits rowset.Limits) (json.RawMessage, error) {
-	return JSON(ctx, q, options.Parameter, options.Options, limits)
+	return decodeParameterValue(result, options.Parameter, options.Options)
 }

@@ -3,7 +3,6 @@ package memory
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 
 	"github.com/marcuoli/go-oracle-info/internal/projection"
 	"github.com/marcuoli/go-oracle-session/rowset"
@@ -74,7 +73,7 @@ func ReadSGAAllocated(ctx context.Context, reader Reader, request SGAAllocatedRe
 	if err != nil {
 		return SGAAllocatedResult{}, err
 	}
-	if !validDatasetReader(reader) || request.Reference.Validate() != nil {
+	if !projection.ValidReader(reader) || request.Reference.Validate() != nil {
 		return SGAAllocatedResult{}, ErrInvalidRequest
 	}
 	if err = datasetReadError(ctx, p, nil); err != nil {
@@ -86,7 +85,7 @@ func ReadSGAAllocated(ctx context.Context, reader Reader, request SGAAllocatedRe
 	}
 	facts, decodeErr := decodeDatasetSGAAllocated(result, p)
 	if err = datasetReadError(ctx, p, decodeErr); err != nil {
-		return SGAAllocatedResult{}, projection.MarkDecodeError(err, decodeErr)
+		return SGAAllocatedResult{}, err
 	}
 	facts.Provenance.Complete = true
 	return facts, nil
@@ -94,6 +93,8 @@ func ReadSGAAllocated(ctx context.Context, reader Reader, request SGAAllocatedRe
 
 // SGAAllocatedRows returns the actual caller-native cursor; its caller owns
 // Next/Scan/Err/Close, affinity, cancellation and finite stream budgets.
+//
+//oracleinfo:json SGAAllocatedJSON validate readAllocationJSON p decodeDatasetSGAAllocated p
 func SGAAllocatedRows(ctx context.Context, q rowset.Queryer, options SGAAllocatedOptions) (*sql.Rows, error) {
 	p, err := sgaAllocatedPlan(options)
 	if err != nil {
@@ -104,19 +105,6 @@ func SGAAllocatedRows(ctx context.Context, q rowset.Queryer, options SGAAllocate
 		return nil, &DatasetError{p.provenance.Source, err}
 	}
 	return r, nil
-}
-
-// SGAAllocatedJSON consumes an independent complete cursor through shared rowset,
-// validates domain facts and publishes nothing on any failure or budget overflow.
-func SGAAllocatedJSON(ctx context.Context, q rowset.Queryer, options SGAAllocatedOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := sgaAllocatedPlan(options)
-	if err != nil {
-		return nil, err
-	}
-	return readAllocationJSON(ctx, q, p, limits, func(r session.Result) error {
-		_, err := decodeDatasetSGAAllocated(r, p)
-		return err
-	})
 }
 
 // SGAAllocatedSQL reads observed instance SGA allocation in rounded GiB, not configured memory.

@@ -3,7 +3,7 @@ package identity_test
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 
 	"strings"
@@ -243,5 +243,32 @@ func TestPropertyRejectsMalformedBootstrapProjection(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+func TestReuseInstanceEvidence(t *testing.T) {
+	ctx := t.Context()
+	ref := versionRefs(t).Full
+	r := &propertyReader{t: t, ctx: ctx, steps: []propertyStep{{ref: ref, statement: fullVersionSQL, result: scalarFact("VERSION", available("19.21.0.0.0"))}}}
+	v, e := identity.ReadVersionFromBootstrap(ctx, r, "11.2.0.4.0", ref)
+	if e != nil || v.Precision != identity.LegacyPrecision || len(r.calls) != 0 {
+		t.Fatal(v, e)
+	}
+	v, e = identity.ReadVersionFromBootstrap(ctx, r, "19.0.0.0.0", ref)
+	if e != nil || v.Value != "19.21.0.0.0" || len(v.Attempts) != 1 {
+		t.Fatal(v, e)
+	}
+	r.done()
+	banners := []identity.VersionBanner{{Banner: available("Oracle Database 11g Enterprise Edition Release 11.2.0.4.0 - 64bit Production")}}
+	old, e := identity.ResolveEdition("11.2.0.4.0", identity.Text{}, banners)
+	if e != nil || old.Label.Value != "Enterprise Edition" || len(old.Attempts) != 0 {
+		t.Fatal(old, e)
+	}
+	modern, e := identity.ResolveEdition(v.Value, available("SE2"), banners)
+	if e != nil || modern.Value != identity.StandardEditionFamily || modern.Code.Value != "SE2" || modern.Fallback {
+		t.Fatal(modern, e)
+	}
+	if _, e = identity.ResolveEdition(v.Value, available("invalid"), banners); !errors.Is(e, identity.ErrUnknownEdition) {
+		t.Fatal(e)
 	}
 }

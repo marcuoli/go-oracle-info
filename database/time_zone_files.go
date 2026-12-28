@@ -3,7 +3,6 @@ package database
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 
 	"github.com/marcuoli/go-oracle-info/internal/numeric"
 	"github.com/marcuoli/go-oracle-info/internal/oracleversion"
@@ -117,7 +116,7 @@ func ReadTimeZoneFiles(ctx context.Context, reader Reader, request TimeZoneFiles
 	if err != nil {
 		return TimeZoneFilesResult{}, err
 	}
-	if !validDatasetReader(reader) || request.Reference.Validate() != nil {
+	if !projection.ValidReader(reader) || request.Reference.Validate() != nil {
 		return TimeZoneFilesResult{}, ErrInvalidRequest
 	}
 	limits, err := rowset.Resolve(request.Limits)
@@ -143,6 +142,8 @@ func ReadTimeZoneFiles(ctx context.Context, reader Reader, request TimeZoneFiles
 }
 
 // TimeZoneFilesRows transfers the caller-native cursor.
+//
+//oracleinfo:json TimeZoneFilesJSON validate readDatasetJSON p decodeTimeZoneFiles p
 func TimeZoneFilesRows(ctx context.Context, q rowset.Queryer, options TimeZoneFilesOptions) (*sql.Rows, error) {
 	p, err := timeZoneFilesPlan(options)
 	if err != nil {
@@ -153,16 +154,4 @@ func TimeZoneFilesRows(ctx context.Context, q rowset.Queryer, options TimeZoneFi
 		return nil, &DatasetError{p.provenance.Source, err}
 	}
 	return rows, nil
-}
-
-// TimeZoneFilesJSON consumes a separate complete bounded cursor.
-func TimeZoneFilesJSON(ctx context.Context, q rowset.Queryer, options TimeZoneFilesOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := timeZoneFilesPlan(options)
-	if err != nil {
-		return nil, err
-	}
-	return readDatasetJSON(ctx, q, p, limits, func(r session.Result) error {
-		_, err := decodeTimeZoneFiles(r, p)
-		return err
-	})
 }

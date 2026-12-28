@@ -2,7 +2,7 @@ package storage
 
 import (
 	"database/sql/driver"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"io"
 	"strings"
@@ -162,8 +162,10 @@ func TestPhysicalFileJSONKeepsEmptyNullableAndFailuresDistinct(t *testing.T) {
 	closeFailure.CloseErr = io.ErrUnexpectedEOF
 	db, state := testsql.New(t, empty, step, closeFailure)
 	var envelope struct {
-		Provenance Provenance
-		Data       struct{ Rows [][]any }
+		Provenance Provenance `json:"provenance"`
+		Data       struct {
+			Rows [][]any `json:"rows"`
+		} `json:"data"`
 	}
 	got, err := FlashbackLogFilesJSON(t.Context(), db, opts, rowset.Limits{})
 	if err != nil || json.Unmarshal(got, &envelope) != nil || envelope.Data.Rows == nil ||

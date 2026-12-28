@@ -3,7 +3,6 @@ package objects
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"strings"
 
 	"github.com/marcuoli/go-oracle-info/internal/numeric"
@@ -118,7 +117,7 @@ func ReadRecycleBinCounts(ctx context.Context, reader Reader, request RecycleBin
 	if err != nil {
 		return RecycleBinCountsResult{}, err
 	}
-	if !validDatasetReader(reader) || request.Reference.Validate() != nil {
+	if !projection.ValidReader(reader) || request.Reference.Validate() != nil {
 		return RecycleBinCountsResult{}, ErrInvalidRequest
 	}
 	limits, err := rowset.Resolve(request.Limits)
@@ -144,6 +143,8 @@ func ReadRecycleBinCounts(ctx context.Context, reader Reader, request RecycleBin
 }
 
 // RecycleBinCountsRows transfers the caller-native cursor.
+//
+//oracleinfo:json RecycleBinCountsJSON validate readDatasetJSON p decodeRecycleBinCounts p
 func RecycleBinCountsRows(ctx context.Context, q rowset.Queryer, options RecycleBinCountsOptions) (*sql.Rows, error) {
 	p, err := recycleBinCountsPlan(options)
 	if err != nil {
@@ -154,16 +155,4 @@ func RecycleBinCountsRows(ctx context.Context, q rowset.Queryer, options Recycle
 		return nil, &DatasetError{p.provenance.Source, err}
 	}
 	return rows, nil
-}
-
-// RecycleBinCountsJSON consumes a separate complete bounded cursor.
-func RecycleBinCountsJSON(ctx context.Context, q rowset.Queryer, options RecycleBinCountsOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := recycleBinCountsPlan(options)
-	if err != nil {
-		return nil, err
-	}
-	return readDatasetJSON(ctx, q, p, limits, func(r session.Result) error {
-		_, err := decodeRecycleBinCounts(r, p)
-		return err
-	})
 }

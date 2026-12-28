@@ -2,7 +2,7 @@ package dataguard
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
 	"errors"
 	"io"
 	"testing"
@@ -27,55 +27,55 @@ func TestCompleteReaderAndJSONCompanions(t *testing.T) {
 	progress := ArchiveProgressOptions{ResetlogsChange: "18446744073709551616", ResetlogsTime: "2026-11-18T00:00:00"}
 	cases := []struct {
 		read func(context.Context, Reader) (Provenance, int, error)
-		json func(context.Context, rowset.Queryer, rowset.Limits) (json.RawMessage, error)
+		json func(context.Context, rowset.Queryer, rowset.Limits) (jsontext.Value, error)
 	}{
 		{func(c context.Context, r Reader) (Provenance, int, error) {
 			f, e := ReadDatabaseContext(c, r, DatabaseContextRequest{OracleVersion: request.OracleVersion, Reference: ref})
 			return f.Provenance, len(f.Rows), e
-		}, func(c context.Context, q rowset.Queryer, l rowset.Limits) (json.RawMessage, error) {
+		}, func(c context.Context, q rowset.Queryer, l rowset.Limits) (jsontext.Value, error) {
 			return DatabaseContextJSON(c, q, request.OracleVersion, l)
 		}},
 		{func(c context.Context, r Reader) (Provenance, int, error) {
 			f, e := ReadStandbyLogs(c, r, request)
 			return f.Provenance, len(f.Rows), e
-		}, func(c context.Context, q rowset.Queryer, l rowset.Limits) (json.RawMessage, error) {
-			return StandbyLogsJSON(c, q, request.OracleVersion, Filter{}, l)
+		}, func(c context.Context, q rowset.Queryer, l rowset.Limits) (jsontext.Value, error) {
+			return StandbyLogsJSON(c, q, ScopeOptions{OracleVersion: request.OracleVersion, Filter: Filter{}}, l)
 		}},
 		{func(c context.Context, r Reader) (Provenance, int, error) {
 			f, e := ReadProcesses(c, r, request)
 			return f.Provenance, len(f.Rows), e
-		}, func(c context.Context, q rowset.Queryer, l rowset.Limits) (json.RawMessage, error) {
-			return ProcessesJSON(c, q, request.OracleVersion, Filter{}, l)
+		}, func(c context.Context, q rowset.Queryer, l rowset.Limits) (jsontext.Value, error) {
+			return ProcessesJSON(c, q, ScopeOptions{OracleVersion: request.OracleVersion, Filter: Filter{}}, l)
 		}},
 		{func(c context.Context, r Reader) (Provenance, int, error) {
 			f, e := ReadRecoveryProgress(c, r, request)
 			return f.Provenance, len(f.Rows), e
-		}, func(c context.Context, q rowset.Queryer, l rowset.Limits) (json.RawMessage, error) {
-			return RecoveryProgressJSON(c, q, request.OracleVersion, Filter{}, l)
+		}, func(c context.Context, q rowset.Queryer, l rowset.Limits) (jsontext.Value, error) {
+			return RecoveryProgressJSON(c, q, ScopeOptions{OracleVersion: request.OracleVersion, Filter: Filter{}}, l)
 		}},
 		{func(c context.Context, r Reader) (Provenance, int, error) {
 			f, e := ReadArchiveGaps(c, r, request)
 			return f.Provenance, len(f.Rows), e
-		}, func(c context.Context, q rowset.Queryer, l rowset.Limits) (json.RawMessage, error) {
-			return ArchiveGapsJSON(c, q, request.OracleVersion, Filter{}, l)
+		}, func(c context.Context, q rowset.Queryer, l rowset.Limits) (jsontext.Value, error) {
+			return ArchiveGapsJSON(c, q, ScopeOptions{OracleVersion: request.OracleVersion, Filter: Filter{}}, l)
 		}},
 		{func(c context.Context, r Reader) (Provenance, int, error) {
 			f, e := ReadArchiveDestinations(c, r, request)
 			return f.Provenance, len(f.Rows), e
-		}, func(c context.Context, q rowset.Queryer, l rowset.Limits) (json.RawMessage, error) {
-			return ArchiveDestinationsJSON(c, q, request.OracleVersion, Filter{}, l)
+		}, func(c context.Context, q rowset.Queryer, l rowset.Limits) (jsontext.Value, error) {
+			return ArchiveDestinationsJSON(c, q, ScopeOptions{OracleVersion: request.OracleVersion, Filter: Filter{}}, l)
 		}},
 		{func(c context.Context, r Reader) (Provenance, int, error) {
 			f, e := ReadArchiveDestinationStatus(c, r, request)
 			return f.Provenance, len(f.Rows), e
-		}, func(c context.Context, q rowset.Queryer, l rowset.Limits) (json.RawMessage, error) {
-			return ArchiveDestinationStatusJSON(c, q, request.OracleVersion, Filter{}, l)
+		}, func(c context.Context, q rowset.Queryer, l rowset.Limits) (jsontext.Value, error) {
+			return ArchiveDestinationStatusJSON(c, q, ScopeOptions{OracleVersion: request.OracleVersion, Filter: Filter{}}, l)
 		}},
 		{func(c context.Context, r Reader) (Provenance, int, error) {
 			f, e := ReadArchiveProgress(c, r, ArchiveProgressRequest{OracleVersion: request.OracleVersion, Reference: ref, Filter: progress})
 			return f.Provenance, len(f.Rows), e
-		}, func(c context.Context, q rowset.Queryer, l rowset.Limits) (json.RawMessage, error) {
-			return ArchiveProgressJSON(c, q, request.OracleVersion, progress, l)
+		}, func(c context.Context, q rowset.Queryer, l rowset.Limits) (jsontext.Value, error) {
+			return ArchiveProgressJSON(c, q, ArchiveProgressSourceOptions{OracleVersion: request.OracleVersion, Filter: progress}, l)
 		}},
 	}
 	for i, p := range allPlans(t) {
@@ -129,7 +129,7 @@ func TestCompleteReaderAndJSONCompanions(t *testing.T) {
 					db, state := testsql.New(t, step)
 					payload, err := tc.json(ctx, db, limits)
 					if failure == "valid" {
-						if err != nil || !json.Valid(payload) || state.Closed() != 1 {
+						if err != nil || !jsontext.Value(payload).IsValid() || state.Closed() != 1 {
 							t.Fatalf("valid companion rejected: %s %v", payload, err)
 						}
 						return
@@ -162,11 +162,11 @@ func TestTypedFieldsPreserveExactNumbersNullAndSourceSemantics(t *testing.T) {
 			r.Rows[0][i] = v("2")
 		}
 	}
-	f, err := DecodeStandbyLogs(r, "23.26.1.0.0", Filter{Instances: []int64{7}})
+	f, err := DecodeStandbyLogs(r, ScopeOptions{OracleVersion: "23.26.1.0.0", Filter: Filter{Instances: []int64{7}}})
 	if err != nil || f.Provenance.Complete || len(f.Rows) != 1 || f.Rows[0].DBID.Text != "UNASSIGNED" || f.Rows[0].FirstChange.Text != "18446744073709551616" || f.Rows[0].GroupNumber.Text != "2" || !f.Rows[0].LastTime.Null || f.Rows[0].Archived.Text != "YES" {
 		t.Fatalf("changed raw SRL source: %+v %v", f, err)
 	}
-	if _, err = DecodeStandbyLogs(r, "23.26.1.0.0", Filter{Instances: []int64{2}}); !errors.Is(err, ErrInvalidEvidence) {
+	if _, err = DecodeStandbyLogs(r, ScopeOptions{OracleVersion: "23.26.1.0.0", Filter: Filter{Instances: []int64{2}}}); !errors.Is(err, ErrInvalidEvidence) {
 		t.Fatalf("other reporter admitted: %v", err)
 	}
 	p, _ = recoveryProgressPlan("19.32.0.0.0", Filter{})
@@ -179,7 +179,7 @@ func TestTypedFieldsPreserveExactNumbersNullAndSourceSemantics(t *testing.T) {
 			r.Rows[0][i] = v("1.234567E+20")
 		}
 	}
-	recovery, err := DecodeRecoveryProgress(r, "19.32.0.0.0", Filter{})
+	recovery, err := DecodeRecoveryProgress(r, ScopeOptions{OracleVersion: "19.32.0.0.0", Filter: Filter{}})
 	if err != nil || recovery.Rows[0].Sofar.Text != "0.125" || recovery.Rows[0].Total.Text != "1.234567E+20" {
 		t.Fatalf("lost numeric meaning: %+v %v", recovery, err)
 	}

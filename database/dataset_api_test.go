@@ -4,9 +4,11 @@ import (
 	"context"
 	"database/sql"
 	"database/sql/driver"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"github.com/marcuoli/go-oracle-info/internal/testsql"
+	"github.com/marcuoli/go-oracle-info/memory"
+	"github.com/marcuoli/go-oracle-info/storage"
 	"github.com/marcuoli/go-oracle-session/rowset"
 	"github.com/marcuoli/go-oracle-session/session"
 	"github.com/marcuoli/go-sqltemplate/reference"
@@ -94,11 +96,11 @@ func TestDatasetConfigurationCompleteAPI(t *testing.T) {
 		t.Fatal(string(payload), err)
 	}
 	var document struct {
-		Provenance DatasetProvenance
+		Provenance DatasetProvenance `json:"provenance"`
 		Data       struct {
-			Columns []rowset.Column
-			Rows    [][]any
-		}
+			Columns []rowset.Column `json:"columns"`
+			Rows    [][]any         `json:"rows"`
+		} `json:"data"`
 	}
 	if err = json.Unmarshal(payload, &document); err != nil || !document.Provenance.Complete || !reflect.DeepEqual(document.Data.Rows, [][]any{{"TRUE"}}) {
 		t.Fatal(string(payload), document, err)
@@ -209,11 +211,11 @@ func TestDatasetEndianCompleteAPI(t *testing.T) {
 		t.Fatal(string(payload), err)
 	}
 	var document struct {
-		Provenance DatasetProvenance
+		Provenance DatasetProvenance `json:"provenance"`
 		Data       struct {
-			Columns []rowset.Column
-			Rows    [][]any
-		}
+			Columns []rowset.Column `json:"columns"`
+			Rows    [][]any         `json:"rows"`
+		} `json:"data"`
 	}
 	if err = json.Unmarshal(payload, &document); err != nil || !document.Provenance.Complete || !reflect.DeepEqual(document.Data.Rows, [][]any{{"Little"}}) {
 		t.Fatal(string(payload), document, err)
@@ -324,11 +326,11 @@ func TestDatasetCharacterSetCompleteAPI(t *testing.T) {
 		t.Fatal(string(payload), err)
 	}
 	var document struct {
-		Provenance DatasetProvenance
+		Provenance DatasetProvenance `json:"provenance"`
 		Data       struct {
-			Columns []rowset.Column
-			Rows    [][]any
-		}
+			Columns []rowset.Column `json:"columns"`
+			Rows    [][]any         `json:"rows"`
+		} `json:"data"`
 	}
 	if err = json.Unmarshal(payload, &document); err != nil || !document.Provenance.Complete || !reflect.DeepEqual(document.Data.Rows, [][]any{{"AL32UTF8"}}) {
 		t.Fatal(string(payload), document, err)
@@ -439,11 +441,11 @@ func TestDatasetCPUCountCompleteAPI(t *testing.T) {
 		t.Fatal(string(payload), err)
 	}
 	var document struct {
-		Provenance DatasetProvenance
+		Provenance DatasetProvenance `json:"provenance"`
 		Data       struct {
-			Columns []rowset.Column
-			Rows    [][]any
-		}
+			Columns []rowset.Column `json:"columns"`
+			Rows    [][]any         `json:"rows"`
+		} `json:"data"`
 	}
 	if err = json.Unmarshal(payload, &document); err != nil || !document.Provenance.Complete || !reflect.DeepEqual(document.Data.Rows, [][]any{{"8"}}) {
 		t.Fatal(string(payload), document, err)
@@ -554,11 +556,11 @@ func TestDatasetProductsCompleteAPI(t *testing.T) {
 		t.Fatal(string(payload), err)
 	}
 	var document struct {
-		Provenance DatasetProvenance
+		Provenance DatasetProvenance `json:"provenance"`
 		Data       struct {
-			Columns []rowset.Column
-			Rows    [][]any
-		}
+			Columns []rowset.Column `json:"columns"`
+			Rows    [][]any         `json:"rows"`
+		} `json:"data"`
 	}
 	if err = json.Unmarshal(payload, &document); err != nil || !document.Provenance.Complete || !reflect.DeepEqual(document.Data.Rows, [][]any{{"XDB"}}) {
 		t.Fatal(string(payload), document, err)
@@ -607,13 +609,13 @@ func TestDatasetProductsCompleteAPI(t *testing.T) {
 }
 
 func TestDatasetDatafileSizeCompleteAPI(t *testing.T) {
-	options := DatafileSizeOptions{OracleMajor: 19}
-	ref, _ := reference.NewReference("unit", "database", "DatafileSize", 1)
+	options := storage.DatafileSizeOptions{OracleMajor: 19}
+	ref, _ := reference.NewReference("unit", "storage", "DatafileSize", 1)
 	cols := []string{"VALUE"}
 	values := []driver.Value{nil}
 	input := session.Result{Columns: cols, Rows: [][]session.Value{{{Null: true}}}}
-	decoded, err := DecodeDatafileSize(input, options)
-	if err != nil || len(decoded.Rows) != 1 || decoded.Provenance.Complete || !reflect.DeepEqual(decoded.Rows[0], DatafileSizeRow{GiB: session.Value{Null: true}}) {
+	decoded, err := storage.DecodeDatafileSize(input, options)
+	if err != nil || len(decoded.Rows) != 1 || decoded.Provenance.Complete || !reflect.DeepEqual(decoded.Rows[0], storage.DatafileSizeRow{GiB: session.Value{Null: true}}) {
 		t.Fatal(decoded, err)
 	}
 	calls := 0
@@ -624,39 +626,39 @@ func TestDatasetDatafileSizeCompleteAPI(t *testing.T) {
 		}
 		return input, nil
 	})
-	facts, err := ReadDatafileSize(t.Context(), reader, DatafileSizeRequest{Options: options, Reference: ref})
+	facts, err := storage.ReadDatafileSize(t.Context(), reader, storage.DatafileSizeRequest{Options: options, Reference: ref})
 	if err != nil || !facts.Provenance.Complete || calls != 1 || !reflect.DeepEqual(facts.Rows, decoded.Rows) {
 		t.Fatal(facts, err, calls)
 	}
 	bad := input
 	bad.Rows = [][]session.Value{input.Rows[0], make([]session.Value, len(cols)+1)}
-	got, err := DecodeDatafileSize(bad, options)
-	if !errors.Is(err, ErrInvalidEvidence) || got.Rows != nil {
+	got, err := storage.DecodeDatafileSize(bad, options)
+	if !errors.Is(err, storage.ErrInvalidEvidence) || got.Rows != nil {
 		t.Fatal(got, err)
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	reader = func(context.Context, session.Statement) (session.Result, error) { cancel(); return input, nil }
-	got, err = ReadDatafileSize(ctx, reader, DatafileSizeRequest{Options: options, Reference: ref})
+	got, err = storage.ReadDatafileSize(ctx, reader, storage.DatafileSizeRequest{Options: options, Reference: ref})
 	if !errors.Is(err, context.Canceled) || got.Rows != nil {
 		t.Fatal(got, err)
 	}
 	cause := errors.New("private driver detail")
 	reader = func(context.Context, session.Statement) (session.Result, error) { return input, cause }
-	got, err = ReadDatafileSize(t.Context(), reader, DatafileSizeRequest{Options: options, Reference: ref})
+	got, err = storage.ReadDatafileSize(t.Context(), reader, storage.DatafileSizeRequest{Options: options, Reference: ref})
 	if !errors.Is(err, cause) || got.Rows != nil {
 		t.Fatal(got, err)
 	}
 	options.OracleMajor = 10
 	calls = 0
 	reader = func(context.Context, session.Statement) (session.Result, error) { calls++; return input, nil }
-	_, err = ReadDatafileSize(t.Context(), reader, DatafileSizeRequest{Options: options, Reference: ref})
-	if !errors.Is(err, ErrUnsupportedVersion) || calls != 0 {
+	_, err = storage.ReadDatafileSize(t.Context(), reader, storage.DatafileSizeRequest{Options: options, Reference: ref})
+	if !errors.Is(err, storage.ErrUnsupportedVersion) || calls != 0 {
 		t.Fatal(err, calls)
 	}
 	options.OracleMajor = 19
 	db, state := testsql.New(t, testsql.Step{Columns: cols, Values: [][]driver.Value{values}})
 	spy := &datasetSpy{db: db}
-	cursor, err := DatafileSizeRows(t.Context(), spy, options)
+	cursor, err := storage.DatafileSizeRows(t.Context(), spy, options)
 	if err != nil || cursor != spy.last || state.Closed() != 0 || !cursor.Next() {
 		t.Fatal(cursor, err)
 	}
@@ -664,16 +666,16 @@ func TestDatasetDatafileSizeCompleteAPI(t *testing.T) {
 		t.Fatal(err, state.Closed())
 	}
 	db, state = testsql.New(t, testsql.Step{Columns: cols, Values: [][]driver.Value{values}})
-	payload, err := DatafileSizeJSON(t.Context(), db, options, rowset.Limits{})
+	payload, err := storage.DatafileSizeJSON(t.Context(), db, options, rowset.Limits{})
 	if err != nil || state.Closed() != 1 {
 		t.Fatal(string(payload), err)
 	}
 	var document struct {
-		Provenance DatasetProvenance
+		Provenance storage.Provenance `json:"provenance"`
 		Data       struct {
-			Columns []rowset.Column
-			Rows    [][]any
-		}
+			Columns []rowset.Column `json:"columns"`
+			Rows    [][]any         `json:"rows"`
+		} `json:"data"`
 	}
 	if err = json.Unmarshal(payload, &document); err != nil || !document.Provenance.Complete || !reflect.DeepEqual(document.Data.Rows, [][]any{{nil}}) {
 		t.Fatal(string(payload), document, err)
@@ -681,27 +683,27 @@ func TestDatasetDatafileSizeCompleteAPI(t *testing.T) {
 
 	calls = 0
 	reader = func(context.Context, session.Statement) (session.Result, error) { calls++; return input, nil }
-	_, err = ReadDatafileSize(t.Context(), reader, DatafileSizeRequest{Options: options})
-	if !errors.Is(err, ErrInvalidRequest) || calls != 0 {
+	_, err = storage.ReadDatafileSize(t.Context(), reader, storage.DatafileSizeRequest{Options: options})
+	if !errors.Is(err, storage.ErrInvalidRequest) || calls != 0 {
 		t.Fatal("invalid reference executed SQL", err, calls)
 	}
 	for _, major := range []int{9, 11, 18, 26} {
 		options.OracleMajor = major
 		db, state = testsql.New(t)
-		b, err := DatafileSizeJSON(t.Context(), db, options, rowset.Limits{})
-		if !errors.Is(err, ErrUnsupportedVersion) || b != nil || len(state.Calls()) != 0 {
+		b, err := storage.DatafileSizeJSON(t.Context(), db, options, rowset.Limits{})
+		if !errors.Is(err, storage.ErrUnsupportedVersion) || b != nil || len(state.Calls()) != 0 {
 			t.Fatal("unsupported JSON issued SQL", major, err)
 		}
 	}
 	options.OracleMajor = 19
 	exact := len(payload)
 	db, _ = testsql.New(t, testsql.Step{Columns: cols, Values: [][]driver.Value{values}})
-	same, err := DatafileSizeJSON(t.Context(), db, options, rowset.Limits{MaxBytes: exact})
+	same, err := storage.DatafileSizeJSON(t.Context(), db, options, rowset.Limits{MaxBytes: exact})
 	if err != nil || !reflect.DeepEqual(same, payload) {
 		t.Fatal("exact final envelope budget", string(same), err)
 	}
 	db, _ = testsql.New(t, testsql.Step{Columns: cols, Values: [][]driver.Value{values}})
-	short, err := DatafileSizeJSON(t.Context(), db, options, rowset.Limits{MaxBytes: exact - 1})
+	short, err := storage.DatafileSizeJSON(t.Context(), db, options, rowset.Limits{MaxBytes: exact - 1})
 	if !errors.Is(err, rowset.ErrCapacity) || short != nil {
 		t.Fatal("final envelope overflow", string(short), err)
 	}
@@ -713,7 +715,7 @@ func TestDatasetDatafileSizeCompleteAPI(t *testing.T) {
 	}{{"terminal", testsql.Step{Columns: cols, Values: [][]driver.Value{values}, NextErr: context.DeadlineExceeded}, rowset.Limits{}, context.DeadlineExceeded}, {"close", testsql.Step{Columns: cols, Values: [][]driver.Value{values}, CloseErr: context.DeadlineExceeded}, rowset.Limits{}, context.DeadlineExceeded}, {"rows", testsql.Step{Columns: cols, Values: [][]driver.Value{values, values}}, rowset.Limits{MaxRows: 1}, rowset.ErrCapacity}, {"bytes", testsql.Step{Columns: cols, Values: [][]driver.Value{values}}, rowset.Limits{MaxBytes: 8}, rowset.ErrCapacity}} {
 		t.Run(failure.name, func(t *testing.T) {
 			db, _ := testsql.New(t, failure.step)
-			b, err := DatafileSizeJSON(t.Context(), db, options, failure.limits)
+			b, err := storage.DatafileSizeJSON(t.Context(), db, options, failure.limits)
 			if !errors.Is(err, failure.want) || b != nil {
 				t.Fatal(string(b), err)
 			}
@@ -722,13 +724,13 @@ func TestDatasetDatafileSizeCompleteAPI(t *testing.T) {
 }
 
 func TestDatasetStorageCompleteAPI(t *testing.T) {
-	options := StorageOptions{OracleMajor: 19}
-	ref, _ := reference.NewReference("unit", "database", "Storage", 1)
+	options := storage.FileNamesOptions{OracleMajor: 19}
+	ref, _ := reference.NewReference("unit", "storage", "FileNames", 1)
 	cols := []string{"FILE_NAME", "FILE_KIND"}
 	values := []driver.Value{"+DATA/db/file", "DATAFILE"}
 	input := session.Result{Columns: cols, Rows: [][]session.Value{{{Text: "+DATA/db/file"}, {Text: "DATAFILE"}}}}
-	decoded, err := DecodeStorage(input, options)
-	if err != nil || len(decoded.Rows) != 1 || decoded.Provenance.Complete || !reflect.DeepEqual(decoded.Rows[0], StorageRow{FileName: session.Value{Text: "+DATA/db/file"}, Kind: session.Value{Text: "DATAFILE"}}) {
+	decoded, err := storage.DecodeFileNames(input, options)
+	if err != nil || len(decoded.Rows) != 1 || decoded.Provenance.Complete || !reflect.DeepEqual(decoded.Rows[0], storage.FileNamesRow{FileName: session.Value{Text: "+DATA/db/file"}, Kind: session.Value{Text: "DATAFILE"}}) {
 		t.Fatal(decoded, err)
 	}
 	calls := 0
@@ -739,39 +741,39 @@ func TestDatasetStorageCompleteAPI(t *testing.T) {
 		}
 		return input, nil
 	})
-	facts, err := ReadStorage(t.Context(), reader, StorageRequest{Options: options, Reference: ref})
+	facts, err := storage.ReadFileNames(t.Context(), reader, storage.FileNamesRequest{Options: options, Reference: ref})
 	if err != nil || !facts.Provenance.Complete || calls != 1 || !reflect.DeepEqual(facts.Rows, decoded.Rows) {
 		t.Fatal(facts, err, calls)
 	}
 	bad := input
 	bad.Rows = [][]session.Value{input.Rows[0], make([]session.Value, len(cols)+1)}
-	got, err := DecodeStorage(bad, options)
-	if !errors.Is(err, ErrInvalidEvidence) || got.Rows != nil {
+	got, err := storage.DecodeFileNames(bad, options)
+	if !errors.Is(err, storage.ErrInvalidEvidence) || got.Rows != nil {
 		t.Fatal(got, err)
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	reader = func(context.Context, session.Statement) (session.Result, error) { cancel(); return input, nil }
-	got, err = ReadStorage(ctx, reader, StorageRequest{Options: options, Reference: ref})
+	got, err = storage.ReadFileNames(ctx, reader, storage.FileNamesRequest{Options: options, Reference: ref})
 	if !errors.Is(err, context.Canceled) || got.Rows != nil {
 		t.Fatal(got, err)
 	}
 	cause := errors.New("private driver detail")
 	reader = func(context.Context, session.Statement) (session.Result, error) { return input, cause }
-	got, err = ReadStorage(t.Context(), reader, StorageRequest{Options: options, Reference: ref})
+	got, err = storage.ReadFileNames(t.Context(), reader, storage.FileNamesRequest{Options: options, Reference: ref})
 	if !errors.Is(err, cause) || got.Rows != nil {
 		t.Fatal(got, err)
 	}
 	options.OracleMajor = 10
 	calls = 0
 	reader = func(context.Context, session.Statement) (session.Result, error) { calls++; return input, nil }
-	_, err = ReadStorage(t.Context(), reader, StorageRequest{Options: options, Reference: ref})
-	if !errors.Is(err, ErrUnsupportedVersion) || calls != 0 {
+	_, err = storage.ReadFileNames(t.Context(), reader, storage.FileNamesRequest{Options: options, Reference: ref})
+	if !errors.Is(err, storage.ErrUnsupportedVersion) || calls != 0 {
 		t.Fatal(err, calls)
 	}
 	options.OracleMajor = 19
 	db, state := testsql.New(t, testsql.Step{Columns: cols, Values: [][]driver.Value{values}})
 	spy := &datasetSpy{db: db}
-	cursor, err := StorageRows(t.Context(), spy, options)
+	cursor, err := storage.FileNamesRows(t.Context(), spy, options)
 	if err != nil || cursor != spy.last || state.Closed() != 0 || !cursor.Next() {
 		t.Fatal(cursor, err)
 	}
@@ -779,16 +781,16 @@ func TestDatasetStorageCompleteAPI(t *testing.T) {
 		t.Fatal(err, state.Closed())
 	}
 	db, state = testsql.New(t, testsql.Step{Columns: cols, Values: [][]driver.Value{values}})
-	payload, err := StorageJSON(t.Context(), db, options, rowset.Limits{})
+	payload, err := storage.FileNamesJSON(t.Context(), db, options, rowset.Limits{})
 	if err != nil || state.Closed() != 1 {
 		t.Fatal(string(payload), err)
 	}
 	var document struct {
-		Provenance DatasetProvenance
+		Provenance storage.Provenance `json:"provenance"`
 		Data       struct {
-			Columns []rowset.Column
-			Rows    [][]any
-		}
+			Columns []rowset.Column `json:"columns"`
+			Rows    [][]any         `json:"rows"`
+		} `json:"data"`
 	}
 	if err = json.Unmarshal(payload, &document); err != nil || !document.Provenance.Complete || !reflect.DeepEqual(document.Data.Rows, [][]any{{"+DATA/db/file", "DATAFILE"}}) {
 		t.Fatal(string(payload), document, err)
@@ -796,27 +798,27 @@ func TestDatasetStorageCompleteAPI(t *testing.T) {
 
 	calls = 0
 	reader = func(context.Context, session.Statement) (session.Result, error) { calls++; return input, nil }
-	_, err = ReadStorage(t.Context(), reader, StorageRequest{Options: options})
-	if !errors.Is(err, ErrInvalidRequest) || calls != 0 {
+	_, err = storage.ReadFileNames(t.Context(), reader, storage.FileNamesRequest{Options: options})
+	if !errors.Is(err, storage.ErrInvalidRequest) || calls != 0 {
 		t.Fatal("invalid reference executed SQL", err, calls)
 	}
 	for _, major := range []int{9, 11, 18, 26} {
 		options.OracleMajor = major
 		db, state = testsql.New(t)
-		b, err := StorageJSON(t.Context(), db, options, rowset.Limits{})
-		if !errors.Is(err, ErrUnsupportedVersion) || b != nil || len(state.Calls()) != 0 {
+		b, err := storage.FileNamesJSON(t.Context(), db, options, rowset.Limits{})
+		if !errors.Is(err, storage.ErrUnsupportedVersion) || b != nil || len(state.Calls()) != 0 {
 			t.Fatal("unsupported JSON issued SQL", major, err)
 		}
 	}
 	options.OracleMajor = 19
 	exact := len(payload)
 	db, _ = testsql.New(t, testsql.Step{Columns: cols, Values: [][]driver.Value{values}})
-	same, err := StorageJSON(t.Context(), db, options, rowset.Limits{MaxBytes: exact})
+	same, err := storage.FileNamesJSON(t.Context(), db, options, rowset.Limits{MaxBytes: exact})
 	if err != nil || !reflect.DeepEqual(same, payload) {
 		t.Fatal("exact final envelope budget", string(same), err)
 	}
 	db, _ = testsql.New(t, testsql.Step{Columns: cols, Values: [][]driver.Value{values}})
-	short, err := StorageJSON(t.Context(), db, options, rowset.Limits{MaxBytes: exact - 1})
+	short, err := storage.FileNamesJSON(t.Context(), db, options, rowset.Limits{MaxBytes: exact - 1})
 	if !errors.Is(err, rowset.ErrCapacity) || short != nil {
 		t.Fatal("final envelope overflow", string(short), err)
 	}
@@ -828,7 +830,7 @@ func TestDatasetStorageCompleteAPI(t *testing.T) {
 	}{{"terminal", testsql.Step{Columns: cols, Values: [][]driver.Value{values}, NextErr: context.DeadlineExceeded}, rowset.Limits{}, context.DeadlineExceeded}, {"close", testsql.Step{Columns: cols, Values: [][]driver.Value{values}, CloseErr: context.DeadlineExceeded}, rowset.Limits{}, context.DeadlineExceeded}, {"rows", testsql.Step{Columns: cols, Values: [][]driver.Value{values, values}}, rowset.Limits{MaxRows: 1}, rowset.ErrCapacity}, {"bytes", testsql.Step{Columns: cols, Values: [][]driver.Value{values}}, rowset.Limits{MaxBytes: 8}, rowset.ErrCapacity}} {
 		t.Run(failure.name, func(t *testing.T) {
 			db, _ := testsql.New(t, failure.step)
-			b, err := StorageJSON(t.Context(), db, options, failure.limits)
+			b, err := storage.FileNamesJSON(t.Context(), db, options, failure.limits)
 			if !errors.Is(err, failure.want) || b != nil {
 				t.Fatal(string(b), err)
 			}
@@ -899,11 +901,11 @@ func TestDatasetEncryptionCountsCompleteAPI(t *testing.T) {
 		t.Fatal(string(payload), err)
 	}
 	var document struct {
-		Provenance DatasetProvenance
+		Provenance DatasetProvenance `json:"provenance"`
 		Data       struct {
-			Columns []rowset.Column
-			Rows    [][]any
-		}
+			Columns []rowset.Column `json:"columns"`
+			Rows    [][]any         `json:"rows"`
+		} `json:"data"`
 	}
 	if err = json.Unmarshal(payload, &document); err != nil || !document.Provenance.Complete || !reflect.DeepEqual(document.Data.Rows, [][]any{{"2", "3"}}) {
 		t.Fatal(string(payload), document, err)
@@ -952,13 +954,13 @@ func TestDatasetEncryptionCountsCompleteAPI(t *testing.T) {
 }
 
 func TestDatasetSGAAllocatedCompleteAPI(t *testing.T) {
-	options := SGAAllocatedOptions{OracleMajor: 19}
-	ref, _ := reference.NewReference("unit", "database", "SGAAllocated", 1)
+	options := memory.SGAAllocatedOptions{OracleMajor: 19}
+	ref, _ := reference.NewReference("unit", "memory", "SGAAllocated", 1)
 	cols := []string{"VALUE"}
 	values := []driver.Value{"3.125"}
 	input := session.Result{Columns: cols, Rows: [][]session.Value{{{Text: "3.125"}}}}
-	decoded, err := DecodeSGAAllocated(input, options)
-	if err != nil || len(decoded.Rows) != 1 || decoded.Provenance.Complete || !reflect.DeepEqual(decoded.Rows[0], SGAAllocatedRow{GiB: session.Value{Text: "3.125"}}) {
+	decoded, err := memory.DecodeSGAAllocated(input, options)
+	if err != nil || len(decoded.Rows) != 1 || decoded.Provenance.Complete || !reflect.DeepEqual(decoded.Rows[0], memory.SGAAllocatedRow{GiB: session.Value{Text: "3.125"}}) {
 		t.Fatal(decoded, err)
 	}
 	calls := 0
@@ -969,39 +971,39 @@ func TestDatasetSGAAllocatedCompleteAPI(t *testing.T) {
 		}
 		return input, nil
 	})
-	facts, err := ReadSGAAllocated(t.Context(), reader, SGAAllocatedRequest{Options: options, Reference: ref})
+	facts, err := memory.ReadSGAAllocated(t.Context(), reader, memory.SGAAllocatedRequest{Options: options, Reference: ref})
 	if err != nil || !facts.Provenance.Complete || calls != 1 || !reflect.DeepEqual(facts.Rows, decoded.Rows) {
 		t.Fatal(facts, err, calls)
 	}
 	bad := input
 	bad.Rows = [][]session.Value{input.Rows[0], make([]session.Value, len(cols)+1)}
-	got, err := DecodeSGAAllocated(bad, options)
-	if !errors.Is(err, ErrInvalidEvidence) || got.Rows != nil {
+	got, err := memory.DecodeSGAAllocated(bad, options)
+	if !errors.Is(err, memory.ErrInvalidObservedEvidence) || got.Rows != nil {
 		t.Fatal(got, err)
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	reader = func(context.Context, session.Statement) (session.Result, error) { cancel(); return input, nil }
-	got, err = ReadSGAAllocated(ctx, reader, SGAAllocatedRequest{Options: options, Reference: ref})
+	got, err = memory.ReadSGAAllocated(ctx, reader, memory.SGAAllocatedRequest{Options: options, Reference: ref})
 	if !errors.Is(err, context.Canceled) || got.Rows != nil {
 		t.Fatal(got, err)
 	}
 	cause := errors.New("private driver detail")
 	reader = func(context.Context, session.Statement) (session.Result, error) { return input, cause }
-	got, err = ReadSGAAllocated(t.Context(), reader, SGAAllocatedRequest{Options: options, Reference: ref})
+	got, err = memory.ReadSGAAllocated(t.Context(), reader, memory.SGAAllocatedRequest{Options: options, Reference: ref})
 	if !errors.Is(err, cause) || got.Rows != nil {
 		t.Fatal(got, err)
 	}
 	options.OracleMajor = 10
 	calls = 0
 	reader = func(context.Context, session.Statement) (session.Result, error) { calls++; return input, nil }
-	_, err = ReadSGAAllocated(t.Context(), reader, SGAAllocatedRequest{Options: options, Reference: ref})
-	if !errors.Is(err, ErrUnsupportedVersion) || calls != 0 {
+	_, err = memory.ReadSGAAllocated(t.Context(), reader, memory.SGAAllocatedRequest{Options: options, Reference: ref})
+	if !errors.Is(err, memory.ErrUnsupportedVersion) || calls != 0 {
 		t.Fatal(err, calls)
 	}
 	options.OracleMajor = 19
 	db, state := testsql.New(t, testsql.Step{Columns: cols, Values: [][]driver.Value{values}})
 	spy := &datasetSpy{db: db}
-	cursor, err := SGAAllocatedRows(t.Context(), spy, options)
+	cursor, err := memory.SGAAllocatedRows(t.Context(), spy, options)
 	if err != nil || cursor != spy.last || state.Closed() != 0 || !cursor.Next() {
 		t.Fatal(cursor, err)
 	}
@@ -1009,16 +1011,16 @@ func TestDatasetSGAAllocatedCompleteAPI(t *testing.T) {
 		t.Fatal(err, state.Closed())
 	}
 	db, state = testsql.New(t, testsql.Step{Columns: cols, Values: [][]driver.Value{values}})
-	payload, err := SGAAllocatedJSON(t.Context(), db, options, rowset.Limits{})
+	payload, err := memory.SGAAllocatedJSON(t.Context(), db, options, rowset.Limits{})
 	if err != nil || state.Closed() != 1 {
 		t.Fatal(string(payload), err)
 	}
 	var document struct {
-		Provenance DatasetProvenance
+		Provenance memory.DatasetProvenance `json:"provenance"`
 		Data       struct {
-			Columns []rowset.Column
-			Rows    [][]any
-		}
+			Columns []rowset.Column `json:"columns"`
+			Rows    [][]any         `json:"rows"`
+		} `json:"data"`
 	}
 	if err = json.Unmarshal(payload, &document); err != nil || !document.Provenance.Complete || !reflect.DeepEqual(document.Data.Rows, [][]any{{"3.125"}}) {
 		t.Fatal(string(payload), document, err)
@@ -1026,27 +1028,27 @@ func TestDatasetSGAAllocatedCompleteAPI(t *testing.T) {
 
 	calls = 0
 	reader = func(context.Context, session.Statement) (session.Result, error) { calls++; return input, nil }
-	_, err = ReadSGAAllocated(t.Context(), reader, SGAAllocatedRequest{Options: options})
-	if !errors.Is(err, ErrInvalidRequest) || calls != 0 {
+	_, err = memory.ReadSGAAllocated(t.Context(), reader, memory.SGAAllocatedRequest{Options: options})
+	if !errors.Is(err, memory.ErrInvalidRequest) || calls != 0 {
 		t.Fatal("invalid reference executed SQL", err, calls)
 	}
 	for _, major := range []int{9, 11, 18, 26} {
 		options.OracleMajor = major
 		db, state = testsql.New(t)
-		b, err := SGAAllocatedJSON(t.Context(), db, options, rowset.Limits{})
-		if !errors.Is(err, ErrUnsupportedVersion) || b != nil || len(state.Calls()) != 0 {
+		b, err := memory.SGAAllocatedJSON(t.Context(), db, options, rowset.Limits{})
+		if !errors.Is(err, memory.ErrUnsupportedVersion) || b != nil || len(state.Calls()) != 0 {
 			t.Fatal("unsupported JSON issued SQL", major, err)
 		}
 	}
 	options.OracleMajor = 19
 	exact := len(payload)
 	db, _ = testsql.New(t, testsql.Step{Columns: cols, Values: [][]driver.Value{values}})
-	same, err := SGAAllocatedJSON(t.Context(), db, options, rowset.Limits{MaxBytes: exact})
+	same, err := memory.SGAAllocatedJSON(t.Context(), db, options, rowset.Limits{MaxBytes: exact})
 	if err != nil || !reflect.DeepEqual(same, payload) {
 		t.Fatal("exact final envelope budget", string(same), err)
 	}
 	db, _ = testsql.New(t, testsql.Step{Columns: cols, Values: [][]driver.Value{values}})
-	short, err := SGAAllocatedJSON(t.Context(), db, options, rowset.Limits{MaxBytes: exact - 1})
+	short, err := memory.SGAAllocatedJSON(t.Context(), db, options, rowset.Limits{MaxBytes: exact - 1})
 	if !errors.Is(err, rowset.ErrCapacity) || short != nil {
 		t.Fatal("final envelope overflow", string(short), err)
 	}
@@ -1058,7 +1060,7 @@ func TestDatasetSGAAllocatedCompleteAPI(t *testing.T) {
 	}{{"terminal", testsql.Step{Columns: cols, Values: [][]driver.Value{values}, NextErr: context.DeadlineExceeded}, rowset.Limits{}, context.DeadlineExceeded}, {"close", testsql.Step{Columns: cols, Values: [][]driver.Value{values}, CloseErr: context.DeadlineExceeded}, rowset.Limits{}, context.DeadlineExceeded}, {"rows", testsql.Step{Columns: cols, Values: [][]driver.Value{values, values}}, rowset.Limits{MaxRows: 1}, rowset.ErrCapacity}, {"bytes", testsql.Step{Columns: cols, Values: [][]driver.Value{values}}, rowset.Limits{MaxBytes: 8}, rowset.ErrCapacity}} {
 		t.Run(failure.name, func(t *testing.T) {
 			db, _ := testsql.New(t, failure.step)
-			b, err := SGAAllocatedJSON(t.Context(), db, options, failure.limits)
+			b, err := memory.SGAAllocatedJSON(t.Context(), db, options, failure.limits)
 			if !errors.Is(err, failure.want) || b != nil {
 				t.Fatal(string(b), err)
 			}
@@ -1067,13 +1069,13 @@ func TestDatasetSGAAllocatedCompleteAPI(t *testing.T) {
 }
 
 func TestDatasetPGAAllocatedCompleteAPI(t *testing.T) {
-	options := PGAAllocatedOptions{OracleMajor: 19}
-	ref, _ := reference.NewReference("unit", "database", "PGAAllocated", 1)
+	options := memory.PGAAllocatedOptions{OracleMajor: 19}
+	ref, _ := reference.NewReference("unit", "memory", "PGAAllocated", 1)
 	cols := []string{"VALUE"}
 	values := []driver.Value{nil}
 	input := session.Result{Columns: cols, Rows: [][]session.Value{{{Null: true}}}}
-	decoded, err := DecodePGAAllocated(input, options)
-	if err != nil || len(decoded.Rows) != 1 || decoded.Provenance.Complete || !reflect.DeepEqual(decoded.Rows[0], PGAAllocatedRow{GiB: session.Value{Null: true}}) {
+	decoded, err := memory.DecodePGAAllocated(input, options)
+	if err != nil || len(decoded.Rows) != 1 || decoded.Provenance.Complete || !reflect.DeepEqual(decoded.Rows[0], memory.PGAAllocatedRow{GiB: session.Value{Null: true}}) {
 		t.Fatal(decoded, err)
 	}
 	calls := 0
@@ -1084,39 +1086,39 @@ func TestDatasetPGAAllocatedCompleteAPI(t *testing.T) {
 		}
 		return input, nil
 	})
-	facts, err := ReadPGAAllocated(t.Context(), reader, PGAAllocatedRequest{Options: options, Reference: ref})
+	facts, err := memory.ReadPGAAllocated(t.Context(), reader, memory.PGAAllocatedRequest{Options: options, Reference: ref})
 	if err != nil || !facts.Provenance.Complete || calls != 1 || !reflect.DeepEqual(facts.Rows, decoded.Rows) {
 		t.Fatal(facts, err, calls)
 	}
 	bad := input
 	bad.Rows = [][]session.Value{input.Rows[0], make([]session.Value, len(cols)+1)}
-	got, err := DecodePGAAllocated(bad, options)
-	if !errors.Is(err, ErrInvalidEvidence) || got.Rows != nil {
+	got, err := memory.DecodePGAAllocated(bad, options)
+	if !errors.Is(err, memory.ErrInvalidObservedEvidence) || got.Rows != nil {
 		t.Fatal(got, err)
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	reader = func(context.Context, session.Statement) (session.Result, error) { cancel(); return input, nil }
-	got, err = ReadPGAAllocated(ctx, reader, PGAAllocatedRequest{Options: options, Reference: ref})
+	got, err = memory.ReadPGAAllocated(ctx, reader, memory.PGAAllocatedRequest{Options: options, Reference: ref})
 	if !errors.Is(err, context.Canceled) || got.Rows != nil {
 		t.Fatal(got, err)
 	}
 	cause := errors.New("private driver detail")
 	reader = func(context.Context, session.Statement) (session.Result, error) { return input, cause }
-	got, err = ReadPGAAllocated(t.Context(), reader, PGAAllocatedRequest{Options: options, Reference: ref})
+	got, err = memory.ReadPGAAllocated(t.Context(), reader, memory.PGAAllocatedRequest{Options: options, Reference: ref})
 	if !errors.Is(err, cause) || got.Rows != nil {
 		t.Fatal(got, err)
 	}
 	options.OracleMajor = 10
 	calls = 0
 	reader = func(context.Context, session.Statement) (session.Result, error) { calls++; return input, nil }
-	_, err = ReadPGAAllocated(t.Context(), reader, PGAAllocatedRequest{Options: options, Reference: ref})
-	if !errors.Is(err, ErrUnsupportedVersion) || calls != 0 {
+	_, err = memory.ReadPGAAllocated(t.Context(), reader, memory.PGAAllocatedRequest{Options: options, Reference: ref})
+	if !errors.Is(err, memory.ErrUnsupportedVersion) || calls != 0 {
 		t.Fatal(err, calls)
 	}
 	options.OracleMajor = 19
 	db, state := testsql.New(t, testsql.Step{Columns: cols, Values: [][]driver.Value{values}})
 	spy := &datasetSpy{db: db}
-	cursor, err := PGAAllocatedRows(t.Context(), spy, options)
+	cursor, err := memory.PGAAllocatedRows(t.Context(), spy, options)
 	if err != nil || cursor != spy.last || state.Closed() != 0 || !cursor.Next() {
 		t.Fatal(cursor, err)
 	}
@@ -1124,16 +1126,16 @@ func TestDatasetPGAAllocatedCompleteAPI(t *testing.T) {
 		t.Fatal(err, state.Closed())
 	}
 	db, state = testsql.New(t, testsql.Step{Columns: cols, Values: [][]driver.Value{values}})
-	payload, err := PGAAllocatedJSON(t.Context(), db, options, rowset.Limits{})
+	payload, err := memory.PGAAllocatedJSON(t.Context(), db, options, rowset.Limits{})
 	if err != nil || state.Closed() != 1 {
 		t.Fatal(string(payload), err)
 	}
 	var document struct {
-		Provenance DatasetProvenance
+		Provenance memory.DatasetProvenance `json:"provenance"`
 		Data       struct {
-			Columns []rowset.Column
-			Rows    [][]any
-		}
+			Columns []rowset.Column `json:"columns"`
+			Rows    [][]any         `json:"rows"`
+		} `json:"data"`
 	}
 	if err = json.Unmarshal(payload, &document); err != nil || !document.Provenance.Complete || !reflect.DeepEqual(document.Data.Rows, [][]any{{nil}}) {
 		t.Fatal(string(payload), document, err)
@@ -1141,27 +1143,27 @@ func TestDatasetPGAAllocatedCompleteAPI(t *testing.T) {
 
 	calls = 0
 	reader = func(context.Context, session.Statement) (session.Result, error) { calls++; return input, nil }
-	_, err = ReadPGAAllocated(t.Context(), reader, PGAAllocatedRequest{Options: options})
-	if !errors.Is(err, ErrInvalidRequest) || calls != 0 {
+	_, err = memory.ReadPGAAllocated(t.Context(), reader, memory.PGAAllocatedRequest{Options: options})
+	if !errors.Is(err, memory.ErrInvalidRequest) || calls != 0 {
 		t.Fatal("invalid reference executed SQL", err, calls)
 	}
 	for _, major := range []int{9, 11, 18, 26} {
 		options.OracleMajor = major
 		db, state = testsql.New(t)
-		b, err := PGAAllocatedJSON(t.Context(), db, options, rowset.Limits{})
-		if !errors.Is(err, ErrUnsupportedVersion) || b != nil || len(state.Calls()) != 0 {
+		b, err := memory.PGAAllocatedJSON(t.Context(), db, options, rowset.Limits{})
+		if !errors.Is(err, memory.ErrUnsupportedVersion) || b != nil || len(state.Calls()) != 0 {
 			t.Fatal("unsupported JSON issued SQL", major, err)
 		}
 	}
 	options.OracleMajor = 19
 	exact := len(payload)
 	db, _ = testsql.New(t, testsql.Step{Columns: cols, Values: [][]driver.Value{values}})
-	same, err := PGAAllocatedJSON(t.Context(), db, options, rowset.Limits{MaxBytes: exact})
+	same, err := memory.PGAAllocatedJSON(t.Context(), db, options, rowset.Limits{MaxBytes: exact})
 	if err != nil || !reflect.DeepEqual(same, payload) {
 		t.Fatal("exact final envelope budget", string(same), err)
 	}
 	db, _ = testsql.New(t, testsql.Step{Columns: cols, Values: [][]driver.Value{values}})
-	short, err := PGAAllocatedJSON(t.Context(), db, options, rowset.Limits{MaxBytes: exact - 1})
+	short, err := memory.PGAAllocatedJSON(t.Context(), db, options, rowset.Limits{MaxBytes: exact - 1})
 	if !errors.Is(err, rowset.ErrCapacity) || short != nil {
 		t.Fatal("final envelope overflow", string(short), err)
 	}
@@ -1173,7 +1175,7 @@ func TestDatasetPGAAllocatedCompleteAPI(t *testing.T) {
 	}{{"terminal", testsql.Step{Columns: cols, Values: [][]driver.Value{values}, NextErr: context.DeadlineExceeded}, rowset.Limits{}, context.DeadlineExceeded}, {"close", testsql.Step{Columns: cols, Values: [][]driver.Value{values}, CloseErr: context.DeadlineExceeded}, rowset.Limits{}, context.DeadlineExceeded}, {"rows", testsql.Step{Columns: cols, Values: [][]driver.Value{values, values}}, rowset.Limits{MaxRows: 1}, rowset.ErrCapacity}, {"bytes", testsql.Step{Columns: cols, Values: [][]driver.Value{values}}, rowset.Limits{MaxBytes: 8}, rowset.ErrCapacity}} {
 		t.Run(failure.name, func(t *testing.T) {
 			db, _ := testsql.New(t, failure.step)
-			b, err := PGAAllocatedJSON(t.Context(), db, options, failure.limits)
+			b, err := memory.PGAAllocatedJSON(t.Context(), db, options, failure.limits)
 			if !errors.Is(err, failure.want) || b != nil {
 				t.Fatal(string(b), err)
 			}
@@ -1244,11 +1246,11 @@ func TestDatasetPDBCountCompleteAPI(t *testing.T) {
 		t.Fatal(string(payload), err)
 	}
 	var document struct {
-		Provenance DatasetProvenance
+		Provenance DatasetProvenance `json:"provenance"`
 		Data       struct {
-			Columns []rowset.Column
-			Rows    [][]any
-		}
+			Columns []rowset.Column `json:"columns"`
+			Rows    [][]any         `json:"rows"`
+		} `json:"data"`
 	}
 	if err = json.Unmarshal(payload, &document); err != nil || !document.Provenance.Complete || !reflect.DeepEqual(document.Data.Rows, [][]any{{"5"}}) {
 		t.Fatal(string(payload), document, err)
@@ -1359,11 +1361,11 @@ func TestDatasetSessionParametersCompleteAPI(t *testing.T) {
 		t.Fatal(string(payload), err)
 	}
 	var document struct {
-		Provenance DatasetProvenance
+		Provenance DatasetProvenance `json:"provenance"`
 		Data       struct {
-			Columns []rowset.Column
-			Rows    [][]any
-		}
+			Columns []rowset.Column `json:"columns"`
+			Rows    [][]any         `json:"rows"`
+		} `json:"data"`
 	}
 	if err = json.Unmarshal(payload, &document); err != nil || !document.Provenance.Complete || !reflect.DeepEqual(document.Data.Rows, [][]any{{"nls_date_format", "YYYY-MM-DD"}}) {
 		t.Fatal(string(payload), document, err)
@@ -1474,11 +1476,11 @@ func TestDatasetSessionParametersWithDefaultsCompleteAPI(t *testing.T) {
 		t.Fatal(string(payload), err)
 	}
 	var document struct {
-		Provenance DatasetProvenance
+		Provenance DatasetProvenance `json:"provenance"`
 		Data       struct {
-			Columns []rowset.Column
-			Rows    [][]any
-		}
+			Columns []rowset.Column `json:"columns"`
+			Rows    [][]any         `json:"rows"`
+		} `json:"data"`
 	}
 	if err = json.Unmarshal(payload, &document); err != nil || !document.Provenance.Complete || !reflect.DeepEqual(document.Data.Rows, [][]any{{"optimizer_mode", nil, "UNKNOWN"}}) {
 		t.Fatal(string(payload), document, err)
@@ -1589,11 +1591,11 @@ func TestDatasetNLSInstanceCompleteAPI(t *testing.T) {
 		t.Fatal(string(payload), err)
 	}
 	var document struct {
-		Provenance DatasetProvenance
+		Provenance DatasetProvenance `json:"provenance"`
 		Data       struct {
-			Columns []rowset.Column
-			Rows    [][]any
-		}
+			Columns []rowset.Column `json:"columns"`
+			Rows    [][]any         `json:"rows"`
+		} `json:"data"`
 	}
 	if err = json.Unmarshal(payload, &document); err != nil || !document.Provenance.Complete || !reflect.DeepEqual(document.Data.Rows, [][]any{{"NLS_LANGUAGE", "AMERICAN"}}) {
 		t.Fatal(string(payload), document, err)

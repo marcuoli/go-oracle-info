@@ -3,7 +3,6 @@ package parameters
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 
 	"github.com/marcuoli/go-oracle-session/rowset"
@@ -44,8 +43,8 @@ type EffectiveResult struct {
 }
 
 // DecodeEffective validates the entire admitted projection before publishing rows.
-func DecodeEffective(result session.Result, major int, filter Filter) (EffectiveResult, error) {
-	plan, err := effectivePlan(major, filter)
+func DecodeEffective(result session.Result, selectionOptions SourceOptions) (EffectiveResult, error) {
+	plan, err := effectivePlan(selectionOptions.OracleMajor, selectionOptions.Filter)
 	if err != nil {
 		return EffectiveResult{}, err
 	}
@@ -93,49 +92,21 @@ func decodeEffective(result session.Result, plan selection) (EffectiveResult, er
 
 // EffectiveRows returns the caller's actual native cursor without materializing,
 // wrapping or capping its SQL. The caller owns Next/Scan/Err/Close and budgets.
-func EffectiveRows(ctx context.Context, q rowset.Queryer, major int, filter Filter) (*sql.Rows, error) {
-	plan, err := effectivePlan(major, filter)
+//
+//oracleinfo:json EffectiveJSON execute readJSON plan
+func EffectiveRows(ctx context.Context, q rowset.Queryer, selectionOptions SourceOptions) (*sql.Rows, error) {
+	plan, err := effectivePlan(selectionOptions.OracleMajor, selectionOptions.Filter)
 	if err != nil {
 		return nil, err
 	}
 	return open(ctx, q, plan)
 }
 
-// EffectiveJSON executes EffectiveRows' exact statement/filter on its own
-// cursor. It publishes nothing until terminal/close/context/budget checks pass.
-func EffectiveJSON(ctx context.Context, q rowset.Queryer, major int, filter Filter, limits rowset.Limits) (json.RawMessage, error) {
-	plan, err := effectivePlan(major, filter)
-	if err != nil {
-		return nil, err
-	}
-	return readJSON(ctx, q, plan, limits)
-}
-
-// EffectiveStatementWithOptions selects the same source as EffectiveStatement using one options value.
-func EffectiveStatementWithOptions(options SourceOptions) (string, []any, error) {
-	return EffectiveStatement(options.OracleMajor, options.Filter)
-}
-
-// DecodeEffectiveWithOptions selects the same source as DecodeEffective using one options value.
-func DecodeEffectiveWithOptions(result session.Result, options SourceOptions) (EffectiveResult, error) {
-	return DecodeEffective(result, options.OracleMajor, options.Filter)
-}
-
-// EffectiveRowsWithOptions selects the same source as EffectiveRows using one options value.
-func EffectiveRowsWithOptions(ctx context.Context, q rowset.Queryer, options SourceOptions) (*sql.Rows, error) {
-	return EffectiveRows(ctx, q, options.OracleMajor, options.Filter)
-}
-
-// EffectiveJSONWithOptions selects the same source as EffectiveJSON using one options value.
-func EffectiveJSONWithOptions(ctx context.Context, q rowset.Queryer, options SourceOptions, limits rowset.Limits) (json.RawMessage, error) {
-	return EffectiveJSON(ctx, q, options.OracleMajor, options.Filter, limits)
-}
-
 // EffectiveStatement selects instance-effective SYSTEM_PARAMETER2 values, not
 // session PARAMETER values or stored definitions. CON_ID12+ is explicitly scoped
 // to whole-database rows(0) plus the current session container, never other PDBs.
-func EffectiveStatement(major int, filter Filter) (string, []any, error) {
-	plan, err := effectivePlan(major, filter)
+func EffectiveStatement(selectionOptions SourceOptions) (string, []any, error) {
+	plan, err := effectivePlan(selectionOptions.OracleMajor, selectionOptions.Filter)
 	return plan.sql, plan.args, err
 }
 

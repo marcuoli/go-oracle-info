@@ -3,7 +3,7 @@ package oracleinfo_test
 import (
 	"context"
 	"database/sql/driver"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"reflect"
 	"slices"
@@ -215,9 +215,9 @@ func TestAssessmentPasswordJSONRetainsExactCountAndCursorFailure(t *testing.T) {
 	}
 	var result struct {
 		Data struct {
-			Columns []rowset.Column
-			Rows    [][]any
-		}
+			Columns []rowset.Column `json:"columns"`
+			Rows    [][]any         `json:"rows"`
+		} `json:"data"`
 	}
 	if err := json.Unmarshal(payload, &result); err != nil {
 		t.Fatal(err)

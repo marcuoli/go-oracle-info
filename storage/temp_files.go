@@ -3,8 +3,8 @@ package storage
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
+	"github.com/marcuoli/go-oracle-info/internal/oracleversion"
 
 	"github.com/marcuoli/go-oracle-session/rowset"
 	"github.com/marcuoli/go-oracle-session/session"
@@ -166,6 +166,8 @@ func ReadTempfiles(ctx context.Context, reader Reader, request TempfileRequest) 
 
 // TempfilesRows returns the actual native cursor; callers own iteration, Err,
 // Close, deadlines and finite stream budgets. There is no implicit SQL limit.
+//
+//oracleinfo:json TempfilesJSON validate readJSON plan decodeTempfiles plan
 func TempfilesRows(ctx context.Context, q rowset.Queryer, options TempfileOptions) (*sql.Rows, error) {
 	plan, err := tempfilesPlan(options)
 	if err != nil {
@@ -174,12 +176,12 @@ func TempfilesRows(ctx context.Context, q rowset.Queryer, options TempfileOption
 	return open(ctx, q, plan)
 }
 
-// TempfilesJSON consumes its own identical cursor through shared rowset lifecycle
-// and finite limits. No bytes are returned on any terminal/close/budget failure.
-func TempfilesJSON(ctx context.Context, q rowset.Queryer, options TempfileOptions, limits rowset.Limits) (json.RawMessage, error) {
-	plan, err := tempfilesPlan(options)
-	if err != nil {
-		return nil, err
+// TempfileOptionsForRelease selects 18+ local tempfile fields before querying.
+func TempfileOptionsForRelease(version string) (TempfileOptions, error) {
+	major, ok := oracleversion.LegacyFactMajor(version)
+	if !ok || major < 11 {
+		return TempfileOptions{}, ErrUnsupportedVersion
 	}
-	return readJSON(ctx, q, plan, limits, func(result session.Result) error { _, err := decodeTempfiles(result, plan); return err })
+
+	return TempfileOptions{OracleMajor: major, IncludeLocal: major >= 18}, nil
 }

@@ -4,7 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"database/sql/driver"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"github.com/marcuoli/go-oracle-info/internal/testsql"
 	"github.com/marcuoli/go-oracle-session/rowset"
@@ -94,11 +94,11 @@ func TestDatasetMetadataCompleteAPI(t *testing.T) {
 		t.Fatal(string(payload), err)
 	}
 	var document struct {
-		Provenance DatasetProvenance
+		Provenance DatasetProvenance `json:"provenance"`
 		Data       struct {
-			Columns []rowset.Column
-			Rows    [][]any
-		}
+			Columns []rowset.Column `json:"columns"`
+			Rows    [][]any         `json:"rows"`
+		} `json:"data"`
 	}
 	if err = json.Unmarshal(payload, &document); err != nil || !document.Provenance.Complete || !reflect.DeepEqual(document.Data.Rows, [][]any{{"GV_$CELL", "INST_ID", "NUMBER"}}) {
 		t.Fatal(string(payload), document, err)
@@ -209,11 +209,11 @@ func TestDatasetConfigurationCompleteAPI(t *testing.T) {
 		t.Fatal(string(payload), err)
 	}
 	var document struct {
-		Provenance DatasetProvenance
+		Provenance DatasetProvenance `json:"provenance"`
 		Data       struct {
-			Columns []rowset.Column
-			Rows    [][]any
-		}
+			Columns []rowset.Column `json:"columns"`
+			Rows    [][]any         `json:"rows"`
+		} `json:"data"`
 	}
 	if err = json.Unmarshal(payload, &document); err != nil || !document.Provenance.Complete || !reflect.DeepEqual(document.Data.Rows, [][]any{{float64(1), nil, "cell雪", "CELL", "<x>😀</x>", float64(9)}}) {
 		t.Fatal(string(payload), document, err)
@@ -324,11 +324,11 @@ func TestDatasetVisibleCellCountCompleteAPI(t *testing.T) {
 		t.Fatal(string(payload), err)
 	}
 	var document struct {
-		Provenance DatasetProvenance
+		Provenance DatasetProvenance `json:"provenance"`
 		Data       struct {
-			Columns []rowset.Column
-			Rows    [][]any
-		}
+			Columns []rowset.Column `json:"columns"`
+			Rows    [][]any         `json:"rows"`
+		} `json:"data"`
 	}
 	if err = json.Unmarshal(payload, &document); err != nil || !document.Provenance.Complete || !reflect.DeepEqual(document.Data.Rows, [][]any{{float64(0)}}) {
 		t.Fatal(string(payload), document, err)

@@ -3,7 +3,7 @@ package objects
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
+	"github.com/marcuoli/go-oracle-info/internal/projection"
 	"slices"
 	"strings"
 
@@ -129,7 +129,7 @@ func ReadObjectTotalsForRelease(ctx context.Context, reader Reader, request Obje
 
 func readObjectTotals(ctx context.Context, reader Reader, ref reference.Reference, p datasetSelection) (ObjectTotalsResult, error) {
 	var err error
-	if !validDatasetReader(reader) || ref.Validate() != nil {
+	if !projection.ValidReader(reader) || ref.Validate() != nil {
 		return ObjectTotalsResult{}, ErrInvalidRequest
 	}
 	if err = datasetReadError(ctx, p, nil); err != nil {
@@ -149,12 +149,16 @@ func readObjectTotals(ctx context.Context, reader Reader, ref reference.Referenc
 
 // ObjectTotalsRows returns the actual caller-native cursor; its caller owns
 // Next/Scan/Err/Close, affinity, cancellation and finite stream budgets.
+//
+//oracleinfo:json ObjectTotalsJSON forward
 func ObjectTotalsRows(ctx context.Context, q rowset.Queryer, options ObjectTotalsOptions) (*sql.Rows, error) {
 	return ObjectTotalsRowsForRelease(ctx, q, options, "")
 }
 
 // ObjectTotalsRowsForRelease admits the documented 9.2 and later families
 // with matching numeric version and major. Empty version retains ObjectTotalsRows admission.
+//
+//oracleinfo:json ObjectTotalsJSONForRelease validate readDatasetJSON p decodeDatasetObjectTotals p
 func ObjectTotalsRowsForRelease(ctx context.Context, q rowset.Queryer, options ObjectTotalsOptions, version string) (*sql.Rows, error) {
 	p, err := objectTotalsDatasetPlanForRelease(options, version)
 	if err != nil {
@@ -165,22 +169,6 @@ func ObjectTotalsRowsForRelease(ctx context.Context, q rowset.Queryer, options O
 		return nil, &DatasetError{p.provenance.Source, err}
 	}
 	return r, nil
-}
-
-// ObjectTotalsJSON consumes an independent complete cursor through shared rowset,
-// validates domain facts and publishes nothing on any failure or budget overflow.
-func ObjectTotalsJSON(ctx context.Context, q rowset.Queryer, options ObjectTotalsOptions, limits rowset.Limits) (json.RawMessage, error) {
-	return ObjectTotalsJSONForRelease(ctx, q, options, limits, "")
-}
-
-// ObjectTotalsJSONForRelease admits the documented 9.2 and later families
-// with matching numeric version and major. Empty version retains ObjectTotalsJSON admission.
-func ObjectTotalsJSONForRelease(ctx context.Context, q rowset.Queryer, options ObjectTotalsOptions, limits rowset.Limits, version string) (json.RawMessage, error) {
-	p, err := objectTotalsDatasetPlanForRelease(options, version)
-	if err != nil {
-		return nil, err
-	}
-	return readDatasetJSON(ctx, q, p, limits, func(r session.Result) error { _, err := decodeDatasetObjectTotals(r, p); return err })
 }
 
 // TotalsSQL counts each object status class for the bound owner (:1).
@@ -235,6 +223,8 @@ func ReadClassifiedObjectTotals(ctx context.Context, r Reader, req ClassifiedObj
 }
 
 // ClassifiedObjectTotalsRows returns a native cursor; caller owns iteration, budgets, Err and Close.
+//
+//oracleinfo:json ClassifiedObjectTotalsJSON validate readDatasetJSON p decodeDatasetObjectTotals p
 func ClassifiedObjectTotalsRows(ctx context.Context, q rowset.Queryer, o ClassifiedObjectTotalsOptions) (*sql.Rows, error) {
 	p, err := classifiedObjectTotalsPlan(o)
 	if err != nil {
@@ -243,11 +233,17 @@ func ClassifiedObjectTotalsRows(ctx context.Context, q rowset.Queryer, o Classif
 	return rowset.Query(ctx, q, p.sql, p.args...)
 }
 
-// ClassifiedObjectTotalsJSON uses a separate cursor and publishes only a complete result.
-func ClassifiedObjectTotalsJSON(ctx context.Context, q rowset.Queryer, o ClassifiedObjectTotalsOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := classifiedObjectTotalsPlan(o)
+// ReadSelectedObjectTotals applies both maintenance flags when available.
+// On legacy releases the caller's exact owner list defines coverage.
+// Check OracleMaintainedFilter before claiming dictionary classification.
+func ReadSelectedObjectTotals(ctx context.Context, r Reader, req ClassifiedObjectTotalsRequest) (ObjectTotalsResult, error) {
+	o := req.Options
+	plan, err := selectedOwners(o.Context, o.Owner)
 	if err != nil {
-		return nil, err
+		return ObjectTotalsResult{}, err
 	}
-	return readDatasetJSON(ctx, q, p, limits, func(r session.Result) error { _, err := decodeDatasetObjectTotals(r, p); return err })
+	if plan.userFlag && plan.objectFlag {
+		return ReadClassifiedObjectTotals(ctx, r, req)
+	}
+	return ReadObjectTotalsForRelease(ctx, r, ObjectTotalsRequest{Options: ObjectTotalsOptions{OracleMajor: plan.major, Owner: o.Owner}, Reference: req.Reference}, o.Context.OracleVersion)
 }

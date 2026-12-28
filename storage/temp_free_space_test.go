@@ -3,7 +3,7 @@ package storage
 import (
 	"context"
 	"database/sql/driver"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"io"
 	"strings"
@@ -149,8 +149,10 @@ func TestTempFreeSpaceJSONExactValuesAndAtomicFailure(t *testing.T) {
 	db, state := testsql.New(t, step)
 	payload, err := TempFreeSpaceJSON(t.Context(), db, version, limits)
 	var envelope struct {
-		Provenance Provenance
-		Data       struct{ Rows [][]any }
+		Provenance Provenance `json:"provenance"`
+		Data       struct {
+			Rows [][]any `json:"rows"`
+		} `json:"data"`
 	}
 	if err != nil || json.Unmarshal(payload, &envelope) != nil || !envelope.Provenance.Complete ||
 		state.Closed() != 1 || len(envelope.Data.Rows) != 2 {

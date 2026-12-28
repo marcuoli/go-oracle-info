@@ -3,7 +3,7 @@ package storage
 import (
 	"context"
 	"database/sql/driver"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"io"
 	"slices"
@@ -126,8 +126,10 @@ func TestBlockCorruptionsNativeRowsAndJSON(t *testing.T) {
 	limits := rowset.Limits{MaxRows: 2, MaxBytes: 8192}
 	payload, err := BlockCorruptionsJSON(t.Context(), db, version, limits)
 	var envelope struct {
-		Provenance Provenance
-		Data       struct{ Rows [][]any }
+		Provenance Provenance `json:"provenance"`
+		Data       struct {
+			Rows [][]any `json:"rows"`
+		} `json:"data"`
 	}
 	if err != nil || json.Unmarshal(payload, &envelope) != nil || !envelope.Provenance.Complete ||
 		state.Closed() != 1 || len(envelope.Data.Rows) != 2 || envelope.Data.Rows[0][3] != change ||

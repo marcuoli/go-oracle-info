@@ -3,7 +3,7 @@ package objects
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
+	"encoding/json/jsontext"
 
 	"github.com/marcuoli/go-oracle-info/internal/oracleversion"
 	"github.com/marcuoli/go-oracle-info/internal/projection"
@@ -51,7 +51,7 @@ func exactCountPlan(o ExactCountOptions) (datasetSelection, error) {
 	var sql string
 	var err error
 	if o.Partition == "" && o.Subpartition == "" {
-		sql, err = CountStatementWithOptions(o.Owner, o.Table, hint)
+		sql, err = CountStatement(o.Owner, o.Table, hint)
 	} else {
 		sql, err = CountSubobjectStatement(o.Owner, o.Table, o.Partition, o.Subpartition, hint)
 	}
@@ -98,7 +98,7 @@ func ReadExactCount(ctx context.Context, reader Reader, req ExactCountRequest) (
 	if err != nil {
 		return ExactCountResult{}, err
 	}
-	if !validDatasetReader(reader) || req.Reference.Validate() != nil {
+	if !projection.ValidReader(reader) || req.Reference.Validate() != nil {
 		return ExactCountResult{}, ErrInvalidRequest
 	}
 	if err = datasetReadError(ctx, p, nil); err != nil {
@@ -120,6 +120,8 @@ func ReadExactCount(ctx context.Context, reader Reader, req ExactCountRequest) (
 }
 
 // ExactCountRows transfers the native cursor and its lifecycle to the caller.
+//
+//oracleinfo:json ExactCountJSON execute encodeExactCountJSON p o
 func ExactCountRows(ctx context.Context, q rowset.Queryer, o ExactCountOptions) (*sql.Rows, error) {
 	p, err := exactCountPlan(o)
 	if err != nil {
@@ -128,12 +130,7 @@ func ExactCountRows(ctx context.Context, q rowset.Queryer, o ExactCountOptions) 
 	return scopedDictionaryRows(ctx, q, p)
 }
 
-// ExactCountJSON closes and validates the independent result before encoding.
-func ExactCountJSON(ctx context.Context, q rowset.Queryer, o ExactCountOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := exactCountPlan(o)
-	if err != nil {
-		return nil, err
-	}
+func encodeExactCountJSON(ctx context.Context, q rowset.Queryer, p datasetSelection, o ExactCountOptions, limits rowset.Limits) (jsontext.Value, error) {
 	p.provenance.Complete = true
 	payload, err := rowset.QueryEnvelopeJSON(ctx, rowset.OpenQuery(q, p.sql), p.schema, limits, rowset.EnvelopeOptions{
 		Provenance: countProvenance(p, o),

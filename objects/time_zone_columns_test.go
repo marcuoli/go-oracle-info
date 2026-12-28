@@ -3,7 +3,8 @@ package objects
 import (
 	"context"
 	"database/sql/driver"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"strconv"
 	"strings"
@@ -120,7 +121,7 @@ func TestTimeZoneColumnsJSONPreservesTypeAndFinalizes(t *testing.T) {
 	var envelope struct {
 		Provenance DatasetProvenance `json:"provenance"`
 		Data       struct {
-			Rows [][]json.RawMessage `json:"rows"`
+			Rows [][]jsontext.Value `json:"rows"`
 		} `json:"data"`
 	}
 	if err != nil || json.Unmarshal(payload, &envelope) != nil || !envelope.Provenance.Complete ||

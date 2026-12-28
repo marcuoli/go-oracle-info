@@ -3,7 +3,7 @@ package grants
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
+	"encoding/json/jsontext"
 	"errors"
 	"strings"
 
@@ -148,6 +148,8 @@ func ReadRoleCatalog(ctx context.Context, reader Reader, request RoleCatalogRequ
 
 // RoleCatalogRows returns the native cursor. The caller owns iteration, limits,
 // terminal error checks and close.
+//
+//oracleinfo:json RoleCatalogJSON opener encodeRoleCatalogJSON
 func RoleCatalogRows(ctx context.Context, q rowset.Queryer, oracleRelease string) (*sql.Rows, error) {
 	if _, err := catalogRoleProvenance(oracleRelease); err != nil {
 		return nil, err
@@ -155,13 +157,12 @@ func RoleCatalogRows(ctx context.Context, q rowset.Queryer, oracleRelease string
 	return rowset.Query(ctx, q, roleCatalog.sql)
 }
 
-// RoleCatalogJSON reads and validates the whole catalog before returning JSON.
-func RoleCatalogJSON(ctx context.Context, q rowset.Queryer, oracleRelease string, limits rowset.Limits) (json.RawMessage, error) {
+func encodeRoleCatalogJSON(ctx context.Context, open rowset.CursorOpener, oracleRelease string, limits rowset.Limits) (jsontext.Value, error) {
 	provenance, err := catalogRoleProvenance(oracleRelease)
 	if err != nil {
 		return nil, err
 	}
-	payload, err := rowset.QueryEnvelopeJSON(ctx, rowset.OpenQuery(q, roleCatalog.sql), roleCatalog.schema, limits, rowset.EnvelopeOptions{
+	payload, err := rowset.QueryEnvelopeJSON(ctx, open, roleCatalog.schema, limits, rowset.EnvelopeOptions{
 		Provenance: provenance,
 		Validate: projection.ValidateRowset(ErrInvalidEvidence, func(result session.Result) error {
 			_, err := roleCatalogColumns(result)

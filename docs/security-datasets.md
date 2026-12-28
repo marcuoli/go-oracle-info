@@ -122,13 +122,13 @@ filter before transport. This mode requires exactly `Names: []string{"PUBLIC"}`
 and qualified maintenance metadata. Object and column grants select owners
 marked `N` in `DBA_USERS`. Role grants select roles marked `N` in `DBA_ROLES`.
 The filtered selection uses the scope `connected_container_dba_application_public`.
-Use `Read…WithOptions` with `grants.ClassifiedRequest` for buffered reads.
+Use `Read…` with `grants.ClassifiedRequest` for buffered reads.
 This metadata classifies the granted role. The grant views describe the
 privilege and recipient but do not establish whether Oracle supplied the grant.
 
 Select the family using `grants.ClassifiedOptions` in its Statement, Decode,
-Rows and JSON entry points. Buffered readers take `grants.Request`. Their
-`Read…ForRelease` forms accept the observed five-part numeric release for
+Rows and JSON entry points. Buffered readers take `grants.ClassifiedRequest`.
+Set `Options.OracleRelease` to the observed five-part numeric release for
 precise Oracle 12 optional columns. See the
 [classified grants compatibility matrix](classified-grants-compatibility.md).
 

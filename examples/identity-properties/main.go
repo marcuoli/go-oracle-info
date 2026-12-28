@@ -4,7 +4,8 @@ package main
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"os"
@@ -72,7 +73,7 @@ func run(ctx context.Context, reader identity.Reader) error {
 	if edition.State != identity.Available || edition.Precision != identity.ObservedEditionCode || edition.Fallback {
 		return errors.New("example requires an observed edition code")
 	}
-	return json.NewEncoder(os.Stdout).Encode(struct {
+	return json.MarshalEncode(jsontext.NewEncoder(os.Stdout, json.FormatNilSliceAsNull(true), jsontext.EscapeForHTML(true), jsontext.EscapeForJS(true)), struct {
 		Fixture      bool                      `json:"fixture"`
 		Architecture identity.Architecture     `json:"architecture"`
 		Version      string                    `json:"version"`

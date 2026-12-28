@@ -27,19 +27,19 @@ func TestSequenceCachePrecisionVersionAndScope(t *testing.T) {
 			result.Rows[0] = append(result.Rows[0], session.Value{Text: "future"})
 		}
 		o := Options{OracleMajor: major, Owners: []string{"APP"}, Names: []string{"SEQ"}}
-		got, err := Decode(result, o)
+		got, err := DecodeInventory(result, o)
 		if err != nil || got.Records[0].LastNumber.Text != "1234567890123456789012345678" || got.Records[0].IncrementBy.Text != "-5" || got.Records[0].CacheSize.Text != "100" {
 			t.Fatal(got, err)
 		}
 		if (got.Records[0].SessionFlag != nil) != (major >= 12) || (got.Records[0].ShardedFlag != nil) != (major >= 19) {
 			t.Fatal(got)
 		}
-		sql, args, err := Statement(o)
+		sql, args, err := InventoryStatement(o)
 		if err != nil || len(args) != 2 || strings.Contains(sql, "NEXTVAL") || strings.Contains(sql, "CURRVAL") || strings.Contains(sql, "WHERE OWNER") {
 			t.Fatal(sql, args, err)
 		}
 		result.Rows[0][0].Text = "OTHER"
-		if _, err = Decode(result, o); !errors.Is(err, ErrInvalidEvidence) {
+		if _, err = DecodeInventory(result, o); !errors.Is(err, ErrInvalidEvidence) {
 			t.Fatal(err)
 		}
 	}

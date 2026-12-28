@@ -3,7 +3,6 @@ package users
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 
 	"github.com/marcuoli/go-oracle-info/internal/oracleversion"
@@ -127,22 +126,12 @@ func ReadProfileLimits(ctx context.Context, reader Reader, request ProfileLimits
 }
 
 // ProfileLimitsRows returns the actual caller-owned cursor.
+//
+//oracleinfo:json ProfileLimitsJSON validate readValidatedJSON p decodeProfileLimits p
 func ProfileLimitsRows(ctx context.Context, q rowset.Queryer, options ProfileLimitsOptions) (*sql.Rows, error) {
 	p, err := profileLimitsPlan(options)
 	if err != nil {
 		return nil, err
 	}
 	return rowset.Query(ctx, q, p.sql, p.args...)
-}
-
-// ProfileLimitsJSON consumes and validates bounded, scoped profile evidence.
-func ProfileLimitsJSON(ctx context.Context, q rowset.Queryer, options ProfileLimitsOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := profileLimitsPlan(options)
-	if err != nil {
-		return nil, err
-	}
-	return readValidatedJSON(ctx, q, p, limits, func(raw session.Result) error {
-		_, err := decodeProfileLimits(raw, p)
-		return err
-	})
 }

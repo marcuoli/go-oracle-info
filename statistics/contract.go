@@ -5,9 +5,8 @@ package statistics
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
+	"encoding/json/jsontext"
 	"errors"
-	"reflect"
 	"strings"
 	"unicode/utf8"
 
@@ -127,7 +126,7 @@ func (p plan[T]) decode(result session.Result) (Result[T], error) {
 }
 
 func read[T, O any](ctx context.Context, reader Reader, request Request[O], p plan[T]) (Result[T], error) {
-	if nilReader(reader) || request.Reference.Validate() != nil {
+	if !projection.ValidReader(reader) || request.Reference.Validate() != nil {
 		return Result[T]{}, ErrInvalidRequest
 	}
 	limits, err := rowset.Resolve(request.Limits)
@@ -157,7 +156,7 @@ func (p plan[T]) rows(ctx context.Context, q rowset.Queryer) (*sql.Rows, error) 
 	return rows, p.wrap(projection.ClassifySourceError(err))
 }
 
-func (p plan[T]) json(ctx context.Context, q rowset.Queryer, limits rowset.Limits) (json.RawMessage, error) {
+func (p plan[T]) json(ctx context.Context, q rowset.Queryer, limits rowset.Limits) (jsontext.Value, error) {
 	provenance := p.provenance
 	provenance.Complete = true
 	payload, err := rowset.QueryEnvelopeJSON(ctx, rowset.OpenQuery(q, p.sql, p.args...), p.schema, limits, rowset.EnvelopeOptions{
@@ -177,19 +176,6 @@ func (p plan[T]) wrap(err error) error {
 		return nil
 	}
 	return &Error{Source: p.provenance.Source, cause: err}
-}
-
-func nilReader(reader Reader) bool {
-	if reader == nil {
-		return true
-	}
-	v := reflect.ValueOf(reader)
-	switch v.Kind() {
-	case reflect.Chan, reflect.Func, reflect.Interface, reflect.Map, reflect.Pointer, reflect.Slice:
-		return v.IsNil()
-	default:
-		return false
-	}
 }
 
 func releaseMajor(version string, floor int) (int, error) {

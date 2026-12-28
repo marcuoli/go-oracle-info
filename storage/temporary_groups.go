@@ -3,7 +3,6 @@ package storage
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 
 	"github.com/marcuoli/go-oracle-session/rowset"
@@ -100,20 +99,12 @@ func ReadTemporaryGroups(ctx context.Context, reader Reader, request Request) (T
 
 // TemporaryGroupsRows returns the actual native cursor; callers own iteration, Err,
 // Close, deadlines and finite stream budgets. There is no implicit SQL limit.
+//
+//oracleinfo:json TemporaryGroupsJSON validate readJSON plan decodeTemporaryGroups plan
 func TemporaryGroupsRows(ctx context.Context, q rowset.Queryer, major int) (*sql.Rows, error) {
 	plan, err := temporaryGroupsPlan(major)
 	if err != nil {
 		return nil, err
 	}
 	return open(ctx, q, plan)
-}
-
-// TemporaryGroupsJSON consumes its own identical cursor through shared rowset lifecycle
-// and finite limits. No bytes are returned on any terminal/close/budget failure.
-func TemporaryGroupsJSON(ctx context.Context, q rowset.Queryer, major int, limits rowset.Limits) (json.RawMessage, error) {
-	plan, err := temporaryGroupsPlan(major)
-	if err != nil {
-		return nil, err
-	}
-	return readJSON(ctx, q, plan, limits, func(result session.Result) error { _, err := decodeTemporaryGroups(result, plan); return err })
 }

@@ -1,9 +1,8 @@
 package releases
 
 import (
-	"bytes"
 	"encoding/hex"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"io"
 	"net/url"
@@ -26,14 +25,8 @@ func readReleaseJSON(reader io.Reader, result any) ([]byte, error) {
 	if len(raw) > maxReleaseInputBytes {
 		return nil, errors.New("JSON input exceeds 1 MiB")
 	}
-	decoder := json.NewDecoder(bytes.NewReader(raw))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(result); err != nil {
+	if err := json.Unmarshal(raw, result, json.RejectUnknownMembers(true)); err != nil {
 		return nil, err
-	}
-	var extra any
-	if decoder.Decode(&extra) != io.EOF {
-		return nil, errors.New("unexpected trailing JSON input")
 	}
 	return raw, nil
 }

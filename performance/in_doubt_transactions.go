@@ -3,7 +3,6 @@ package performance
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"time"
 
 	"github.com/marcuoli/go-oracle-info/internal/datetime"
@@ -148,7 +147,7 @@ func ReadInDoubtTransactions(ctx context.Context, reader Reader, request InDoubt
 	if err != nil {
 		return InDoubtTransactionsResult{}, err
 	}
-	if !validReader(reader) || request.Reference.Validate() != nil {
+	if !projection.ValidReader(reader) || request.Reference.Validate() != nil {
 		return InDoubtTransactionsResult{}, ErrInvalidRequest
 	}
 	limits, err := rowset.Resolve(request.Limits)
@@ -174,6 +173,8 @@ func ReadInDoubtTransactions(ctx context.Context, reader Reader, request InDoubt
 }
 
 // InDoubtTransactionsRows transfers the caller-native cursor.
+//
+//oracleinfo:json InDoubtTransactionsJSON validate readJSON p decodeInDoubtTransactions p
 func InDoubtTransactionsRows(ctx context.Context, q rowset.Queryer, options InDoubtTransactionsOptions) (*sql.Rows, error) {
 	p, err := inDoubtTransactionsPlan(options)
 	if err != nil {
@@ -184,16 +185,4 @@ func InDoubtTransactionsRows(ctx context.Context, q rowset.Queryer, options InDo
 		return nil, &Error{p.provenance.Source, err}
 	}
 	return rows, nil
-}
-
-// InDoubtTransactionsJSON consumes a separate complete bounded cursor.
-func InDoubtTransactionsJSON(ctx context.Context, q rowset.Queryer, options InDoubtTransactionsOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := inDoubtTransactionsPlan(options)
-	if err != nil {
-		return nil, err
-	}
-	return readJSON(ctx, q, p, limits, func(r session.Result) error {
-		_, err := decodeInDoubtTransactions(r, p)
-		return err
-	})
 }

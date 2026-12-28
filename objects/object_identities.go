@@ -3,7 +3,6 @@ package objects
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -194,7 +193,7 @@ func ReadObjectIdentities(ctx context.Context, reader Reader, request ObjectIden
 }
 
 func readObjectIdentities(ctx context.Context, reader Reader, ref reference.Reference, budget rowset.Limits, p datasetSelection) (ObjectIdentitiesResult, error) {
-	if !validDatasetReader(reader) || ref.Validate() != nil {
+	if !projection.ValidReader(reader) || ref.Validate() != nil {
 		return ObjectIdentitiesResult{}, ErrInvalidRequest
 	}
 	limits, err := rowset.Resolve(budget)
@@ -220,6 +219,8 @@ func readObjectIdentities(ctx context.Context, reader Reader, ref reference.Refe
 }
 
 // ObjectIdentitiesRows transfers the caller-native cursor.
+//
+//oracleinfo:json ObjectIdentitiesJSON validate readDatasetJSON p decodeObjectIdentities p
 func ObjectIdentitiesRows(ctx context.Context, q rowset.Queryer, options ObjectIdentitiesOptions) (*sql.Rows, error) {
 	p, err := objectIdentitiesPlan(options)
 	if err != nil {
@@ -230,18 +231,6 @@ func ObjectIdentitiesRows(ctx context.Context, q rowset.Queryer, options ObjectI
 		return nil, &DatasetError{p.provenance.Source, err}
 	}
 	return rows, nil
-}
-
-// ObjectIdentitiesJSON consumes and validates a separate complete bounded cursor.
-func ObjectIdentitiesJSON(ctx context.Context, q rowset.Queryer, options ObjectIdentitiesOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := objectIdentitiesPlan(options)
-	if err != nil {
-		return nil, err
-	}
-	return readDatasetJSON(ctx, q, p, limits, func(result session.Result) error {
-		_, err := decodeObjectIdentities(result, p)
-		return err
-	})
 }
 
 // ClassifiedObjectIdentitiesOptions restricts the admitted selection before aggregation
@@ -308,6 +297,8 @@ func ReadClassifiedObjectIdentities(ctx context.Context, r Reader, req Classifie
 }
 
 // ClassifiedObjectIdentitiesRows returns a native cursor; caller owns iteration, budgets, Err and Close.
+//
+//oracleinfo:json ClassifiedObjectIdentitiesJSON validate readDatasetJSON p decodeObjectIdentities p
 func ClassifiedObjectIdentitiesRows(ctx context.Context, q rowset.Queryer, o ClassifiedObjectIdentitiesOptions) (*sql.Rows, error) {
 	p, err := classifiedObjectIdentitiesPlan(o)
 	if err != nil {
@@ -316,11 +307,17 @@ func ClassifiedObjectIdentitiesRows(ctx context.Context, q rowset.Queryer, o Cla
 	return rowset.Query(ctx, q, p.sql, p.args...)
 }
 
-// ClassifiedObjectIdentitiesJSON uses a separate cursor and publishes only a complete result.
-func ClassifiedObjectIdentitiesJSON(ctx context.Context, q rowset.Queryer, o ClassifiedObjectIdentitiesOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := classifiedObjectIdentitiesPlan(o)
+// ReadSelectedObjectIdentities applies both maintenance flags when available.
+// On legacy releases the caller's exact owner list defines coverage.
+// Check OracleMaintainedFilter before claiming dictionary classification.
+func ReadSelectedObjectIdentities(ctx context.Context, r Reader, req ClassifiedObjectIdentitiesRequest) (ObjectIdentitiesResult, error) {
+	o := req.Options
+	plan, err := selectedOwners(o.Context, o.Owners...)
 	if err != nil {
-		return nil, err
+		return ObjectIdentitiesResult{}, err
 	}
-	return readDatasetJSON(ctx, q, p, limits, func(r session.Result) error { _, err := decodeObjectIdentities(r, p); return err })
+	if plan.userFlag && plan.objectFlag {
+		return ReadClassifiedObjectIdentities(ctx, r, req)
+	}
+	return ReadObjectIdentities(ctx, r, ObjectIdentitiesRequest{Options: ObjectIdentitiesOptions{OracleVersion: o.Context.OracleVersion, Owners: o.Owners}, Reference: req.Reference, Limits: req.Limits})
 }

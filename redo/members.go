@@ -3,7 +3,6 @@ package redo
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 
 	"github.com/marcuoli/go-oracle-session/rowset"
@@ -31,8 +30,8 @@ type MembersResult struct {
 }
 
 // MembersStatement selects the reviewed source without SQL row truncation.
-func MembersStatement(major int, filter Filter) (string, []any, error) {
-	plan, err := membersPlan(major, filter)
+func MembersStatement(selectionOptions LogOptions) (string, []any, error) {
+	plan, err := membersPlan(selectionOptions.OracleMajor, selectionOptions.Filter)
 	return plan.sql, plan.args, err
 }
 
@@ -76,8 +75,8 @@ func membersPlan(major int, filter Filter) (selection, error) {
 }
 
 // DecodeMembers validates every supplied row before publishing any typed slice.
-func DecodeMembers(result session.Result, major int, filter Filter) (MembersResult, error) {
-	plan, err := membersPlan(major, filter)
+func DecodeMembers(result session.Result, selectionOptions LogOptions) (MembersResult, error) {
+	plan, err := membersPlan(selectionOptions.OracleMajor, selectionOptions.Filter)
 	if err != nil {
 		return MembersResult{}, err
 	}
@@ -125,40 +124,12 @@ func ReadMembers(ctx context.Context, reader Reader, request Request) (MembersRe
 
 // MembersRows returns the actual native cursor; callers own iteration, Err,
 // Close, deadlines and finite stream budgets. There is no implicit SQL limit.
-func MembersRows(ctx context.Context, q rowset.Queryer, major int, filter Filter) (*sql.Rows, error) {
-	plan, err := membersPlan(major, filter)
+//
+//oracleinfo:json MembersJSON validate readJSON plan decodeMembers plan
+func MembersRows(ctx context.Context, q rowset.Queryer, selectionOptions LogOptions) (*sql.Rows, error) {
+	plan, err := membersPlan(selectionOptions.OracleMajor, selectionOptions.Filter)
 	if err != nil {
 		return nil, err
 	}
 	return open(ctx, q, plan)
-}
-
-// MembersJSON consumes its own identical cursor through shared rowset lifecycle
-// and finite limits. No bytes are returned on any terminal/close/budget failure.
-func MembersJSON(ctx context.Context, q rowset.Queryer, major int, filter Filter, limits rowset.Limits) (json.RawMessage, error) {
-	plan, err := membersPlan(major, filter)
-	if err != nil {
-		return nil, err
-	}
-	return readJSON(ctx, q, plan, limits, func(result session.Result) error { _, err := decodeMembers(result, plan); return err })
-}
-
-// MembersStatementWithOptions selects the same source as MembersStatement using one options value.
-func MembersStatementWithOptions(options LogOptions) (string, []any, error) {
-	return MembersStatement(options.OracleMajor, options.Filter)
-}
-
-// DecodeMembersWithOptions selects the same source as DecodeMembers using one options value.
-func DecodeMembersWithOptions(result session.Result, options LogOptions) (MembersResult, error) {
-	return DecodeMembers(result, options.OracleMajor, options.Filter)
-}
-
-// MembersRowsWithOptions selects the same source as MembersRows using one options value.
-func MembersRowsWithOptions(ctx context.Context, q rowset.Queryer, options LogOptions) (*sql.Rows, error) {
-	return MembersRows(ctx, q, options.OracleMajor, options.Filter)
-}
-
-// MembersJSONWithOptions selects the same source as MembersJSON using one options value.
-func MembersJSONWithOptions(ctx context.Context, q rowset.Queryer, options LogOptions, limits rowset.Limits) (json.RawMessage, error) {
-	return MembersJSON(ctx, q, options.OracleMajor, options.Filter, limits)
 }

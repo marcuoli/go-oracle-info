@@ -4,7 +4,7 @@ package performance
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
+	"github.com/marcuoli/go-oracle-info/internal/projection"
 	"strings"
 
 	"github.com/marcuoli/go-oracle-info/internal/oracleversion"
@@ -106,7 +106,7 @@ func ReadBlockersForRelease(ctx context.Context, reader Reader, request Blockers
 	if err != nil {
 		return BlockersResult{}, err
 	}
-	if !validReader(reader) || request.Reference.Validate() != nil {
+	if !projection.ValidReader(reader) || request.Reference.Validate() != nil {
 		return BlockersResult{}, ErrInvalidRequest
 	}
 	if err = readError(ctx, p, nil); err != nil {
@@ -126,12 +126,16 @@ func ReadBlockersForRelease(ctx context.Context, reader Reader, request Blockers
 
 // BlockersRows returns the actual caller-native cursor. Its caller owns
 // iteration, Err/Close, affinity, cancellation and finite stream budgets.
+//
+//oracleinfo:json BlockersJSON forward
 func BlockersRows(ctx context.Context, q rowset.Queryer, options BlockersOptions) (*sql.Rows, error) {
 	return BlockersRowsForRelease(ctx, q, options, "")
 }
 
 // BlockersRowsForRelease admits the documented 10.2 and later families
 // with matching numeric version and major. Empty version retains BlockersRows admission.
+//
+//oracleinfo:json BlockersJSONForRelease validate readJSON p DecodeBlockersForRelease options version
 func BlockersRowsForRelease(ctx context.Context, q rowset.Queryer, options BlockersOptions, version string) (*sql.Rows, error) {
 	p, err := blockersPlanForRelease(options, version)
 	if err != nil {
@@ -142,22 +146,6 @@ func BlockersRowsForRelease(ctx context.Context, q rowset.Queryer, options Block
 		return nil, &Error{p.provenance.Source, err}
 	}
 	return r, nil
-}
-
-// BlockersJSON consumes its own complete cursor, validates domain facts, then
-// publishes bounded standard JSON. Any scan/terminal/close/budget error returns nil.
-func BlockersJSON(ctx context.Context, q rowset.Queryer, options BlockersOptions, limits rowset.Limits) (json.RawMessage, error) {
-	return BlockersJSONForRelease(ctx, q, options, limits, "")
-}
-
-// BlockersJSONForRelease admits the documented 10.2 and later families
-// with matching numeric version and major. Empty version retains BlockersJSON admission.
-func BlockersJSONForRelease(ctx context.Context, q rowset.Queryer, options BlockersOptions, limits rowset.Limits, version string) (json.RawMessage, error) {
-	p, err := blockersPlanForRelease(options, version)
-	if err != nil {
-		return nil, err
-	}
-	return readJSON(ctx, q, p, limits, func(r session.Result) error { _, err := DecodeBlockersForRelease(r, options, version); return err })
 }
 
 // BlockersSQL reads current sessions reporting a valid blocker, not historical lock coverage.

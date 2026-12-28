@@ -2,7 +2,7 @@ package releases
 
 import (
 	"bytes"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"io"
 	"strings"
@@ -11,10 +11,11 @@ import (
 
 func encodeRecommendationSnapshot(t *testing.T, sections ...PatchRecommendationSet) []byte {
 	t.Helper()
+	// Preserve a missing row set as null so the fixture differs from an observed [].
 	raw, err := json.Marshal(struct {
 		SchemaVersion int                      `json:"schema_version"`
 		Sections      []PatchRecommendationSet `json:"sections"`
-	}{1, sections})
+	}{1, sections}, json.FormatNilSliceAsNull(true))
 	if err != nil {
 		t.Fatal(err)
 	}

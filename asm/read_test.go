@@ -4,7 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"database/sql/driver"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"github.com/marcuoli/go-oracle-info/internal/testsql"
 	"github.com/marcuoli/go-oracle-session/rowset"
@@ -177,8 +178,8 @@ func testPlan(t *testing.T) selection {
 	return plan
 }
 func testRows(ctx context.Context, q rowset.Queryer) (*sql.Rows, error) {
-	return ClientsRows(ctx, q, 19, Filter{SourceRole: DatabaseInstance})
+	return ClientsRows(ctx, q, ClientsOptions{OracleMajor: 19, Filter: Filter{SourceRole: DatabaseInstance}})
 }
-func testJSON(ctx context.Context, q rowset.Queryer, limits rowset.Limits) (json.RawMessage, error) {
-	return ClientsJSON(ctx, q, 19, Filter{SourceRole: DatabaseInstance}, limits)
+func testJSON(ctx context.Context, q rowset.Queryer, limits rowset.Limits) (jsontext.Value, error) {
+	return ClientsJSON(ctx, q, ClientsOptions{OracleMajor: 19, Filter: Filter{SourceRole: DatabaseInstance}}, limits)
 }

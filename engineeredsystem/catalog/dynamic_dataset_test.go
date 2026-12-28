@@ -3,7 +3,8 @@ package catalog
 import (
 	"context"
 	"database/sql/driver"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"reflect"
 	"strings"
@@ -48,8 +49,10 @@ func TestCellSourceOptionalColumnAndFrozenSelection(t *testing.T) {
 	db, state = testsql.New(t, testsql.Step{Columns: cols, Values: values})
 	payload, err := CellsJSON(t.Context(), db, options, rowset.Limits{})
 	var doc struct {
-		Provenance DatasetProvenance
-		Data       struct{ Rows [][]any }
+		Provenance DatasetProvenance `json:"provenance"`
+		Data       struct {
+			Rows [][]any `json:"rows"`
+		} `json:"data"`
 	}
 	if err != nil || state.Closed() != 1 {
 		t.Fatal(string(payload), err)
@@ -77,15 +80,17 @@ func TestConnectedCellSampleAndMissingCapability(t *testing.T) {
 	options.CellTypeKnownAbsent = true
 	db, state := testsql.New(t, testsql.Step{Columns: cols, Values: [][]driver.Value{{"0007", "cell-a"}, {"0008", "cell-b"}}})
 	b, err := ConnectedCellsJSON(t.Context(), db, options, rowset.Limits{})
-	if err != nil || state.Closed() != 1 || !json.Valid(b) {
+	if err != nil || state.Closed() != 1 || !jsontext.Value(b).IsValid() {
 		t.Fatal(string(b), err)
 	}
 	var document struct {
-		Provenance DatasetProvenance
+		Provenance DatasetProvenance `json:"provenance"`
 		Data       struct {
-			Columns []struct{ Name string }
-			Rows    [][]any
-		}
+			Columns []struct {
+				Name string `json:"name"`
+			} `json:"columns"`
+			Rows [][]any `json:"rows"`
+		} `json:"data"`
 	}
 	if err = json.Unmarshal(b, &document); err != nil || !document.Provenance.Complete || document.Provenance.Limit != 2 || len(document.Provenance.OptionalColumns) != 0 || !reflect.DeepEqual(document.Data.Rows, [][]any{{"0007", "cell-a"}, {"0008", "cell-b"}}) {
 		t.Fatal(string(b), err)

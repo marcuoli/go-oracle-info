@@ -2,7 +2,7 @@ package patches
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"github.com/marcuoli/go-oracle-info/instances"
 	"github.com/marcuoli/go-oracle-session/session"

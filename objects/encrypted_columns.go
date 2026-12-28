@@ -3,7 +3,7 @@ package objects
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
+	"encoding/json/jsontext"
 
 	"github.com/marcuoli/go-oracle-info/internal/oracleversion"
 	"github.com/marcuoli/go-oracle-info/internal/projection"
@@ -113,6 +113,8 @@ func ReadEncryptedColumns(ctx context.Context, reader Reader, request EncryptedC
 }
 
 // EncryptedColumnsRows transfers the actual caller-native cursor.
+//
+//oracleinfo:json EncryptedColumnsJSON execute encodeEncryptedColumnsJSON plan
 func EncryptedColumnsRows(ctx context.Context, q rowset.Queryer, options EncryptedColumnsOptions) (*sql.Rows, error) {
 	plan, err := encryptedColumnsPlan(options)
 	if err != nil {
@@ -125,12 +127,7 @@ func EncryptedColumnsRows(ctx context.Context, q rowset.Queryer, options Encrypt
 	return rows, nil
 }
 
-// EncryptedColumnsJSON consumes a separate complete bounded cursor.
-func EncryptedColumnsJSON(ctx context.Context, q rowset.Queryer, options EncryptedColumnsOptions, limits rowset.Limits) (json.RawMessage, error) {
-	plan, err := encryptedColumnsPlan(options)
-	if err != nil {
-		return nil, err
-	}
+func encodeEncryptedColumnsJSON(ctx context.Context, q rowset.Queryer, plan datasetSelection, limits rowset.Limits) (jsontext.Value, error) {
 	payload, err := readDatasetJSON(ctx, q, plan, limits, func(r session.Result) error {
 		_, err := decodeEncryptedColumns(r, plan)
 		return err

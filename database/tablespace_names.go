@@ -3,7 +3,6 @@ package database
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 
 	"github.com/marcuoli/go-oracle-session/rowset"
 	"github.com/marcuoli/go-oracle-session/session"
@@ -87,19 +86,12 @@ func ReadTablespaceNames(ctx context.Context, reader Reader, request TDERequest)
 }
 
 // TablespaceNamesRows returns the actual caller-owned native cursor.
+//
+//oracleinfo:json TablespaceNamesJSON validate readDatasetJSON p decodeTablespaceNames p
 func TablespaceNamesRows(ctx context.Context, q rowset.Queryer, options TDEOptions) (*sql.Rows, error) {
 	p, err := tablespaceNamesPlan(options)
 	if err != nil {
 		return nil, err
 	}
 	return tdeRows(ctx, q, p)
-}
-
-// TablespaceNamesJSON consumes a separate cursor and publishes only complete bounded JSON.
-func TablespaceNamesJSON(ctx context.Context, q rowset.Queryer, options TDEOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := tablespaceNamesPlan(options)
-	if err != nil {
-		return nil, err
-	}
-	return readDatasetJSON(ctx, q, p, limits, func(r session.Result) error { _, err := decodeTablespaceNames(r, p); return err })
 }

@@ -18,7 +18,7 @@ func TestEncryptionFacadeChoosesActualConnectedScopeAndCursor(t *testing.T) {
 		{"root", "CDB$ROOT", "1", true}, {"pdb", "APP", "3", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			sql, _ := database.EncryptionStatement(19, tc.root, database.ColumnEncryption)
+			sql, _ := database.EncryptionStatement(database.EncryptionOptions{OracleMajor: 19, Root: tc.root, Kind: database.ColumnEncryption})
 			db, state := testsql.New(t,
 				testsql.Step{SQL: legacySQL, Columns: []string{"VERSION"}, Values: [][]driver.Value{{"19.0.0.0.0"}}},
 				testsql.Step{SQL: identity.ConnectedArchitectureSQL, Columns: []string{"CDB", "CONTAINER_ID", "CONTAINER_NAME"}, Values: [][]driver.Value{{"YES", tc.containerID, tc.containerName}}},

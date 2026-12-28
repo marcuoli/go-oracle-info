@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Breaking API update. Use the [migration guide](docs/companion-generation.md#migration) for renamed readers, request types and generated JSON companions. Source selection now handles release and scope differences in the SDK. Computed JSON uses Go 1.27 encoding/json/v2 with explicit output semantics and stricter input validation.
+
 - Resolve Cloud deployment from admitted Autonomous Serverless evidence and retain conflicting placement claims.
 - Add an opt-in complete, caller-private Autonomous Cloud Identity document read with application and Data Guard counts from the same row.
 

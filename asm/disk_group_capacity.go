@@ -3,9 +3,7 @@ package asm
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
-	"reflect"
 
 	"github.com/marcuoli/go-oracle-info/internal/numeric"
 	"github.com/marcuoli/go-oracle-info/internal/oracleversion"
@@ -146,14 +144,8 @@ func ReadDiskGroupCapacity(ctx context.Context, reader Reader, request DiskGroup
 		return DiskGroupCapacityResult{}, err
 	}
 	// A typed nil adapter can satisfy Reader while having no callable query.
-	value := reflect.ValueOf(reader)
-	switch value.Kind() {
-	case reflect.Invalid:
+	if !projection.ValidReader(reader) {
 		return DiskGroupCapacityResult{}, ErrInvalidRequest
-	case reflect.Chan, reflect.Func, reflect.Map, reflect.Pointer, reflect.Slice:
-		if value.IsNil() {
-			return DiskGroupCapacityResult{}, ErrInvalidRequest
-		}
 	}
 	result, err := query(ctx, reader, request.Reference, p)
 	if err != nil {
@@ -171,22 +163,12 @@ func ReadDiskGroupCapacity(ctx context.Context, reader Reader, request DiskGroup
 }
 
 // DiskGroupCapacityRows returns the actual caller-native cursor.
+//
+//oracleinfo:json DiskGroupCapacityJSON validate readJSON p decodeDiskGroupCapacity p
 func DiskGroupCapacityRows(ctx context.Context, q rowset.Queryer, options DiskGroupCapacityOptions) (*sql.Rows, error) {
 	p, err := diskGroupCapacityPlan(options)
 	if err != nil {
 		return nil, err
 	}
 	return open(ctx, q, p)
-}
-
-// DiskGroupCapacityJSON consumes a separate complete bounded cursor.
-func DiskGroupCapacityJSON(ctx context.Context, q rowset.Queryer, options DiskGroupCapacityOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := diskGroupCapacityPlan(options)
-	if err != nil {
-		return nil, err
-	}
-	return readJSON(ctx, q, p, limits, func(result session.Result) error {
-		_, err := decodeDiskGroupCapacity(result, p)
-		return err
-	})
 }

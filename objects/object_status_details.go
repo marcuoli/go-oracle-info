@@ -3,7 +3,7 @@ package objects
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
+	"github.com/marcuoli/go-oracle-info/internal/projection"
 	"slices"
 
 	"github.com/marcuoli/go-oracle-info/classification"
@@ -141,7 +141,7 @@ func ReadObjectStatusDetails(ctx context.Context, reader Reader, request ObjectS
 
 func readObjectStatusDetails(ctx context.Context, reader Reader, ref reference.Reference, p datasetSelection) (ObjectStatusDetailsResult, error) {
 	var err error
-	if !validDatasetReader(reader) || ref.Validate() != nil {
+	if !projection.ValidReader(reader) || ref.Validate() != nil {
 		return ObjectStatusDetailsResult{}, ErrInvalidRequest
 	}
 	if err = datasetReadError(ctx, p, nil); err != nil {
@@ -160,6 +160,8 @@ func readObjectStatusDetails(ctx context.Context, reader Reader, ref reference.R
 }
 
 // ObjectStatusDetailsRows returns the caller's actual native cursor.
+//
+//oracleinfo:json ObjectStatusDetailsJSON validate readDatasetJSON p decodeObjectStatusDetails p
 func ObjectStatusDetailsRows(ctx context.Context, q rowset.Queryer, options ObjectStatusDetailsOptions) (*sql.Rows, error) {
 	p, err := objectStatusDetailsPlan(options)
 	if err != nil {
@@ -170,18 +172,6 @@ func ObjectStatusDetailsRows(ctx context.Context, q rowset.Queryer, options Obje
 		return nil, &DatasetError{p.provenance.Source, err}
 	}
 	return rows, nil
-}
-
-// ObjectStatusDetailsJSON finalizes a separate bounded cursor before encoding.
-func ObjectStatusDetailsJSON(ctx context.Context, q rowset.Queryer, options ObjectStatusDetailsOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := objectStatusDetailsPlan(options)
-	if err != nil {
-		return nil, err
-	}
-	return readDatasetJSON(ctx, q, p, limits, func(result session.Result) error {
-		_, err := decodeObjectStatusDetails(result, p)
-		return err
-	})
 }
 
 // ClassifiedObjectStatusDetailsOptions restricts the admitted selection before aggregation
@@ -233,6 +223,8 @@ func ReadClassifiedObjectStatusDetails(ctx context.Context, r Reader, req Classi
 }
 
 // ClassifiedObjectStatusDetailsRows returns a native cursor; caller owns iteration, budgets, Err and Close.
+//
+//oracleinfo:json ClassifiedObjectStatusDetailsJSON validate readDatasetJSON p decodeDatasetObjectStatusDetails p
 func ClassifiedObjectStatusDetailsRows(ctx context.Context, q rowset.Queryer, o ClassifiedObjectStatusDetailsOptions) (*sql.Rows, error) {
 	p, err := classifiedObjectStatusDetailsPlan(o)
 	if err != nil {
@@ -241,11 +233,17 @@ func ClassifiedObjectStatusDetailsRows(ctx context.Context, q rowset.Queryer, o 
 	return rowset.Query(ctx, q, p.sql, p.args...)
 }
 
-// ClassifiedObjectStatusDetailsJSON uses a separate cursor and publishes only a complete result.
-func ClassifiedObjectStatusDetailsJSON(ctx context.Context, q rowset.Queryer, o ClassifiedObjectStatusDetailsOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := classifiedObjectStatusDetailsPlan(o)
+// ReadSelectedObjectStatusDetails applies both maintenance flags when available.
+// On legacy releases the caller's exact owner list defines coverage.
+// Check OracleMaintainedFilter before claiming dictionary classification.
+func ReadSelectedObjectStatusDetails(ctx context.Context, r Reader, req ClassifiedObjectStatusDetailsRequest) (ObjectStatusDetailsResult, error) {
+	o := req.Options
+	plan, err := selectedOwners(o.Context, o.Owner)
 	if err != nil {
-		return nil, err
+		return ObjectStatusDetailsResult{}, err
 	}
-	return readDatasetJSON(ctx, q, p, limits, func(r session.Result) error { _, err := decodeDatasetObjectStatusDetails(r, p); return err })
+	if plan.userFlag && plan.objectFlag {
+		return ReadClassifiedObjectStatusDetails(ctx, r, req)
+	}
+	return ReadObjectStatusDetails(ctx, r, ObjectStatusDetailsRequest{Options: ObjectStatusDetailsOptions{OracleVersion: o.Context.OracleVersion, Owner: o.Owner}, Reference: req.Reference})
 }

@@ -3,7 +3,6 @@ package services
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"strconv"
 
 	"github.com/marcuoli/go-oracle-info/internal/numeric"
@@ -106,7 +105,7 @@ func ReadActiveServices(ctx context.Context, reader Reader, request ActiveServic
 	if err != nil {
 		return ActiveServicesResult{}, err
 	}
-	if !validDatasetReader(reader) || request.Reference.Validate() != nil {
+	if !projection.ValidReader(reader) || request.Reference.Validate() != nil {
 		return ActiveServicesResult{}, ErrInvalidRequest
 	}
 	limits, err := rowset.Resolve(request.Limits)
@@ -132,6 +131,8 @@ func ReadActiveServices(ctx context.Context, reader Reader, request ActiveServic
 }
 
 // ActiveServicesRows transfers the caller-native cursor.
+//
+//oracleinfo:json ActiveServicesJSON validate readDatasetJSON p decodeActiveServices p
 func ActiveServicesRows(ctx context.Context, q rowset.Queryer, options ActiveServicesOptions) (*sql.Rows, error) {
 	p, err := activeServicesPlan(options)
 	if err != nil {
@@ -142,16 +143,4 @@ func ActiveServicesRows(ctx context.Context, q rowset.Queryer, options ActiveSer
 		return nil, &DatasetError{p.provenance.Source, err}
 	}
 	return rows, nil
-}
-
-// ActiveServicesJSON consumes and validates a separate complete bounded cursor.
-func ActiveServicesJSON(ctx context.Context, q rowset.Queryer, options ActiveServicesOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := activeServicesPlan(options)
-	if err != nil {
-		return nil, err
-	}
-	return readDatasetJSON(ctx, q, p, limits, func(result session.Result) error {
-		_, err := decodeActiveServices(result, p)
-		return err
-	})
 }

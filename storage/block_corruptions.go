@@ -3,7 +3,6 @@ package storage
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 
 	"github.com/marcuoli/go-oracle-info/internal/oracleversion"
@@ -131,23 +130,12 @@ func ReadBlockCorruptions(ctx context.Context, reader Reader, request BlockCorru
 
 // BlockCorruptionsRows returns the caller's actual native cursor. The caller
 // owns iteration, Err, Close, affinity and finite streaming budgets.
+//
+//oracleinfo:json BlockCorruptionsJSON validate readJSON plan decodeBlockCorruptions plan
 func BlockCorruptionsRows(ctx context.Context, q rowset.Queryer, oracleVersion string) (*sql.Rows, error) {
 	plan, err := blockCorruptionsPlan(oracleVersion)
 	if err != nil {
 		return nil, err
 	}
 	return open(ctx, q, plan)
-}
-
-// BlockCorruptionsJSON publishes the complete bounded dataset from a separate
-// cursor. File, block, count and change number are exact JSON strings.
-func BlockCorruptionsJSON(ctx context.Context, q rowset.Queryer, oracleVersion string, limits rowset.Limits) (json.RawMessage, error) {
-	plan, err := blockCorruptionsPlan(oracleVersion)
-	if err != nil {
-		return nil, err
-	}
-	return readJSON(ctx, q, plan, limits, func(result session.Result) error {
-		_, err := decodeBlockCorruptions(result, plan)
-		return err
-	})
 }

@@ -3,7 +3,7 @@ package objects
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
+	"encoding/json/jsontext"
 	"errors"
 	"fmt"
 	"regexp"
@@ -440,7 +440,7 @@ func ReadTableMetric(ctx context.Context, reader Reader, request TableMetricRequ
 	if err != nil {
 		return TableMetricResult{}, err
 	}
-	if !validDatasetReader(reader) || request.Reference.Validate() != nil ||
+	if !projection.ValidReader(reader) || request.Reference.Validate() != nil ||
 		request.ScopeReference.Validate() != nil || request.MetadataReference.Validate() != nil {
 		return TableMetricResult{}, ErrInvalidRequest
 	}
@@ -489,24 +489,25 @@ func borrowedMetricEndpoint(ctx context.Context, q rowset.Queryer, p tableMetric
 
 // TableMetricRows checks scope through the admitted physical handle and returns
 // the real value cursor. The caller must decode the bucket sentinel and own EOF.
+//
+//oracleinfo:json TableMetricJSON execute encodeTableMetricJSON p
 func TableMetricRows(ctx context.Context, q rowset.Queryer, options TableMetricOptions) (*sql.Rows, error) {
 	p, err := selectTableMetric(options)
 	if err != nil {
 		return nil, err
 	}
-	if _, err = borrowedMetricEndpoint(ctx, q, p); err != nil {
+	return openTableMetric(ctx, q, p)
+}
+
+func openTableMetric(ctx context.Context, q rowset.Queryer, p tableMetricPlan) (*sql.Rows, error) {
+	if _, err := borrowedMetricEndpoint(ctx, q, p); err != nil {
 		return nil, err
 	}
 	return rowset.Query(ctx, q, p.value.sql, p.value.args...)
 }
 
-// TableMetricJSON validates all controls and consumes the bounded aggregate cursor.
-func TableMetricJSON(ctx context.Context, q rowset.Queryer, options TableMetricOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := selectTableMetric(options)
-	if err != nil {
-		return nil, err
-	}
-	if _, err = rowset.Resolve(limits); err != nil {
+func encodeTableMetricJSON(ctx context.Context, q rowset.Queryer, p tableMetricPlan, limits rowset.Limits) (jsontext.Value, error) {
+	if _, err := rowset.Resolve(limits); err != nil {
 		return nil, err
 	}
 	endpoint, err := borrowedMetricEndpoint(ctx, q, p)

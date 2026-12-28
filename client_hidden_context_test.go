@@ -2,7 +2,7 @@ package oracleinfo_test
 
 import (
 	"database/sql/driver"
-	"encoding/json"
+	"encoding/json/jsontext"
 	info "github.com/marcuoli/go-oracle-info"
 	"github.com/marcuoli/go-oracle-info/internal/testsql"
 	"github.com/marcuoli/go-oracle-info/parameters"
@@ -20,7 +20,7 @@ func TestContextFacadeNativeIdentityAndVersionWiring(t *testing.T) {
 	if err = rows.Close(); err != nil || state.Closed() != 2 {
 		t.Fatal(err, state.Closed())
 	}
-	want, args, _ := parameters.HiddenContextStatement(11, parameters.HiddenContextFilter{Names: []string{"compatible"}})
+	want, args, _ := parameters.HiddenContextStatement(parameters.HiddenContextOptions{OracleMajor: 11, Filter: parameters.HiddenContextFilter{Names: []string{"compatible"}}})
 	calls := state.Calls()
 	last := calls[len(calls)-1]
 	if last.SQL != want || len(last.Args) != len(args) || last.Args[0].Value != "compatible" {
@@ -28,7 +28,7 @@ func TestContextFacadeNativeIdentityAndVersionWiring(t *testing.T) {
 	}
 	db, _ = testsql.New(t, append(versionSteps("11"), s)...)
 	data, err := info.New(db).HiddenParameterContextJSON(t.Context(), info.HiddenContextFilter{})
-	if err != nil || !json.Valid(data) {
+	if err != nil || !jsontext.Value(data).IsValid() {
 		t.Fatal(string(data), err)
 	}
 }

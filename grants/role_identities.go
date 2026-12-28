@@ -3,7 +3,7 @@ package grants
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
+	"encoding/json/jsontext"
 	"errors"
 	"slices"
 
@@ -131,6 +131,8 @@ func ReadRoleIdentities(ctx context.Context, reader Reader, request RoleIdentiti
 
 // RoleIdentitiesRows transfers the driver's cursor. The caller owns iteration,
 // limits, terminal error checks and close.
+//
+//oracleinfo:json RoleIdentitiesJSON execute encodeRoleIdentitiesJSON p options
 func RoleIdentitiesRows(ctx context.Context, q rowset.Queryer, options RoleIdentitiesOptions) (*sql.Rows, error) {
 	p, err := roleIdentitiesPlan(options)
 	if err != nil {
@@ -139,12 +141,7 @@ func RoleIdentitiesRows(ctx context.Context, q rowset.Queryer, options RoleIdent
 	return rowset.Query(ctx, q, p.sql, p.args...)
 }
 
-// RoleIdentitiesJSON returns JSON after complete validation and cursor close.
-func RoleIdentitiesJSON(ctx context.Context, q rowset.Queryer, options RoleIdentitiesOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := roleIdentitiesPlan(options)
-	if err != nil {
-		return nil, err
-	}
+func encodeRoleIdentitiesJSON(ctx context.Context, q rowset.Queryer, p selection, options RoleIdentitiesOptions, limits rowset.Limits) (jsontext.Value, error) {
 	payload, err := rowset.QueryEnvelopeJSON(ctx, rowset.OpenQuery(q, p.sql, p.args...), p.schema, limits, rowset.EnvelopeOptions{
 		Provenance: RoleIdentitiesProvenance{Provenance: p.provenance, OracleRelease: options.OracleRelease, Complete: true},
 		Validate: projection.ValidateRowset(ErrInvalidEvidence, func(result session.Result) error {

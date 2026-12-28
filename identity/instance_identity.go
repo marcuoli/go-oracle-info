@@ -3,7 +3,7 @@ package identity
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
+	"github.com/marcuoli/go-oracle-info/internal/projection"
 	"strconv"
 
 	"github.com/marcuoli/go-oracle-session/rowset"
@@ -114,7 +114,7 @@ func ReadInstanceIdentity(ctx context.Context, reader Reader, request InstanceId
 	if err != nil {
 		return InstanceIdentityResult{}, err
 	}
-	if !validDatasetReader(reader) || request.Reference.Validate() != nil {
+	if !projection.ValidReader(reader) || request.Reference.Validate() != nil {
 		return InstanceIdentityResult{}, ErrInvalidRequest
 	}
 	if err = datasetReadError(ctx, p, nil); err != nil {
@@ -134,6 +134,8 @@ func ReadInstanceIdentity(ctx context.Context, reader Reader, request InstanceId
 
 // InstanceIdentityRows returns the actual caller-native cursor; its caller owns
 // Next/Scan/Err/Close, affinity, cancellation and finite stream budgets.
+//
+//oracleinfo:json InstanceIdentityJSON validate readDatasetJSON p decodeDatasetInstanceIdentity p
 func InstanceIdentityRows(ctx context.Context, q rowset.Queryer, options InstanceIdentityOptions) (*sql.Rows, error) {
 	p, err := instanceIdentityDatasetPlan(options)
 	if err != nil {
@@ -144,14 +146,4 @@ func InstanceIdentityRows(ctx context.Context, q rowset.Queryer, options Instanc
 		return nil, &DatasetError{p.provenance.Source, err}
 	}
 	return r, nil
-}
-
-// InstanceIdentityJSON consumes an independent complete cursor through shared rowset,
-// validates domain facts and publishes nothing on any failure or budget overflow.
-func InstanceIdentityJSON(ctx context.Context, q rowset.Queryer, options InstanceIdentityOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := instanceIdentityDatasetPlan(options)
-	if err != nil {
-		return nil, err
-	}
-	return readDatasetJSON(ctx, q, p, limits, func(r session.Result) error { _, err := decodeDatasetInstanceIdentity(r, p); return err })
 }

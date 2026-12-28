@@ -4,9 +4,8 @@ package storage
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
+	"encoding/json/jsontext"
 	"errors"
-	"reflect"
 	"regexp"
 	"strconv"
 	"strings"
@@ -142,7 +141,7 @@ func optional(row []session.Value, index map[string]int, name string) *session.V
 }
 
 func query(ctx context.Context, reader Reader, ref reference.Reference, plan selection) (session.Result, error) {
-	if reader == nil || (reflect.ValueOf(reader).Kind() == reflect.Pointer && reflect.ValueOf(reader).IsNil()) || ref.Validate() != nil {
+	if !projection.ValidReader(reader) || ref.Validate() != nil {
 		return session.Result{}, ErrInvalidRequest
 	}
 	if err := ctx.Err(); err != nil {
@@ -163,7 +162,7 @@ func open(ctx context.Context, q rowset.Queryer, plan selection) (*sql.Rows, err
 	return rows, nil
 }
 
-func readJSON(ctx context.Context, q rowset.Queryer, plan selection, limits rowset.Limits, validate func(session.Result) error) (json.RawMessage, error) {
+func readJSON(ctx context.Context, q rowset.Queryer, plan selection, limits rowset.Limits, validate func(session.Result) error) (jsontext.Value, error) {
 	plan.provenance.Complete = true
 	payload, err := rowset.QueryEnvelopeJSON(ctx, rowset.OpenQuery(q, plan.sql, plan.args...), plan.schema, limits, rowset.EnvelopeOptions{
 		MaxRows:    plan.maxRows,
@@ -186,18 +185,6 @@ func fileSummaryMajor(major int) error {
 	}
 }
 
-func validFileSummaryReader(reader Reader) bool {
-	if reader == nil {
-		return false
-	}
-	v := reflect.ValueOf(reader)
-	switch v.Kind() {
-	case reflect.Chan, reflect.Func, reflect.Interface, reflect.Map, reflect.Pointer, reflect.Slice:
-		return !v.IsNil()
-	}
-	return true
-}
-
 func fileSummaryReadError(ctx context.Context, p selection, err error) error {
 	if err = errors.Join(err, ctx.Err()); err != nil {
 		return &Error{p.provenance.Source, err}
@@ -205,13 +192,13 @@ func fileSummaryReadError(ctx context.Context, p selection, err error) error {
 	return nil
 }
 
-func readFileSummaryJSON(ctx context.Context, q rowset.Queryer, p selection, limits rowset.Limits, validate func(session.Result) error) (json.RawMessage, error) {
+func readFileSummaryJSON(ctx context.Context, q rowset.Queryer, p selection, limits rowset.Limits, validate func(session.Result) error) (jsontext.Value, error) {
 	p.provenance.Complete = true
 	payload, err := rowset.QueryEnvelopeJSON(ctx, rowset.OpenQuery(q, p.sql, p.args...), p.schema, limits, rowset.EnvelopeOptions{
 		Provenance: p.provenance,
 		Validate:   projection.ValidateRowset(ErrInvalidEvidence, validate),
 	})
-	return payload, projection.WrapMovedEnvelopeError(err, func(cause error) error {
+	return payload, projection.WrapEnvelopeErrorExcept(err, func(cause error) error {
 		return &Error{p.provenance.Source, cause}
 	}, "limits", "header")
 }
@@ -352,7 +339,7 @@ func fileHealthIdentity(row []session.Value, index map[string]int) FileHealthIde
 }
 
 func readBoundedStorage(ctx context.Context, reader Reader, ref reference.Reference, bounds rowset.Limits, p selection) (session.Result, error) {
-	if !validFileSummaryReader(reader) {
+	if !projection.ValidReader(reader) {
 		return session.Result{}, ErrInvalidRequest
 	}
 	limits, err := rowset.Resolve(bounds)

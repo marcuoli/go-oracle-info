@@ -5,7 +5,6 @@ package memory
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"strings"
 
@@ -32,10 +31,10 @@ var ErrInvalidEvidence = errors.New("invalid configured-memory evidence")
 
 var columns = []string{"value", "source_container_id", "current_container_id", "parameter_name", "source_rows", "instance_id", "target_container_id"}
 
-// DecodePDB validates PDBStatement results with the same options. NoRows has no
+// DecodeDirectPDB validates DirectPDBStatement results with the same options. NoRows has no
 // inferred identities; NULL retains verified source identity. Errors do not
 // permit an effective-value retry. The supplied reader owns endpoint admission.
-func DecodePDB(result session.Result, parameter Parameter, options PDBOptions) (Observation, error) {
+func DecodeDirectPDB(result session.Result, parameter Parameter, options PDBOptions) (Observation, error) {
 	return decodePDB(result, parameter, options, false)
 }
 
@@ -98,16 +97,16 @@ const (
 
 // PDBOptions declares already-admitted inheritance and effective-value selection.
 // EffectiveADB requires known Oracle 18+ and a primary NULL/no-row outcome.
-// Use Collect to enforce that transition; PDBStatement alone executes nothing.
+// Use Collect to enforce that transition; DirectPDBStatement alone executes nothing.
 type PDBOptions struct {
 	AllowInherited bool
 	EffectiveADB   bool
 }
 
-// PDBStatement selects current-instance, connected-PDB configured settings.
+// DirectPDBStatement selects current-instance, connected-PDB configured settings.
 // It returns exact three-decimal GiB text and source/current-container identity.
 // An inherited setting is not a PDB allocation or a RAC total.
-func PDBStatement(parameter Parameter, options PDBOptions) (string, error) {
+func DirectPDBStatement(parameter Parameter, options PDBOptions) (string, error) {
 	return pdbStatement(parameter, options, "TO_NUMBER(SYS_CONTEXT('USERENV','CON_ID'))", "GV$SYSTEM_PARAMETER")
 }
 
@@ -156,47 +155,31 @@ func ReadPDB(ctx context.Context, reader Reader, request SourceRequest) (Observa
 	if request.Options.Scope != ConnectedPDB {
 		return Observation{}, ErrUnsupportedScope
 	}
-	return Read(ctx, reader, request)
+	return ReadParameter(ctx, reader, request)
 }
 
 // PDBRows returns the actual PDBStatement cursor with explicit full scope admission.
-func PDBRows(ctx context.Context, q rowset.Queryer, parameter Parameter, options Options) (*sql.Rows, error) {
-	if options.Scope != ConnectedPDB {
+//
+//oracleinfo:json PDBJSON forward
+func PDBRows(ctx context.Context, q rowset.Queryer, selectionOptions ParameterOptions) (*sql.Rows, error) {
+	if selectionOptions.Options.Scope != ConnectedPDB {
 		return nil, ErrUnsupportedScope
 	}
-	return Rows(ctx, q, parameter, options)
+	return ParameterRows(ctx, q, selectionOptions)
 }
 
-// PDBJSON is the atomic JSON companion to the same admitted PDBStatement source.
-func PDBJSON(ctx context.Context, q rowset.Queryer, parameter Parameter, options Options, limits rowset.Limits) (json.RawMessage, error) {
-	if options.Scope != ConnectedPDB {
-		return nil, ErrUnsupportedScope
-	}
-	return JSON(ctx, q, parameter, options, limits)
-}
-
-// PDBStatementWithOptions selects a fully admitted connected-PDB projection.
-func PDBStatementWithOptions(options ParameterOptions) (string, []any, error) {
+// PDBStatement selects a fully admitted connected-PDB projection.
+func PDBStatement(options ParameterOptions) (string, []any, error) {
 	if options.Options.Scope != ConnectedPDB {
 		return "", nil, ErrUnsupportedScope
 	}
 	return ParameterStatement(options)
 }
 
-// DecodePDBWithOptions validates a complete connected-PDB source.
-func DecodePDBWithOptions(result session.Result, options ParameterOptions) (Observation, error) {
+// DecodePDB validates a complete connected-PDB source.
+func DecodePDB(result session.Result, options ParameterOptions) (Observation, error) {
 	if options.Options.Scope != ConnectedPDB {
 		return Observation{}, ErrUnsupportedScope
 	}
 	return DecodeParameter(result, options)
-}
-
-// PDBRowsWithOptions is the named form of PDBRows.
-func PDBRowsWithOptions(ctx context.Context, q rowset.Queryer, options ParameterOptions) (*sql.Rows, error) {
-	return PDBRows(ctx, q, options.Parameter, options.Options)
-}
-
-// PDBJSONWithOptions is the named form of PDBJSON.
-func PDBJSONWithOptions(ctx context.Context, q rowset.Queryer, options ParameterOptions, limits rowset.Limits) (json.RawMessage, error) {
-	return PDBJSON(ctx, q, options.Parameter, options.Options, limits)
 }

@@ -3,7 +3,7 @@ package catalog
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
+	"github.com/marcuoli/go-oracle-info/internal/projection"
 
 	"github.com/marcuoli/go-oracle-info/internal/numeric"
 	"github.com/marcuoli/go-oracle-session/rowset"
@@ -106,7 +106,7 @@ func ReadVisibleCellCount(ctx context.Context, reader Reader, request VisibleCel
 	if err != nil {
 		return VisibleCellCountResult{}, err
 	}
-	if !validDatasetReader(reader) || request.Reference.Validate() != nil {
+	if !projection.ValidReader(reader) || request.Reference.Validate() != nil {
 		return VisibleCellCountResult{}, ErrInvalidRequest
 	}
 	if err = datasetReadError(ctx, p, nil); err != nil {
@@ -126,6 +126,8 @@ func ReadVisibleCellCount(ctx context.Context, reader Reader, request VisibleCel
 
 // VisibleCellCountRows returns the actual caller-native cursor; its caller owns
 // Next/Scan/Err/Close, affinity, cancellation and finite stream budgets.
+//
+//oracleinfo:json VisibleCellCountJSON validate readDatasetJSON p decodeDatasetVisibleCellCount p
 func VisibleCellCountRows(ctx context.Context, q rowset.Queryer, options VisibleCellCountOptions) (*sql.Rows, error) {
 	p, err := visibleCellCountDatasetPlan(options)
 	if err != nil {
@@ -136,14 +138,4 @@ func VisibleCellCountRows(ctx context.Context, q rowset.Queryer, options Visible
 		return nil, &DatasetError{p.provenance.Source, err}
 	}
 	return r, nil
-}
-
-// VisibleCellCountJSON consumes an independent complete cursor through shared rowset,
-// validates domain facts and publishes nothing on any failure or budget overflow.
-func VisibleCellCountJSON(ctx context.Context, q rowset.Queryer, options VisibleCellCountOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := visibleCellCountDatasetPlan(options)
-	if err != nil {
-		return nil, err
-	}
-	return readDatasetJSON(ctx, q, p, limits, func(r session.Result) error { _, err := decodeDatasetVisibleCellCount(r, p); return err })
 }

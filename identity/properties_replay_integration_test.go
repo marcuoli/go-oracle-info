@@ -4,7 +4,8 @@ package identity_test
 
 import (
 	"context"
-	"encoding/json"
+	jsonv1 "encoding/json"
+	"encoding/json/v2"
 	"os"
 	"testing"
 
@@ -30,11 +31,11 @@ func TestRecordedIdentityProperties(t *testing.T) {
 	}
 	var captured struct {
 		Records []struct {
-			Name    string
+			Name    string `json:"name"`
 			Queries map[string]session.Result
 		}
 	}
-	if err := json.Unmarshal(data, &captured); err != nil || len(captured.Records) != 3 {
+	if err := json.Unmarshal(data, &captured, jsonv1.FormatDurationAsNano(true), json.MatchCaseInsensitiveNames(true)); err != nil || len(captured.Records) != 3 {
 		t.Fatal("expected complete three-scope Enterprise capture")
 	}
 	expected := map[string]identity.Architecture{

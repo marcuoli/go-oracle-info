@@ -3,7 +3,6 @@ package containers
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 
 	"github.com/marcuoli/go-oracle-info/internal/projection"
@@ -115,6 +114,8 @@ func ReadInvalidObjectCounts(ctx context.Context, reader Reader, request Invalid
 }
 
 // InvalidObjectCountsRows transfers the actual native cursor to its owner.
+//
+//oracleinfo:json InvalidObjectCountsJSON validate readJSON p decodeInvalidObjectCounts p
 func InvalidObjectCountsRows(ctx context.Context, q rowset.Queryer, options RootDictionaryOptions) (*sql.Rows, error) {
 	p, err := invalidObjectCountsPlan(options)
 	if err != nil {
@@ -125,16 +126,4 @@ func InvalidObjectCountsRows(ctx context.Context, q rowset.Queryer, options Root
 		return nil, sourceFailure(p.provenance.Source, err, true)
 	}
 	return rows, nil
-}
-
-// InvalidObjectCountsJSON consumes a separate complete bounded cursor.
-func InvalidObjectCountsJSON(ctx context.Context, q rowset.Queryer, options RootDictionaryOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := invalidObjectCountsPlan(options)
-	if err != nil {
-		return nil, err
-	}
-	return readJSON(ctx, q, p, limits, func(r session.Result) error {
-		_, err := decodeInvalidObjectCounts(r, p)
-		return err
-	})
 }

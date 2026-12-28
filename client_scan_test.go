@@ -2,7 +2,7 @@ package oracleinfo_test
 
 import (
 	"database/sql/driver"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"strings"
 	"testing"
@@ -27,7 +27,7 @@ func scanSteps(t *testing.T, remote driver.Value) []testsql.Step {
 		}
 	}
 	var err error
-	param.SQL, _, err = parameters.EffectiveStatement(23, parameters.Filter{Names: []string{"remote_listener", "listener_networks"}})
+	param.SQL, _, err = parameters.EffectiveStatement(parameters.SourceOptions{OracleMajor: 23, Filter: parameters.Filter{Names: []string{"remote_listener", "listener_networks"}}})
 	if err != nil {
 		t.Fatal(err)
 	}

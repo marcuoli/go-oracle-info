@@ -1,7 +1,7 @@
 package memory
 
 import (
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"testing"
 )
@@ -43,7 +43,7 @@ func TestMemoryNativeSourceReleaseMatrix(t *testing.T) {
 					if rac {
 						want, err = RACStatement(o)
 					} else {
-						want, err = Statement(parameter, o)
+						want, err = parameterStatement(parameter, o)
 					}
 					if err != nil || p.sql != want {
 						t.Fatal(major, scope, parameter, rac, "selection diverged", err)

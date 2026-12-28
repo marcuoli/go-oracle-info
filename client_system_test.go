@@ -71,12 +71,12 @@ func TestSystemAndVisibilityBorrowExactCursor(t *testing.T) {
 				t.Fatal("cursor not finalized")
 			}
 			if visibility {
-				want, _ := instances.Statement(23)
+				want, _ := instances.InventoryStatement(instances.InventoryOptions{OracleMajor: 23})
 				if last.SQL != want || len(last.Args) != 0 {
 					t.Fatal(last)
 				}
 			} else {
-				want, _, _ := parameters.SystemStatement(23, parameters.Filter{Instances: []int64{1}})
+				want, _, _ := parameters.SystemStatement(parameters.SourceOptions{OracleMajor: 23, Filter: parameters.Filter{Instances: []int64{1}}})
 				if last.SQL != want || len(last.Args) != 1 || last.Args[0].Value != int64(1) {
 					t.Fatal(last)
 				}

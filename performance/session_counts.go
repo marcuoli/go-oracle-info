@@ -3,7 +3,7 @@ package performance
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
+	"github.com/marcuoli/go-oracle-info/internal/projection"
 	"strings"
 
 	"github.com/marcuoli/go-oracle-info/internal/oracleversion"
@@ -152,7 +152,7 @@ func ReadSessionCounts(ctx context.Context, reader Reader, request SessionCounts
 	if err != nil {
 		return SessionCountsResult{}, err
 	}
-	if !validReader(reader) || request.Reference.Validate() != nil {
+	if !projection.ValidReader(reader) || request.Reference.Validate() != nil {
 		return SessionCountsResult{}, ErrInvalidRequest
 	}
 	if err := readError(ctx, p, nil); err != nil {
@@ -171,6 +171,8 @@ func ReadSessionCounts(ctx context.Context, reader Reader, request SessionCounts
 }
 
 // SessionCountsRows returns the actual caller-native cursor.
+//
+//oracleinfo:json SessionCountsJSON validate readJSON p decodeSessionCounts p
 func SessionCountsRows(ctx context.Context, q rowset.Queryer, options SessionCountsOptions) (*sql.Rows, error) {
 	p, err := sessionCountsPlan(options)
 	if err != nil {
@@ -181,16 +183,4 @@ func SessionCountsRows(ctx context.Context, q rowset.Queryer, options SessionCou
 		return nil, &Error{p.provenance.Source, err}
 	}
 	return rows, nil
-}
-
-// SessionCountsJSON owns a separate bounded cursor and rejects partial results.
-func SessionCountsJSON(ctx context.Context, q rowset.Queryer, options SessionCountsOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := sessionCountsPlan(options)
-	if err != nil {
-		return nil, err
-	}
-	return readJSON(ctx, q, p, limits, func(result session.Result) error {
-		_, err := decodeSessionCounts(result, p)
-		return err
-	})
 }

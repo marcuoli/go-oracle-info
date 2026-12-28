@@ -4,7 +4,10 @@ import (
 	"context"
 	"database/sql"
 	"database/sql/driver"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -14,6 +17,28 @@ import (
 	"github.com/marcuoli/go-oracle-session/session"
 	"github.com/marcuoli/go-sqltemplate/reference"
 )
+
+func assertObjectDatasetJSON(t *testing.T, db *sql.DB, read func(rowset.Queryer) (jsontext.Value, error),
+	want DatasetProvenance, names []string, rows [][]any, integers ...int) {
+	t.Helper()
+	data, err := read(db)
+	var envelope struct {
+		Provenance DatasetProvenance `json:"provenance"`
+		Data       rowset.Table      `json:"data"`
+	}
+	columns := make([]rowset.Column, len(names))
+	for i, name := range names {
+		columns[i] = rowset.Column{Name: name, Kind: rowset.Text}
+	}
+	for _, i := range integers {
+		columns[i].Kind = rowset.Integer
+	}
+	if err != nil || json.Unmarshal(data, &envelope) != nil ||
+		!reflect.DeepEqual(envelope.Provenance, want) || !slices.Equal(envelope.Data.Columns, columns) ||
+		!reflect.DeepEqual(envelope.Data.Rows, rows) {
+		t.Fatalf("unexpected JSON: %s (%v)", data, err)
+	}
+}
 
 func TestNameProvenanceSelection(t *testing.T) {
 	for _, version := range []string{"9.2", "10.1", "10.2", "11.1", "11.2", "12.1", "12.2", "18.4", "19.3", "21.3", "23.9", "23.26.4.1.0"} {
@@ -147,16 +172,39 @@ func TestNameProvenanceNativeCursorAndJSON(t *testing.T) {
 		t.Fatal("unexpected cursor completion", rows.Err())
 	}
 	db, _ = testsql.New(t, fixture)
-	data, err := ConstraintNameProvenanceJSON(t.Context(), db, options, rowset.Limits{})
-	if err != nil || !strings.Contains(string(data), "GENERATED") || !strings.Contains(string(data), "null") {
-		t.Fatal(string(data), err)
-	}
+	assertObjectDatasetJSON(t, db, func(q rowset.Queryer) (jsontext.Value, error) {
+		return ConstraintNameProvenanceJSON(t.Context(), q, options, rowset.Limits{})
+	}, DatasetProvenance{Source: "DBA_CONSTRAINTS", OracleMajor: 9, Scope: "connected_container_exact_owner_dba_dictionary", Owner: "App", Complete: true},
+		columns, [][]any{{"App", "T", "C", "C", "ENABLED", "VALIDATED", nil, nil, nil}})
+	explicit := testsql.Step{Columns: columns, Values: [][]driver.Value{
+		{"App", "Orders", "Named PK", "P", "ENABLED", "VALIDATED", "USER NAME", "Index Owner", "Backing Index"},
+		{"App", "Orders", "Generated Check", "C", "DISABLED", "NOT VALIDATED", "GENERATED NAME", nil, nil},
+	}}
+	db, _ = testsql.New(t, explicit)
+	assertObjectDatasetJSON(t, db, func(q rowset.Queryer) (jsontext.Value, error) {
+		return ConstraintNameProvenanceJSON(t.Context(), q, ConstraintsOptions{OracleVersion: "19.3", Owner: "App", Table: "Orders"}, rowset.Limits{})
+	}, DatasetProvenance{Source: "DBA_CONSTRAINTS", OracleMajor: 19, Scope: "connected_container_exact_owner_dba_dictionary", Owner: "App", Table: "Orders", Complete: true},
+		columns, [][]any{
+			{"App", "Orders", "Named PK", "P", "ENABLED", "VALIDATED", "USER NAME", "Index Owner", "Backing Index"},
+			{"App", "Orders", "Generated Check", "C", "DISABLED", "NOT VALIDATED", "GENERATED NAME", nil, nil},
+		})
 	indexColumns := []string{"OWNER", "INDEX_NAME", "STATUS", "PARTITIONED", "GENERATED", "TABLE_OWNER", "TABLE_NAME", "INDEX_TYPE", "UNIQUENESS"}
+	db, _ = testsql.New(t, testsql.Step{Columns: indexColumns, Values: [][]driver.Value{
+		{"App", "Ix", "N/A", "YES", "Y", "Foreign Owner", "Orders", "NORMAL", "NONUNIQUE"},
+		{"App", "Ix2", "VALID", "NO", nil, "App", "Items", "BITMAP", "UNIQUE"},
+	}})
+	assertObjectDatasetJSON(t, db, func(q rowset.Queryer) (jsontext.Value, error) {
+		return IndexNameProvenanceJSON(t.Context(), q, IndexNameProvenanceOptions{OracleVersion: "19.3", Owner: "App"}, rowset.Limits{})
+	}, DatasetProvenance{Source: "DBA_INDEXES", OracleMajor: 19, Scope: "connected_container_exact_owner_dba_dictionary", Owner: "App", Complete: true},
+		indexColumns, [][]any{
+			{"App", "Ix", "N/A", "YES", "Y", "Foreign Owner", "Orders", "NORMAL", "NONUNIQUE"},
+			{"App", "Ix2", "VALID", "NO", nil, "App", "Items", "BITMAP", "UNIQUE"},
+		})
 	db, _ = testsql.New(t, testsql.Step{Columns: indexColumns, Values: [][]driver.Value{
 		{"App", "Ix", "VALID", "NO", "Y", "App", "T", "NORMAL", "NONUNIQUE"},
 		{"APP", "Ix2", "VALID", "NO", "N", "App", "T", "NORMAL", "NONUNIQUE"},
 	}})
-	data, err = IndexNameProvenanceJSON(t.Context(), db, IndexNameProvenanceOptions{OracleVersion: "19.3", Owner: "App"}, rowset.Limits{})
+	data, err := IndexNameProvenanceJSON(t.Context(), db, IndexNameProvenanceOptions{OracleVersion: "19.3", Owner: "App"}, rowset.Limits{})
 	if !errors.Is(err, ErrInvalidEvidence) || data != nil {
 		t.Fatal(string(data), err)
 	}

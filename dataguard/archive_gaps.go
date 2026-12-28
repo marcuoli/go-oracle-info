@@ -3,7 +3,6 @@ package dataguard
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 
 	"github.com/marcuoli/go-oracle-session/rowset"
@@ -27,8 +26,8 @@ type ArchiveGapsResult struct {
 }
 
 // ArchiveGapsStatement selects a reviewed source and bound reporter filters, without a row cap.
-func ArchiveGapsStatement(version string, filter Filter) (string, []any, error) {
-	p, e := archiveGapsPlan(version, filter)
+func ArchiveGapsStatement(selectionOptions ScopeOptions) (string, []any, error) {
+	p, e := archiveGapsPlan(selectionOptions.OracleVersion, selectionOptions.Filter)
 	return p.sql, p.args, e
 }
 
@@ -43,8 +42,8 @@ func archiveGapsPlan(version string, filter Filter) (selection, error) {
 }
 
 // DecodeArchiveGaps validates the entire projection before publishing any typed rows.
-func DecodeArchiveGaps(result session.Result, version string, filter Filter) (ArchiveGapsResult, error) {
-	p, e := archiveGapsPlan(version, filter)
+func DecodeArchiveGaps(result session.Result, selectionOptions ScopeOptions) (ArchiveGapsResult, error) {
+	p, e := archiveGapsPlan(selectionOptions.OracleVersion, selectionOptions.Filter)
 	if e != nil {
 		return ArchiveGapsResult{}, e
 	}
@@ -89,39 +88,12 @@ func ReadArchiveGaps(ctx context.Context, reader Reader, request Request) (Archi
 }
 
 // ArchiveGapsRows returns the actual caller-native cursor; callers own Err/Close and budgets.
-func ArchiveGapsRows(ctx context.Context, q rowset.Queryer, version string, filter Filter) (*sql.Rows, error) {
-	p, e := archiveGapsPlan(version, filter)
+//
+//oracleinfo:json ArchiveGapsJSON execute readJSON p
+func ArchiveGapsRows(ctx context.Context, q rowset.Queryer, selectionOptions ScopeOptions) (*sql.Rows, error) {
+	p, e := archiveGapsPlan(selectionOptions.OracleVersion, selectionOptions.Filter)
 	if e != nil {
 		return nil, e
 	}
 	return open(ctx, q, p)
-}
-
-// ArchiveGapsJSON owns its separate cursor and returns nothing on any incomplete read.
-func ArchiveGapsJSON(ctx context.Context, q rowset.Queryer, version string, filter Filter, limits rowset.Limits) (json.RawMessage, error) {
-	p, e := archiveGapsPlan(version, filter)
-	if e != nil {
-		return nil, e
-	}
-	return readJSON(ctx, q, p, limits)
-}
-
-// ArchiveGapsStatementWithOptions selects the same source as ArchiveGapsStatement using one options value.
-func ArchiveGapsStatementWithOptions(options ScopeOptions) (string, []any, error) {
-	return ArchiveGapsStatement(options.OracleVersion, options.Filter)
-}
-
-// DecodeArchiveGapsWithOptions selects the same source as DecodeArchiveGaps using one options value.
-func DecodeArchiveGapsWithOptions(result session.Result, options ScopeOptions) (ArchiveGapsResult, error) {
-	return DecodeArchiveGaps(result, options.OracleVersion, options.Filter)
-}
-
-// ArchiveGapsRowsWithOptions selects the same source as ArchiveGapsRows using one options value.
-func ArchiveGapsRowsWithOptions(ctx context.Context, q rowset.Queryer, options ScopeOptions) (*sql.Rows, error) {
-	return ArchiveGapsRows(ctx, q, options.OracleVersion, options.Filter)
-}
-
-// ArchiveGapsJSONWithOptions selects the same source as ArchiveGapsJSON using one options value.
-func ArchiveGapsJSONWithOptions(ctx context.Context, q rowset.Queryer, options ScopeOptions, limits rowset.Limits) (json.RawMessage, error) {
-	return ArchiveGapsJSON(ctx, q, options.OracleVersion, options.Filter, limits)
 }

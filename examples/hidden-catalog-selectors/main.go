@@ -3,7 +3,8 @@
 package main
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"flag"
 	"os"
 
@@ -27,14 +28,14 @@ func main() {
 		{"waiters", parameters.HiddenCatalogFilter{NameContains: "waiters"}},
 		{"exact", parameters.HiddenCatalogFilter{Names: []string{"_optimizer_use_feedback"}}},
 	} {
-		sql, args, err := parameters.HiddenCatalogStatement(*major, item.filter)
+		sql, args, err := parameters.HiddenCatalogStatement(parameters.HiddenCatalogOptions{OracleMajor: *major, Filter: item.filter})
 		if err != nil {
 			_, _ = os.Stderr.WriteString("invalid parameter selection\n")
 			os.Exit(1)
 		}
 		selections = append(selections, selection{Name: item.name, SQL: sql, Args: args})
 	}
-	if err := json.NewEncoder(os.Stdout).Encode(selections); err != nil {
+	if err := json.MarshalEncode(jsontext.NewEncoder(os.Stdout, json.FormatNilSliceAsNull(true), jsontext.EscapeForHTML(true), jsontext.EscapeForJS(true)), selections); err != nil {
 		os.Exit(1)
 	}
 }

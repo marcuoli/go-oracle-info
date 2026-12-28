@@ -3,7 +3,7 @@ package objects
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
+	"github.com/marcuoli/go-oracle-info/internal/projection"
 
 	"github.com/marcuoli/go-oracle-session/rowset"
 	"github.com/marcuoli/go-oracle-session/session"
@@ -130,7 +130,7 @@ func ReadSubobjectStatistics(ctx context.Context, reader Reader, request Subobje
 	if err != nil {
 		return SubobjectStatisticsResult{}, err
 	}
-	if !validDatasetReader(reader) || request.Reference.Validate() != nil {
+	if !projection.ValidReader(reader) || request.Reference.Validate() != nil {
 		return SubobjectStatisticsResult{}, ErrInvalidRequest
 	}
 	if err = datasetReadError(ctx, p, nil); err != nil {
@@ -150,6 +150,8 @@ func ReadSubobjectStatistics(ctx context.Context, reader Reader, request Subobje
 
 // SubobjectStatisticsRows returns the actual caller-native cursor. The caller
 // owns iteration, close, affinity, cancellation and finite stream budgets.
+//
+//oracleinfo:json SubobjectStatisticsJSON validate readDatasetJSON p decodeSubobjectStatistics p
 func SubobjectStatisticsRows(ctx context.Context, q rowset.Queryer, options SubobjectStatisticsOptions) (*sql.Rows, error) {
 	p, err := subobjectStatisticsDatasetPlan(options)
 	if err != nil {
@@ -160,17 +162,4 @@ func SubobjectStatisticsRows(ctx context.Context, q rowset.Queryer, options Subo
 		return nil, &DatasetError{p.provenance.Source, err}
 	}
 	return rows, nil
-}
-
-// SubobjectStatisticsJSON independently consumes and validates a complete
-// cursor. Failure or budget overflow returns no JSON payload.
-func SubobjectStatisticsJSON(ctx context.Context, q rowset.Queryer, options SubobjectStatisticsOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := subobjectStatisticsDatasetPlan(options)
-	if err != nil {
-		return nil, err
-	}
-	return readDatasetJSON(ctx, q, p, limits, func(result session.Result) error {
-		_, err := decodeSubobjectStatistics(result, p)
-		return err
-	})
 }

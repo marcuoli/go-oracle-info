@@ -3,7 +3,8 @@ package identity
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"github.com/marcuoli/go-oracle-info/internal/oracleversion"
 
 	"github.com/marcuoli/go-oracle-info/internal/numeric"
 	"github.com/marcuoli/go-oracle-info/internal/projection"
@@ -174,6 +175,8 @@ func ReadDatabaseInfo(ctx context.Context, reader Reader, request DatabaseInfoRe
 
 // DatabaseInfoRows returns the actual caller-native cursor unchanged. The caller owns its
 // Next/Scan/Err/Close lifecycle and budgets; DatabaseInfoJSON independently owns its cursor.
+//
+//oracleinfo:json DatabaseInfoJSON opener encodeDatabaseInfoJSON
 func DatabaseInfoRows(ctx context.Context, q rowset.Queryer, options DatabaseInfoOptions) (*sql.Rows, error) {
 	statement, err := DatabaseInfoStatement(options)
 	if err != nil {
@@ -182,12 +185,8 @@ func DatabaseInfoRows(ctx context.Context, q rowset.Queryer, options DatabaseInf
 	return rowset.Query(ctx, q, statement)
 }
 
-// DatabaseInfoJSON independently consumes/finalizes a cursor. It returns no JSON on terminal,
-// scan, close, cancellation or capacity failure; the budget includes provenance.
-func DatabaseInfoJSON(ctx context.Context, q rowset.Queryer, options DatabaseInfoOptions, limits rowset.Limits) (json.RawMessage, error) {
-	payload, err := rowset.QueryEnvelopeJSON(ctx, func(ctx context.Context) (rowset.Cursor, error) {
-		return DatabaseInfoRows(ctx, q, options)
-	}, databaseInfoSchema(options), limits, rowset.EnvelopeOptions{
+func encodeDatabaseInfoJSON(ctx context.Context, open rowset.CursorOpener, options DatabaseInfoOptions, limits rowset.Limits) (jsontext.Value, error) {
+	payload, err := rowset.QueryEnvelopeJSON(ctx, open, databaseInfoSchema(options), limits, rowset.EnvelopeOptions{
 		MaxRows:    1,
 		Provenance: databaseInfoProvenance(options),
 		Validate: projection.ValidateRowset(ErrInvalidEvidence, func(result session.Result) error {
@@ -209,4 +208,14 @@ func DatabaseInfoJSON(ctx context.Context, q rowset.Queryer, options DatabaseInf
 type DatabaseInfoOptions struct {
 	OracleMajor           int
 	IncludeSupplementalPL bool
+}
+
+// DatabaseInfoOptionsForRelease selects 11.1+ procedural supplemental logging before querying.
+func DatabaseInfoOptionsForRelease(version string) (DatabaseInfoOptions, error) {
+	major, ok := oracleversion.LegacyFactMajor(version)
+	if !ok || major < 11 {
+		return DatabaseInfoOptions{}, ErrUnsupportedVersion
+	}
+
+	return DatabaseInfoOptions{OracleMajor: major, IncludeSupplementalPL: true}, nil
 }

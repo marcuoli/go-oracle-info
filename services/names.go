@@ -4,7 +4,7 @@ package services
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
+	"github.com/marcuoli/go-oracle-info/internal/projection"
 
 	"github.com/marcuoli/go-oracle-info/internal/oracleversion"
 	"github.com/marcuoli/go-oracle-session/rowset"
@@ -107,7 +107,7 @@ func ReadNamesForRelease(ctx context.Context, reader Reader, request NamesReques
 	if err != nil {
 		return NamesResult{}, err
 	}
-	if !validDatasetReader(reader) || request.Reference.Validate() != nil {
+	if !projection.ValidReader(reader) || request.Reference.Validate() != nil {
 		return NamesResult{}, ErrInvalidRequest
 	}
 	if err = datasetReadError(ctx, p, nil); err != nil {
@@ -127,12 +127,16 @@ func ReadNamesForRelease(ctx context.Context, reader Reader, request NamesReques
 
 // NamesRows returns the actual caller-native cursor; its caller owns
 // Next/Scan/Err/Close, affinity, cancellation and finite stream budgets.
+//
+//oracleinfo:json NamesJSON forward
 func NamesRows(ctx context.Context, q rowset.Queryer, options NamesOptions) (*sql.Rows, error) {
 	return NamesRowsForRelease(ctx, q, options, "")
 }
 
 // NamesRowsForRelease admits the documented 10.1 and later families
 // with matching numeric version and major. Empty version retains NamesRows admission.
+//
+//oracleinfo:json NamesJSONForRelease validate readDatasetJSON p decodeDatasetNames p
 func NamesRowsForRelease(ctx context.Context, q rowset.Queryer, options NamesOptions, version string) (*sql.Rows, error) {
 	p, err := namesDatasetPlanForRelease(options, version)
 	if err != nil {
@@ -143,22 +147,6 @@ func NamesRowsForRelease(ctx context.Context, q rowset.Queryer, options NamesOpt
 		return nil, &DatasetError{p.provenance.Source, err}
 	}
 	return r, nil
-}
-
-// NamesJSON consumes an independent complete cursor through shared rowset,
-// validates domain facts and publishes nothing on any failure or budget overflow.
-func NamesJSON(ctx context.Context, q rowset.Queryer, options NamesOptions, limits rowset.Limits) (json.RawMessage, error) {
-	return NamesJSONForRelease(ctx, q, options, limits, "")
-}
-
-// NamesJSONForRelease admits the documented 10.1 and later families
-// with matching numeric version and major. Empty version retains NamesJSON admission.
-func NamesJSONForRelease(ctx context.Context, q rowset.Queryer, options NamesOptions, limits rowset.Limits, version string) (json.RawMessage, error) {
-	p, err := namesDatasetPlanForRelease(options, version)
-	if err != nil {
-		return nil, err
-	}
-	return readDatasetJSON(ctx, q, p, limits, func(r session.Result) error { _, err := decodeDatasetNames(r, p); return err })
 }
 
 // NamesSQL lists connected-container services except the two internal session services.

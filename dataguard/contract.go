@@ -4,9 +4,8 @@ package dataguard
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
+	"encoding/json/jsontext"
 	"errors"
-	"reflect"
 	"regexp"
 	"strconv"
 	"strings"
@@ -57,18 +56,6 @@ func datasetMajor(major int) error {
 	return ErrUnsupportedVersion
 }
 
-func validDatasetReader(reader Reader) bool {
-	if reader == nil {
-		return false
-	}
-	v := reflect.ValueOf(reader)
-	switch v.Kind() {
-	case reflect.Chan, reflect.Func, reflect.Interface, reflect.Map, reflect.Pointer, reflect.Slice:
-		return !v.IsNil()
-	}
-	return true
-}
-
 func datasetReadError(ctx context.Context, p datasetSelection, err error) error {
 	if err = errors.Join(err, ctx.Err()); err != nil {
 		return &DatasetError{p.provenance.Source, err}
@@ -93,7 +80,7 @@ func datasetColumns(result session.Result, p datasetSelection, integerFields ...
 }
 
 // Only shared rowset owns cursor consumption. Domain validation precedes encoding.
-func readDatasetJSON(ctx context.Context, q rowset.Queryer, p datasetSelection, limits rowset.Limits, validate func(session.Result) error) (json.RawMessage, error) {
+func readDatasetJSON(ctx context.Context, q rowset.Queryer, p datasetSelection, limits rowset.Limits, validate func(session.Result) error) (jsontext.Value, error) {
 	p.provenance.Complete = true
 	payload, err := rowset.QueryEnvelopeJSON(ctx, rowset.OpenQuery(q, p.sql, p.args...), p.schema, limits, rowset.EnvelopeOptions{
 		Provenance: p.provenance,
@@ -330,7 +317,7 @@ func columns(r session.Result, p selection) (map[string]int, error) {
 }
 
 func query(ctx context.Context, reader Reader, ref reference.Reference, p selection) (session.Result, error) {
-	if reader == nil || (reflect.ValueOf(reader).Kind() == reflect.Pointer && reflect.ValueOf(reader).IsNil()) || ref.Validate() != nil {
+	if !projection.ValidReader(reader) || ref.Validate() != nil {
 		return session.Result{}, ErrInvalidRequest
 	}
 	if err := ctx.Err(); err != nil {
@@ -351,7 +338,7 @@ func open(ctx context.Context, q rowset.Queryer, p selection) (*sql.Rows, error)
 	return rows, nil
 }
 
-func readJSON(ctx context.Context, q rowset.Queryer, p selection, limits rowset.Limits) (json.RawMessage, error) {
+func readJSON(ctx context.Context, q rowset.Queryer, p selection, limits rowset.Limits) (jsontext.Value, error) {
 	p.provenance.Complete = true
 	payload, err := rowset.QueryEnvelopeJSON(ctx, rowset.OpenQuery(q, p.sql, p.args...), p.schema, limits, rowset.EnvelopeOptions{
 		Provenance: p.provenance,
@@ -397,7 +384,7 @@ func recoveryOptional(row []session.Value, index map[string]int, name string) *s
 }
 
 func readRecoveryIdentity(ctx context.Context, reader Reader, request RecoveryIdentityRequest, p selection) (session.Result, error) {
-	if !validDatasetReader(reader) {
+	if !projection.ValidReader(reader) {
 		return session.Result{}, ErrInvalidRequest
 	}
 	limits, err := rowset.Resolve(request.Limits)

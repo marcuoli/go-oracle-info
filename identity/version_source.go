@@ -3,7 +3,7 @@ package identity
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
+	"github.com/marcuoli/go-oracle-info/internal/projection"
 
 	"github.com/marcuoli/go-oracle-session/rowset"
 	"github.com/marcuoli/go-oracle-session/session"
@@ -114,7 +114,7 @@ func ReadVersionSource(ctx context.Context, reader Reader, request VersionSource
 	if err != nil {
 		return VersionSourceResult{}, err
 	}
-	if !validDatasetReader(reader) || request.Reference.Validate() != nil {
+	if !projection.ValidReader(reader) || request.Reference.Validate() != nil {
 		return VersionSourceResult{}, ErrInvalidRequest
 	}
 	if err = datasetReadError(ctx, p, nil); err != nil {
@@ -134,6 +134,8 @@ func ReadVersionSource(ctx context.Context, reader Reader, request VersionSource
 
 // VersionSourceRows returns the actual caller-native cursor; its caller owns
 // Next/Scan/Err/Close, affinity, cancellation and finite stream budgets.
+//
+//oracleinfo:json VersionSourceJSON validate readDatasetJSON p decodeDatasetVersionSource p
 func VersionSourceRows(ctx context.Context, q rowset.Queryer, options VersionSourceOptions) (*sql.Rows, error) {
 	p, err := versionSourceDatasetPlan(options)
 	if err != nil {
@@ -144,14 +146,4 @@ func VersionSourceRows(ctx context.Context, q rowset.Queryer, options VersionSou
 		return nil, &DatasetError{p.provenance.Source, err}
 	}
 	return r, nil
-}
-
-// VersionSourceJSON consumes an independent complete cursor through shared rowset,
-// validates domain facts and publishes nothing on any failure or budget overflow.
-func VersionSourceJSON(ctx context.Context, q rowset.Queryer, options VersionSourceOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := versionSourceDatasetPlan(options)
-	if err != nil {
-		return nil, err
-	}
-	return readDatasetJSON(ctx, q, p, limits, func(r session.Result) error { _, err := decodeDatasetVersionSource(r, p); return err })
 }

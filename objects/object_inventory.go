@@ -3,7 +3,7 @@ package objects
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
+	"github.com/marcuoli/go-oracle-info/internal/projection"
 	"slices"
 	"strconv"
 	"strings"
@@ -155,7 +155,7 @@ func ReadObjectInventoryForRelease(ctx context.Context, reader Reader, request O
 
 func readObjectInventory(ctx context.Context, reader Reader, ref reference.Reference, p datasetSelection) (ObjectInventoryResult, error) {
 	var err error
-	if !validDatasetReader(reader) || ref.Validate() != nil {
+	if !projection.ValidReader(reader) || ref.Validate() != nil {
 		return ObjectInventoryResult{}, ErrInvalidRequest
 	}
 	if err = datasetReadError(ctx, p, nil); err != nil {
@@ -175,12 +175,16 @@ func readObjectInventory(ctx context.Context, reader Reader, ref reference.Refer
 
 // ObjectInventoryRows returns the actual caller-native cursor; its caller owns
 // Next/Scan/Err/Close, affinity, cancellation and finite stream budgets.
+//
+//oracleinfo:json ObjectInventoryJSON forward
 func ObjectInventoryRows(ctx context.Context, q rowset.Queryer, options ObjectInventoryOptions) (*sql.Rows, error) {
 	return ObjectInventoryRowsForRelease(ctx, q, options, "")
 }
 
 // ObjectInventoryRowsForRelease admits the documented 9.2 and later families
 // with matching numeric version and major. Empty version retains ObjectInventoryRows admission.
+//
+//oracleinfo:json ObjectInventoryJSONForRelease validate readDatasetJSON p decodeDatasetObjectInventory p
 func ObjectInventoryRowsForRelease(ctx context.Context, q rowset.Queryer, options ObjectInventoryOptions, version string) (*sql.Rows, error) {
 	p, err := objectInventoryDatasetPlanForRelease(options, version)
 	if err != nil {
@@ -191,22 +195,6 @@ func ObjectInventoryRowsForRelease(ctx context.Context, q rowset.Queryer, option
 		return nil, &DatasetError{p.provenance.Source, err}
 	}
 	return r, nil
-}
-
-// ObjectInventoryJSON consumes an independent complete cursor through shared rowset,
-// validates domain facts and publishes nothing on any failure or budget overflow.
-func ObjectInventoryJSON(ctx context.Context, q rowset.Queryer, options ObjectInventoryOptions, limits rowset.Limits) (json.RawMessage, error) {
-	return ObjectInventoryJSONForRelease(ctx, q, options, limits, "")
-}
-
-// ObjectInventoryJSONForRelease admits the documented 9.2 and later families
-// with matching numeric version and major. Empty version retains ObjectInventoryJSON admission.
-func ObjectInventoryJSONForRelease(ctx context.Context, q rowset.Queryer, options ObjectInventoryOptions, limits rowset.Limits, version string) (json.RawMessage, error) {
-	p, err := objectInventoryDatasetPlanForRelease(options, version)
-	if err != nil {
-		return nil, err
-	}
-	return readDatasetJSON(ctx, q, p, limits, func(r session.Result) error { _, err := decodeDatasetObjectInventory(r, p); return err })
 }
 
 // InventoryStatement groups object counts by owner, type and status. Counts are
@@ -268,6 +256,8 @@ func ReadClassifiedObjectInventory(ctx context.Context, r Reader, req Classified
 }
 
 // ClassifiedObjectInventoryRows returns a native cursor; caller owns iteration, budgets, Err and Close.
+//
+//oracleinfo:json ClassifiedObjectInventoryJSON validate readDatasetJSON p decodeDatasetObjectInventory p
 func ClassifiedObjectInventoryRows(ctx context.Context, q rowset.Queryer, o ClassifiedObjectInventoryOptions) (*sql.Rows, error) {
 	p, err := classifiedObjectInventoryPlan(o)
 	if err != nil {
@@ -276,11 +266,17 @@ func ClassifiedObjectInventoryRows(ctx context.Context, q rowset.Queryer, o Clas
 	return rowset.Query(ctx, q, p.sql, p.args...)
 }
 
-// ClassifiedObjectInventoryJSON uses a separate cursor and publishes only a complete result.
-func ClassifiedObjectInventoryJSON(ctx context.Context, q rowset.Queryer, o ClassifiedObjectInventoryOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := classifiedObjectInventoryPlan(o)
+// ReadSelectedObjectInventory applies both maintenance flags when available.
+// On legacy releases the caller's exact owner list defines coverage.
+// Check OracleMaintainedFilter before claiming dictionary classification.
+func ReadSelectedObjectInventory(ctx context.Context, r Reader, req ClassifiedObjectInventoryRequest) (ObjectInventoryResult, error) {
+	o := req.Options
+	plan, err := selectedOwners(o.Context, o.Owners...)
 	if err != nil {
-		return nil, err
+		return ObjectInventoryResult{}, err
 	}
-	return readDatasetJSON(ctx, q, p, limits, func(r session.Result) error { _, err := decodeDatasetObjectInventory(r, p); return err })
+	if plan.userFlag && plan.objectFlag {
+		return ReadClassifiedObjectInventory(ctx, r, req)
+	}
+	return ReadObjectInventoryForRelease(ctx, r, ObjectInventoryRequest{Options: ObjectInventoryOptions{OracleMajor: plan.major, Owners: o.Owners}, Reference: req.Reference}, o.Context.OracleVersion)
 }

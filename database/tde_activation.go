@@ -3,7 +3,6 @@ package database
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 
 	"github.com/marcuoli/go-oracle-session/rowset"
 	"github.com/marcuoli/go-oracle-session/session"
@@ -75,19 +74,12 @@ func ReadTDEActivation(ctx context.Context, reader Reader, request TDERequest) (
 }
 
 // TDEActivationRows returns the actual caller-owned native cursor.
+//
+//oracleinfo:json TDEActivationJSON validate readDatasetJSON p decodeTDEActivation p
 func TDEActivationRows(ctx context.Context, q rowset.Queryer, options TDEOptions) (*sql.Rows, error) {
 	p, err := tdeActivationPlan(options)
 	if err != nil {
 		return nil, err
 	}
 	return tdeRows(ctx, q, p)
-}
-
-// TDEActivationJSON consumes a separate cursor and publishes only complete bounded JSON.
-func TDEActivationJSON(ctx context.Context, q rowset.Queryer, options TDEOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := tdeActivationPlan(options)
-	if err != nil {
-		return nil, err
-	}
-	return readDatasetJSON(ctx, q, p, limits, func(r session.Result) error { _, err := decodeTDEActivation(r, p); return err })
 }

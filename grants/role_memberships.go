@@ -3,7 +3,6 @@ package grants
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"slices"
 
 	"github.com/marcuoli/go-oracle-session/rowset"
@@ -96,42 +95,19 @@ func decodeRoleMemberships(result session.Result, plan selection) (RoleMembershi
 	return RoleMembershipsResult{Provenance: plan.provenance, Records: records}, nil
 }
 
-// ReadRoleMemberships reads once through the caller's admitted reader. It returns no
-// successful prefix on query, capacity, cancellation or validation failure.
-func ReadRoleMemberships(ctx context.Context, reader Reader, request Request) (RoleMembershipsResult, error) {
-	return ReadRoleMembershipsForRelease(ctx, reader, request, "")
-}
-
-// ReadRoleMembershipsForRelease additionally accepts the observed numeric Oracle release
-// so the Oracle 12 selector can include only the available flags.
-func ReadRoleMembershipsForRelease(ctx context.Context, reader Reader, request Request, oracleRelease string) (RoleMembershipsResult, error) {
-	return readClassifiedGrants(ctx, reader, ClassifiedRequest{
-		Options:   ClassifiedOptions{Options: request.Options, OracleRelease: oracleRelease},
-		Reference: request.Reference, Limits: request.Limits,
-	}, roleMembershipsPlan, decodeRoleMemberships)
-}
-
-// ReadRoleMembershipsWithOptions reads a complete result with the selected classification scope.
-func ReadRoleMembershipsWithOptions(ctx context.Context, reader Reader, request ClassifiedRequest) (RoleMembershipsResult, error) {
+// ReadRoleMemberships reads a complete result with the selected classification scope.
+func ReadRoleMemberships(ctx context.Context, reader Reader, request ClassifiedRequest) (RoleMembershipsResult, error) {
 	return readClassifiedGrants(ctx, reader, request, roleMembershipsPlan, decodeRoleMemberships)
 }
 
 // RoleMembershipsRows returns the actual caller-owned native cursor. The caller owns
 // iteration, error and close checks, handle affinity and finite budgets.
+//
+//oracleinfo:json RoleMembershipsJSON execute readJSON plan
 func RoleMembershipsRows(ctx context.Context, q rowset.Queryer, options ClassifiedOptions) (*sql.Rows, error) {
 	plan, err := roleMembershipsPlan(options)
 	if err != nil {
 		return nil, err
 	}
 	return rowset.Query(ctx, q, plan.sql, plan.args...)
-}
-
-// RoleMembershipsJSON consumes the selected native rows within the supplied limits.
-// It returns no bytes after a query, close, capacity or validation failure.
-func RoleMembershipsJSON(ctx context.Context, q rowset.Queryer, options ClassifiedOptions, limits rowset.Limits) (json.RawMessage, error) {
-	plan, err := roleMembershipsPlan(options)
-	if err != nil {
-		return nil, err
-	}
-	return readJSON(ctx, q, plan, limits)
 }

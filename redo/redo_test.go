@@ -15,7 +15,7 @@ func bounds() HistoryFilter {
 func TestRedoSelectionAndLargeSCN(t *testing.T) {
 	plan, _ := groupsPlan(19, Filter{})
 	source := sourceResult(plan)
-	facts, err := DecodeGroups(source, 19, Filter{})
+	facts, err := DecodeGroups(source, LogOptions{OracleMajor: 19, Filter: Filter{}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -23,7 +23,7 @@ func TestRedoSelectionAndLargeSCN(t *testing.T) {
 		t.Fatalf("lost exact SCN or capability: %+v", facts)
 	}
 	old, _ := groupsPlan(11, Filter{})
-	legacy, err := DecodeGroups(sourceResult(old), 11, Filter{})
+	legacy, err := DecodeGroups(sourceResult(old), LogOptions{OracleMajor: 11, Filter: Filter{}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -31,7 +31,7 @@ func TestRedoSelectionAndLargeSCN(t *testing.T) {
 		t.Fatal("fabricated11g optional columns")
 	}
 	for _, ids := range [][]int64{{0}, {-1}, {1, 1}, make([]int64, 1001)} {
-		if _, _, err = GroupsStatement(19, Filter{Instances: ids}); !errors.Is(err, ErrInvalidRequest) {
+		if _, _, err = GroupsStatement(LogOptions{OracleMajor: 19, Filter: Filter{Instances: ids}}); !errors.Is(err, ErrInvalidRequest) {
 			t.Fatalf("accepted bad scope: %v", err)
 		}
 	}
@@ -45,7 +45,7 @@ func TestRedoSelectionAndLargeSCN(t *testing.T) {
 			source.Rows[0][i] = session.Value{Null: true}
 		}
 	}
-	m, err := DecodeMembers(source, 19, Filter{Instances: []int64{1, 2}})
+	m, err := DecodeMembers(source, LogOptions{OracleMajor: 19, Filter: Filter{Instances: []int64{1, 2}}})
 	if err != nil || !m.Rows[0].Status.Null {
 		t.Fatalf("lost NULL in-use status: %+v %v", m, err)
 	}
@@ -54,7 +54,7 @@ func TestHistoryFiniteLocalBoundsAndNoLatePrefix(t *testing.T) {
 	filter := bounds()
 	filter.Instances = []int64{1, 7}
 	options := HistoryOptions{OracleMajor: 19, Filter: filter}
-	sql, args, err := HistoryStatementWithOptions(options)
+	sql, args, err := HistoryStatement(options)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -62,13 +62,13 @@ func TestHistoryFiniteLocalBoundsAndNoLatePrefix(t *testing.T) {
 		t.Fatalf("bad finite boundaries %s %+v", sql, args)
 	}
 	for _, bad := range []HistoryFilter{{}, {From: filter.Until, Until: filter.From}, {From: filter.From, Until: filter.From.Add(32 * 24 * time.Hour)}, {From: filter.From.Add(time.Nanosecond), Until: filter.Until}} {
-		if _, _, err = HistoryStatement(19, bad); !errors.Is(err, ErrInvalidRequest) {
+		if _, _, err = HistoryStatement(HistoryOptions{OracleMajor: 19, Filter: bad}); !errors.Is(err, ErrInvalidRequest) {
 			t.Fatalf("accepted bad bounds: %v", err)
 		}
 	}
 	plan, _ := historyPlan(19, filter)
 	source := sourceResult(plan)
-	good, err := DecodeHistoryWithOptions(source, options)
+	good, err := DecodeHistory(source, options)
 	if err != nil || len(good.Rows) != 1 {
 		t.Fatalf("bad valid history: %+v %v", good, err)
 	}
@@ -81,7 +81,7 @@ func TestHistoryFiniteLocalBoundsAndNoLatePrefix(t *testing.T) {
 		}
 		bad := source
 		bad.Rows = append(bad.Rows, late)
-		facts, err := DecodeHistoryWithOptions(bad, options)
+		facts, err := DecodeHistory(bad, options)
 		if !errors.Is(err, ErrInvalidEvidence) || facts.Rows != nil {
 			t.Fatalf("accepted outside/malformed late history: %+v %v", facts, err)
 		}
@@ -131,7 +131,7 @@ func TestArchivedLogsRetainDuplicateCopiesAndUnknownFlags(t *testing.T) {
 		}
 	}
 	source.Rows = append(source.Rows, copyRow)
-	facts, err := DecodeArchivedLogs(source, 19, filter)
+	facts, err := DecodeArchivedLogs(source, HistoryOptions{OracleMajor: 19, Filter: filter})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -150,7 +150,7 @@ func TestArchivedLogsRetainDuplicateCopiesAndUnknownFlags(t *testing.T) {
 		}
 	}
 	source.Rows = append(source.Rows, late)
-	bad, err := DecodeArchivedLogs(source, 19, filter)
+	bad, err := DecodeArchivedLogs(source, HistoryOptions{OracleMajor: 19, Filter: filter})
 	if !errors.Is(err, ErrInvalidEvidence) || bad.Rows != nil {
 		t.Fatalf("archive failed prefix %+v %v", bad, err)
 	}

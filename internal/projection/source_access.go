@@ -1,10 +1,14 @@
 package projection
 
 import (
+	"context"
+	"database/sql"
+	"database/sql/driver"
 	"errors"
 	"strings"
 
 	"github.com/marcuoli/go-oracle-session/session"
+	"github.com/marcuoli/go-sqltemplate/reference"
 )
 
 // ErrSourceInaccessible marks a query that Oracle rejected for insufficient privilege.
@@ -66,4 +70,57 @@ func sourceErrorClass(message string) error {
 		return ErrSourceUnavailable
 	}
 	return nil
+}
+
+// DistinctReferences requires one independently identifiable statement per attempt.
+func DistinctReferences(refs ...reference.Reference) bool {
+	for i, r := range refs {
+		if r.Validate() != nil {
+			return false
+		}
+		for _, earlier := range refs[:i] {
+			if r == earlier {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// OnlyDiagnostic permits a narrower projection only for one typed Oracle
+// failure. A joined finalization error or driver message is never sufficient.
+func OnlyDiagnostic(err error, codes ...string) bool {
+	matched := false
+	for depth := 0; err != nil && depth < 64; depth++ {
+		if typed, ok := err.(*session.Error); ok {
+			if typed == nil || matched {
+				return false
+			}
+			for _, code := range codes {
+				if typed.Code == code {
+					matched = true
+					break
+				}
+			}
+			if !matched {
+				return false
+			}
+		}
+		switch e := err.(type) {
+		case interface{ Unwrap() []error }:
+			causes := e.Unwrap()
+			if len(causes) != 1 {
+				return false
+			}
+			err = causes[0]
+		case interface{ Unwrap() error }:
+			err = e.Unwrap()
+			if err == nil {
+				return matched
+			}
+		default:
+			return matched && !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded) && !errors.Is(err, driver.ErrBadConn) && !errors.Is(err, sql.ErrConnDone) && !errors.Is(err, session.ErrUnavailable) && !errors.Is(err, session.ErrCapacity)
+		}
+	}
+	return false
 }

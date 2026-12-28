@@ -3,7 +3,6 @@ package statistics
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 
 	"github.com/marcuoli/go-oracle-session/rowset"
 	"github.com/marcuoli/go-oracle-session/session"
@@ -77,19 +76,12 @@ func ReadTablePreferences(ctx context.Context, reader Reader, request Request[Ta
 }
 
 // TablePreferencesRows transfers the actual caller-native cursor.
+//
+//oracleinfo:json TablePreferencesJSON execute p.json
 func TablePreferencesRows(ctx context.Context, q rowset.Queryer, options TablePreferencesOptions) (*sql.Rows, error) {
 	p, err := tablePreferencesPlan(options)
 	if err != nil {
 		return nil, err
 	}
 	return p.rows(ctx, q)
-}
-
-// TablePreferencesJSON consumes a separate cursor within the supplied bounds.
-func TablePreferencesJSON(ctx context.Context, q rowset.Queryer, options TablePreferencesOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := tablePreferencesPlan(options)
-	if err != nil {
-		return nil, err
-	}
-	return p.json(ctx, q, limits)
 }

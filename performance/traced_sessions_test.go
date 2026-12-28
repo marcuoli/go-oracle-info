@@ -3,7 +3,8 @@ package performance
 import (
 	"context"
 	"database/sql/driver"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"strings"
 	"testing"
@@ -140,10 +141,10 @@ func TestTracedSessionsNativeCursorAndJSON(t *testing.T) {
 	db, state = testsql.New(t, testsql.Step{Columns: columns, Values: [][]driver.Value{values}})
 	data, err := TracedSessionsJSON(t.Context(), db, options, rowset.Limits{})
 	var envelope struct {
-		Provenance Provenance
+		Provenance Provenance `json:"provenance"`
 		Data       struct {
-			Rows [][]json.RawMessage
-		}
+			Rows [][]jsontext.Value `json:"rows"`
+		} `json:"data"`
 	}
 	decodeErr := json.Unmarshal(data, &envelope)
 	if err != nil || decodeErr != nil || state.Closed() != 1 || !envelope.Provenance.Complete ||

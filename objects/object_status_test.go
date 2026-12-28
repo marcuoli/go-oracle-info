@@ -3,7 +3,7 @@ package objects
 import (
 	"context"
 	"database/sql/driver"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"reflect"
 	"strings"
@@ -187,8 +187,10 @@ func TestObjectStatusNativeAndBoundedJSON(t *testing.T) {
 	db, state = testsql.New(t, step)
 	payload, err := ObjectStatusJSON(t.Context(), db, options, rowset.Limits{})
 	var envelope struct {
-		Provenance ObjectStatusProvenance
-		Data       struct{ Rows [][]*string }
+		Provenance ObjectStatusProvenance `json:"provenance"`
+		Data       struct {
+			Rows [][]*string `json:"rows"`
+		} `json:"data"`
 	}
 	if err != nil || json.Unmarshal(payload, &envelope) != nil || !envelope.Provenance.Complete || state.Closed() != 1 ||
 		len(envelope.Data.Rows) != 1 || len(envelope.Data.Rows[0]) != 6 ||

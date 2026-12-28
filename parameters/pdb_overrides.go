@@ -2,8 +2,9 @@ package parameters
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
 	"errors"
+	"github.com/marcuoli/go-oracle-info/internal/wirejson"
 	"slices"
 	"strconv"
 	"strings"
@@ -272,7 +273,7 @@ func observedPDBMemoryOnly(f PDBOverrideFinding, target string) bool {
 
 // PDBOverridesJSON independently evaluates the evidence and includes snapshots
 // in its row and encoded-byte limits. No failure returns a result prefix.
-func PDBOverridesJSON(ctx context.Context, request PDBOverridesRequest, limits rowset.Limits) (json.RawMessage, error) {
+func PDBOverridesJSON(ctx context.Context, request PDBOverridesRequest, limits rowset.Limits) (jsontext.Value, error) {
 	bounds, err := rowset.Resolve(limits)
 	if err != nil {
 		return nil, err
@@ -292,15 +293,5 @@ func PDBOverridesJSON(ctx context.Context, request PDBOverridesRequest, limits r
 			return nil, rowset.ErrCapacity
 		}
 	}
-	payload, err := json.Marshal(report)
-	if err != nil {
-		return nil, err
-	}
-	if err = ctx.Err(); err != nil {
-		return nil, err
-	}
-	if len(payload) > bounds.MaxBytes {
-		return nil, rowset.ErrCapacity
-	}
-	return payload, nil
+	return wirejson.Bounded(ctx, report, bounds)
 }

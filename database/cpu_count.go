@@ -3,7 +3,7 @@ package database
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
+	"github.com/marcuoli/go-oracle-info/internal/projection"
 	"strings"
 
 	"github.com/marcuoli/go-oracle-info/internal/oracleversion"
@@ -104,7 +104,7 @@ func ReadCPUCountForRelease(ctx context.Context, reader Reader, request CPUCount
 	if err != nil {
 		return CPUCountResult{}, err
 	}
-	if !validDatasetReader(reader) || request.Reference.Validate() != nil {
+	if !projection.ValidReader(reader) || request.Reference.Validate() != nil {
 		return CPUCountResult{}, ErrInvalidRequest
 	}
 	if err = datasetReadError(ctx, p, nil); err != nil {
@@ -124,12 +124,16 @@ func ReadCPUCountForRelease(ctx context.Context, reader Reader, request CPUCount
 
 // CPUCountRows returns the actual caller-native cursor; its caller owns
 // Next/Scan/Err/Close, affinity, cancellation and finite stream budgets.
+//
+//oracleinfo:json CPUCountJSON forward
 func CPUCountRows(ctx context.Context, q rowset.Queryer, options CPUCountOptions) (*sql.Rows, error) {
 	return CPUCountRowsForRelease(ctx, q, options, "")
 }
 
 // CPUCountRowsForRelease admits the documented 9.2 and later families
 // with matching numeric version and major. Empty version retains CPUCountRows admission.
+//
+//oracleinfo:json CPUCountJSONForRelease validate readDatasetJSON p decodeDatasetCPUCount p
 func CPUCountRowsForRelease(ctx context.Context, q rowset.Queryer, options CPUCountOptions, version string) (*sql.Rows, error) {
 	p, err := cPUCountDatasetPlanForRelease(options, version)
 	if err != nil {
@@ -140,22 +144,6 @@ func CPUCountRowsForRelease(ctx context.Context, q rowset.Queryer, options CPUCo
 		return nil, &DatasetError{p.provenance.Source, err}
 	}
 	return r, nil
-}
-
-// CPUCountJSON consumes an independent complete cursor through shared rowset,
-// validates domain facts and publishes nothing on any failure or budget overflow.
-func CPUCountJSON(ctx context.Context, q rowset.Queryer, options CPUCountOptions, limits rowset.Limits) (json.RawMessage, error) {
-	return CPUCountJSONForRelease(ctx, q, options, limits, "")
-}
-
-// CPUCountJSONForRelease admits the documented 9.2 and later families
-// with matching numeric version and major. Empty version retains CPUCountJSON admission.
-func CPUCountJSONForRelease(ctx context.Context, q rowset.Queryer, options CPUCountOptions, limits rowset.Limits, version string) (json.RawMessage, error) {
-	p, err := cPUCountDatasetPlanForRelease(options, version)
-	if err != nil {
-		return nil, err
-	}
-	return readDatasetJSON(ctx, q, p, limits, func(r session.Result) error { _, err := decodeDatasetCPUCount(r, p); return err })
 }
 
 // CPUCountSQL reads the configured CPU parameter, not host capacity.

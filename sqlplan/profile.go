@@ -3,7 +3,6 @@ package sqlplan
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"strings"
 
@@ -116,20 +115,12 @@ func ReadProfile(ctx context.Context, reader Reader, request Request) (ProfileRe
 
 // ProfileRows returns the actual caller-owned native cursor, without row truncation.
 // The caller owns Next/Scan/Err/Close, budgets and source/session affinity.
+//
+//oracleinfo:json ProfileJSON execute readJSON plan
 func ProfileRows(ctx context.Context, q rowset.Queryer, options Options) (*sql.Rows, error) {
 	plan, err := profilePlan(options)
 	if err != nil {
 		return nil, err
 	}
 	return rowset.Query(ctx, q, plan.sql, plan.args...)
-}
-
-// ProfileJSON independently consumes the same selection through shared rowset
-// lifecycle and finite encoded-byte/row budgets. No bytes are returned on failure.
-func ProfileJSON(ctx context.Context, q rowset.Queryer, options Options, limits rowset.Limits) (json.RawMessage, error) {
-	plan, err := profilePlan(options)
-	if err != nil {
-		return nil, err
-	}
-	return readJSON(ctx, q, plan, limits)
 }

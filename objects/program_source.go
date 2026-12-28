@@ -3,7 +3,6 @@ package objects
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"strconv"
 	"unicode/utf8"
 
@@ -122,22 +121,12 @@ func ReadProgramSource(ctx context.Context, reader Reader, request ProgramSource
 }
 
 // ProgramSourceRows returns the native cursor. The caller must validate and close it.
+//
+//oracleinfo:json ProgramSourceJSON validate readDatasetJSON p decodeProgramSource p o
 func ProgramSourceRows(ctx context.Context, q rowset.Queryer, o ProgramSourceOptions) (*sql.Rows, error) {
 	p, err := programSourcePlan(o)
 	if err != nil {
 		return nil, err
 	}
 	return scopedDictionaryRows(ctx, q, p)
-}
-
-// ProgramSourceJSON consumes and validates the complete projection before encoding.
-func ProgramSourceJSON(ctx context.Context, q rowset.Queryer, o ProgramSourceOptions, budget rowset.Limits) (json.RawMessage, error) {
-	p, err := programSourcePlan(o)
-	if err != nil {
-		return nil, err
-	}
-	return readDatasetJSON(ctx, q, p, budget, func(r session.Result) error {
-		_, err := decodeProgramSource(r, p, o)
-		return err
-	})
 }

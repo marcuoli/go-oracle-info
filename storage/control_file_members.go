@@ -3,7 +3,6 @@ package storage
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 
 	"github.com/marcuoli/go-oracle-session/rowset"
 	"github.com/marcuoli/go-oracle-session/session"
@@ -97,22 +96,12 @@ func ReadControlFileMembers(ctx context.Context, reader Reader, request Physical
 }
 
 // ControlFileMembersRows transfers the actual caller-native cursor.
+//
+//oracleinfo:json ControlFileMembersJSON validate readJSON p decodeControlFileMembers p
 func ControlFileMembersRows(ctx context.Context, q rowset.Queryer, options PhysicalFileOptions) (*sql.Rows, error) {
 	p, err := controlFileMembersPlan(options)
 	if err != nil {
 		return nil, err
 	}
 	return open(ctx, q, p)
-}
-
-// ControlFileMembersJSON independently consumes a cursor and returns complete bounded JSON.
-func ControlFileMembersJSON(ctx context.Context, q rowset.Queryer, options PhysicalFileOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := controlFileMembersPlan(options)
-	if err != nil {
-		return nil, err
-	}
-	return readJSON(ctx, q, p, limits, func(result session.Result) error {
-		_, err := decodeControlFileMembers(result, p)
-		return err
-	})
 }

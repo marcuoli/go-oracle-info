@@ -3,7 +3,6 @@ package instances
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 
 	"github.com/marcuoli/go-oracle-info/internal/oracleversion"
@@ -144,6 +143,8 @@ func ReadClusterInterconnects(ctx context.Context, reader Reader, request Cluste
 }
 
 // ClusterInterconnectsRows transfers the actual caller-native cursor.
+//
+//oracleinfo:json ClusterInterconnectsJSON execute visibilityInventoryJSON plan options.OracleVersion
 func ClusterInterconnectsRows(ctx context.Context, q rowset.Queryer, options ClusterInterconnectsOptions) (*sql.Rows, error) {
 	plan, err := clusterInterconnectsPlan(options)
 	if err != nil {
@@ -151,15 +152,4 @@ func ClusterInterconnectsRows(ctx context.Context, q rowset.Queryer, options Clu
 	}
 	plan.classifyAccess = true
 	return open(ctx, q, plan)
-}
-
-// ClusterInterconnectsJSON independently consumes and validates a bounded cursor.
-func ClusterInterconnectsJSON(ctx context.Context, q rowset.Queryer, options ClusterInterconnectsOptions, limits rowset.Limits) (json.RawMessage, error) {
-	plan, err := clusterInterconnectsPlan(options)
-	if err != nil {
-		return nil, err
-	}
-	plan.classifyAccess = true
-	p := VisibilityProvenance{Provenance: plan.provenance, OracleVersion: options.OracleVersion, Complete: true}
-	return inventoryJSON(ctx, q, plan, p, limits)
 }

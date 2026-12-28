@@ -3,7 +3,8 @@ package asm
 import (
 	"context"
 	"database/sql/driver"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"slices"
 	"strings"
@@ -138,7 +139,7 @@ func TestDiskGroupCapacityReadAndJSONCompletion(t *testing.T) {
 	var envelope struct {
 		Provenance Provenance `json:"provenance"`
 		Data       struct {
-			Rows [][]json.RawMessage `json:"rows"`
+			Rows [][]jsontext.Value `json:"rows"`
 		} `json:"data"`
 	}
 	if err := json.Unmarshal(payload, &envelope); err != nil {

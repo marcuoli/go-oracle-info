@@ -36,7 +36,7 @@ func serviceFixture() session.Result {
 }
 func TestServiceDecodeKeepsSixteenColumnsAndRejectsLateNumericRows(t *testing.T) {
 	source := serviceFixture()
-	facts, err := Decode(source, 11, true)
+	facts, err := DecodeDefinitions(source, DefinitionsOptions{OracleMajor: 11, IncludeEdition: true})
 	if err != nil || len(facts.Rows) != 1 {
 		t.Fatal(facts, err)
 	}
@@ -48,7 +48,7 @@ func TestServiceDecodeKeepsSixteenColumnsAndRejectsLateNumericRows(t *testing.T)
 		late := append([]session.Value(nil), source.Rows[0]...)
 		late[3] = coreText(bad)
 		source.Rows = append(source.Rows[:1], late)
-		facts, err = Decode(source, 26)
+		facts, err = DecodeDefinitions(source, DefinitionsOptions{OracleMajor: 26})
 		if facts.Rows != nil || !errors.Is(err, ErrInvalidEvidence) {
 			t.Fatalf("%q retained prefix: %+v %v", bad, facts, err)
 		}
@@ -59,14 +59,14 @@ func TestServiceReadRequiresCompleteUncancelledReader(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	reader := &coreFixtureReader{query: func(_ context.Context, statement session.Statement) (session.Result, error) {
-		want, _ := Statement(19)
+		want, _ := DefinitionsStatement(DefinitionsOptions{OracleMajor: 19})
 		if statement.Text != want || statement.Reference != ref {
 			t.Fatal("SQL/ref changed")
 		}
 		cancel()
 		return serviceFixture(), nil
 	}}
-	facts, err := Read(ctx, reader, Request{OracleMajor: 19, Reference: ref})
+	facts, err := ReadDefinitions(ctx, reader, DefinitionsRequest{Options: DefinitionsOptions{OracleMajor: 19}, Reference: ref})
 	if facts.Rows != nil || !errors.Is(err, context.Canceled) || reader.calls != 1 {
 		t.Fatalf("cancelled: %+v %v", facts, err)
 	}
@@ -76,19 +76,16 @@ func TestServiceLegacyEditionIsUnselectedWithoutCapability(t *testing.T) {
 	source := serviceFixture()
 	source.Columns = source.Columns[:15]
 	source.Rows[0] = source.Rows[0][:15]
-	facts, err := Decode(source, 11)
+	facts, err := DecodeDefinitions(source, DefinitionsOptions{OracleMajor: 11})
 	if err != nil || len(facts.Rows) != 1 || facts.Rows[0].Edition != nil {
 		t.Fatalf("legacy optional column: %+v %v", facts, err)
 	}
-	sql, err := Statement(11)
+	sql, err := DefinitionsStatement(DefinitionsOptions{OracleMajor: 11})
 	if err != nil || strings.Contains(sql, "EDITION AS EDITION") {
 		t.Fatal("major11 invented patch capability", sql, err)
 	}
-	sql, err = Statement(11, true)
+	sql, err = DefinitionsStatement(DefinitionsOptions{OracleMajor: 11, IncludeEdition: true})
 	if err != nil || !strings.Contains(sql, "EDITION AS EDITION") {
 		t.Fatal("explicit column omitted", sql, err)
-	}
-	if sql, err = Statement(11, true, false); sql != "" || !errors.Is(err, ErrInvalidRequest) {
-		t.Fatal("ambiguous admission accepted", sql, err)
 	}
 }

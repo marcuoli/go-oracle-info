@@ -3,7 +3,8 @@ package performance
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
+	"errors"
+	"github.com/marcuoli/go-oracle-info/internal/projection"
 	"strings"
 
 	"github.com/marcuoli/go-oracle-session/rowset"
@@ -174,7 +175,7 @@ func ReadGlobalTracedSessions(ctx context.Context, reader Reader, request Global
 	if err != nil {
 		return GlobalTracedSessionsResult{}, err
 	}
-	if !validReader(reader) || request.Reference.Validate() != nil {
+	if !projection.ValidReader(reader) || request.Reference.Validate() != nil {
 		return GlobalTracedSessionsResult{}, ErrInvalidRequest
 	}
 	if err = readError(ctx, p, nil); err != nil {
@@ -194,6 +195,8 @@ func ReadGlobalTracedSessions(ctx context.Context, reader Reader, request Global
 
 // GlobalTracedSessionsRows transfers the native rectangular cursor to the caller.
 // ROW_KIND distinguishes traced rows from member witnesses.
+//
+//oracleinfo:json GlobalTracedSessionsJSON validate readJSON p decodeGlobalTracedSessions p
 func GlobalTracedSessionsRows(ctx context.Context, q rowset.Queryer, options GlobalTracedSessionsOptions) (*sql.Rows, error) {
 	p, err := globalTracedSessionsPlan(options)
 	if err != nil {
@@ -206,15 +209,9 @@ func GlobalTracedSessionsRows(ctx context.Context, q rowset.Queryer, options Glo
 	return rows, nil
 }
 
-// GlobalTracedSessionsJSON reports complete bounded rectangular evidence,
-// including distinct member-witness records when a member has no enabled rows.
-func GlobalTracedSessionsJSON(ctx context.Context, q rowset.Queryer, options GlobalTracedSessionsOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := globalTracedSessionsPlan(options)
-	if err != nil {
-		return nil, err
-	}
-	return readJSON(ctx, q, p, limits, func(result session.Result) error {
-		_, err := decodeGlobalTracedSessions(result, p)
-		return err
-	})
+// GlobalTracedSessionsAccessDenied identifies only an isolated GV$SESSION
+// denial. Separate member admission and coverage stay with the caller.
+func GlobalTracedSessionsAccessDenied(err error) bool {
+	var e *Error
+	return errors.As(err, &e) && e != nil && e.Source == "GV$SESSION" && projection.OnlyDiagnostic(err, "ORA-00942", "ORA-01031")
 }

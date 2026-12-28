@@ -38,7 +38,7 @@ func TestCollectorsPreserveIndependentNoRowFailures(t *testing.T) {
 				}
 			})
 			t.Run("RAC", func(t *testing.T) {
-				got, err := memory.CollectRAC(t.Context(), reader, memory.Options{Scope: memory.CDBRoot, OracleMajor: 19}, testRef(t, 1))
+				got, err := memory.ReadRAC(t.Context(), reader, memory.RACRequest{Options: memory.Options{Scope: memory.CDBRoot, OracleMajor: 19}, Reference: testRef(t, 1)})
 				if tc.want != nil {
 					if !errors.Is(err, tc.want) || got.SGA.State != memory.Unavailable || got.PGA.State != memory.Unavailable {
 						t.Fatalf("failure hidden: %+v %v", got, err)
@@ -106,7 +106,7 @@ func TestCollectorsRejectCancellationAfterCompleteQuery(t *testing.T) {
 			cancel()
 			return racResult(racRow("sga_max_size", "1073741824", "1", "0", "1"), racRow("pga_aggregate_target", "0", "1", "0", "1")), nil
 		})
-		got, err := memory.CollectRAC(ctx, reader, memory.Options{Scope: memory.CDBRoot, OracleMajor: 19}, testRef(t, 1))
+		got, err := memory.ReadRAC(ctx, reader, memory.RACRequest{Options: memory.Options{Scope: memory.CDBRoot, OracleMajor: 19}, Reference: testRef(t, 1)})
 		if !errors.Is(err, context.Canceled) || got.SGA.State != memory.Unavailable || got.PGA.State != memory.Unavailable {
 			t.Fatalf("cancelled RAC succeeded: %+v %v", got, err)
 		}

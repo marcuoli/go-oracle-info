@@ -3,7 +3,6 @@ package containers
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 
 	"github.com/marcuoli/go-oracle-session/rowset"
@@ -99,6 +98,8 @@ func ReadResourceUsage(ctx context.Context, reader Reader, request ResourceUsage
 }
 
 // ResourceUsageRows returns the actual cursor, with its lifetime owned by the caller.
+//
+//oracleinfo:json ResourceUsageJSON validate readJSON p decodeResourceUsage p
 func ResourceUsageRows(ctx context.Context, q rowset.Queryer, options ResourceOptions) (*sql.Rows, error) {
 	p, err := resourceUsagePlan(options)
 	if err != nil {
@@ -106,16 +107,4 @@ func ResourceUsageRows(ctx context.Context, q rowset.Queryer, options ResourceOp
 	}
 	rows, err := rowset.Query(ctx, q, p.sql)
 	return rows, sourceFailure(p.provenance.Source, err, true)
-}
-
-// ResourceUsageJSON returns one complete bounded native observation.
-func ResourceUsageJSON(ctx context.Context, q rowset.Queryer, options ResourceOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := resourceUsagePlan(options)
-	if err != nil {
-		return nil, err
-	}
-	return readJSON(ctx, q, p, limits, func(result session.Result) error {
-		_, err := decodeResourceUsage(result, p)
-		return err
-	})
 }

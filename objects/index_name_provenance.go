@@ -3,7 +3,6 @@ package objects
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 
 	"github.com/marcuoli/go-oracle-session/rowset"
 	"github.com/marcuoli/go-oracle-session/session"
@@ -93,22 +92,12 @@ func ReadIndexNameProvenance(ctx context.Context, reader Reader, request IndexNa
 }
 
 // IndexNameProvenanceRows returns the caller's actual native cursor.
+//
+//oracleinfo:json IndexNameProvenanceJSON validate readDatasetJSON p decodeIndexNameProvenance p
 func IndexNameProvenanceRows(ctx context.Context, q rowset.Queryer, options IndexNameProvenanceOptions) (*sql.Rows, error) {
 	p, err := indexNameProvenancePlan(options)
 	if err != nil {
 		return nil, err
 	}
 	return scopedDictionaryRows(ctx, q, p)
-}
-
-// IndexNameProvenanceJSON owns a separate bounded cursor and publishes only complete results.
-func IndexNameProvenanceJSON(ctx context.Context, q rowset.Queryer, options IndexNameProvenanceOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := indexNameProvenancePlan(options)
-	if err != nil {
-		return nil, err
-	}
-	return readDatasetJSON(ctx, q, p, limits, func(result session.Result) error {
-		_, err := decodeIndexNameProvenance(result, p)
-		return err
-	})
 }

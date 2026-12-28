@@ -3,7 +3,7 @@ package oracleinfo_test
 import (
 	"context"
 	"database/sql/driver"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"reflect"
 	"strings"
@@ -38,7 +38,7 @@ func TestHiddenParameterCatalogBorrowsActualCursor(t *testing.T) {
 	if err = rows.Close(); err != nil {
 		t.Fatal(err)
 	}
-	sql, args, _ := parameters.HiddenCatalogStatement(23, parameters.HiddenCatalogFilter{NameContains: "WAITERS"})
+	sql, args, _ := parameters.HiddenCatalogStatement(parameters.HiddenCatalogOptions{OracleMajor: 23, Filter: parameters.HiddenCatalogFilter{NameContains: "WAITERS"}})
 	calls := state.Calls()
 	last := calls[len(calls)-1]
 	if last.SQL != sql || len(last.Args) != len(args) || last.Args[0].Value != "waiters" || state.Closed() != 3 {
@@ -53,8 +53,10 @@ func TestHiddenParameterCatalogJSONPreservesTextAndNull(t *testing.T) {
 		t.Fatal(err)
 	}
 	var decoded struct {
-		Provenance parameters.Provenance
-		Data       struct{ Rows [][]any }
+		Provenance parameters.Provenance `json:"provenance"`
+		Data       struct {
+			Rows [][]any `json:"rows"`
+		} `json:"data"`
 	}
 	if err = json.Unmarshal(data, &decoded); err != nil {
 		t.Fatal(err)

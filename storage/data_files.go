@@ -3,7 +3,6 @@ package storage
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 
 	"github.com/marcuoli/go-oracle-session/rowset"
@@ -155,20 +154,12 @@ func ReadDatafiles(ctx context.Context, reader Reader, request Request) (Datafil
 
 // DatafilesRows returns the actual native cursor; callers own iteration, Err,
 // Close, deadlines and finite stream budgets. There is no implicit SQL limit.
+//
+//oracleinfo:json DatafilesJSON validate readJSON plan decodeDatafiles plan
 func DatafilesRows(ctx context.Context, q rowset.Queryer, major int) (*sql.Rows, error) {
 	plan, err := datafilesPlan(major)
 	if err != nil {
 		return nil, err
 	}
 	return open(ctx, q, plan)
-}
-
-// DatafilesJSON consumes its own identical cursor through shared rowset lifecycle
-// and finite limits. No bytes are returned on any terminal/close/budget failure.
-func DatafilesJSON(ctx context.Context, q rowset.Queryer, major int, limits rowset.Limits) (json.RawMessage, error) {
-	plan, err := datafilesPlan(major)
-	if err != nil {
-		return nil, err
-	}
-	return readJSON(ctx, q, plan, limits, func(result session.Result) error { _, err := decodeDatafiles(result, plan); return err })
 }

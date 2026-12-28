@@ -2,7 +2,7 @@ package oracleinfo_test
 
 import (
 	"database/sql/driver"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"testing"
 
@@ -43,7 +43,9 @@ func TestOCIDatabaseNameFacade(t *testing.T) {
 	}
 	db, _ = testsql.New(t, append(versionSteps("23"), step)...)
 	payload, err := info.New(db).OCIDatabaseNameJSON(t.Context())
-	var envelope struct{ Data rowset.Table }
+	var envelope struct {
+		Data rowset.Table `json:"data"`
+	}
 	if err != nil || json.Unmarshal(payload, &envelope) != nil || len(envelope.Data.Rows) != 1 ||
 		len(envelope.Data.Rows[0]) != 1 || envelope.Data.Rows[0][0] != "ADB01" {
 		t.Fatal(string(payload), err)

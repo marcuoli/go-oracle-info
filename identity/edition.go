@@ -83,20 +83,8 @@ func ReadEdition(ctx context.Context, reader Reader, refs EditionReferences) (Ed
 		if err != nil {
 			return observation, err
 		}
-		observation.State = code.State
-		if code.State != Available {
-			return observation, nil
-		}
-		switch EditionType(code.Value) {
-		case EnterpriseEdition, StandardEdition, ExpressEdition, FreeEdition, PersonalEdition, HighPerformanceEdition, ExtremePerformanceEdition, CoreEnterpriseEdition, CoreStandardEdition:
-			observation.Value = EditionType(code.Value)
-		case "SE2":
-			observation.Value = StandardEditionFamily
-		default:
-			observation.State = Unavailable
-			return observation, propertyDecodeFailure(InstanceEditionSource, ErrUnknownEdition, &observation.Attempts)
-		}
-		return observation, nil
+		return resolveCode(observation)
+
 	}
 	observation.Source, observation.Precision, observation.Fallback = VersionBannersSource, ExplicitLegacyLabel, true
 	statement, err := BannersStatement(major)
@@ -115,13 +103,67 @@ func ReadEdition(ctx context.Context, reader Reader, refs EditionReferences) (Ed
 	if err != nil {
 		return observation, propertyDecodeFailure(VersionBannersSource, err, &observation.Attempts)
 	}
+	return resolveBanners(observation, banners)
+}
+
+// ResolveEdition selects from complete, same-instance evidence without issuing
+// SQL. Supply only successfully decoded inputs. Attempts is empty on replay.
+func ResolveEdition(version string, code Text, banners []VersionBanner) (EditionObservation, error) {
+	o := EditionObservation{PropertyEvidence: PropertyEvidence{State: Unavailable}, Version: Text{State: Available, Value: version}, Code: code, Label: Text{State: Unavailable}, Banners: banners}
+	major, err := numericVersionMajor(version)
+	if err != nil {
+		return o, err
+	}
+	if major >= 12 {
+		if _, err := EditionStatement(major); err != nil {
+			return o, err
+		}
+		o.Source, o.Precision = InstanceEditionSource, ObservedEditionCode
+		return resolveCode(o)
+	}
+	if _, err := BannersStatement(major); err != nil {
+		return o, err
+	}
+	o.Source, o.Precision, o.Fallback = VersionBannersSource, ExplicitLegacyLabel, true
+	if len(banners) > 16 {
+		return o, ErrInvalidEvidence
+	}
+	return resolveBanners(o, banners)
+}
+
+func resolveCode(observation EditionObservation) (EditionObservation, error) {
+	code := observation.Code
+	if code.State == "" {
+		return observation, ErrInvalidEvidence
+	}
+	observation.State = code.State
+	if code.State != Available {
+		return observation, nil
+	}
+	switch EditionType(code.Value) {
+	case EnterpriseEdition, StandardEdition, ExpressEdition, FreeEdition, PersonalEdition, HighPerformanceEdition, ExtremePerformanceEdition, CoreEnterpriseEdition, CoreStandardEdition:
+		observation.Value = EditionType(code.Value)
+	case "SE2":
+		observation.Value = StandardEditionFamily
+	default:
+		observation.State = Unavailable
+		return observation, propertyDecodeFailure(InstanceEditionSource, ErrUnknownEdition, &observation.Attempts)
+	}
+	return observation, nil
+}
+
+func resolveBanners(observation EditionObservation, banners []VersionBanner) (EditionObservation, error) {
 	observation.Banners = banners
 	if len(banners) == 0 {
 		observation.State = NoRows
-		observation.Attempts[len(observation.Attempts)-1].State = NoRows
+		if len(observation.Attempts) > 0 {
+			observation.Attempts[len(observation.Attempts)-1].State = NoRows
+		}
 		return observation, nil
 	}
-	observation.Attempts[len(observation.Attempts)-1].State = Available
+	if len(observation.Attempts) > 0 {
+		observation.Attempts[len(observation.Attempts)-1].State = Available
+	}
 	description, ok := LegacyEditionDescription(banners)
 	if !ok {
 		return observation, propertyDecodeFailure(VersionBannersSource, ErrUnknownEdition, &observation.Attempts)

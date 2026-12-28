@@ -5,9 +5,9 @@ package metadata
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
+	"encoding/json/jsontext"
 	"errors"
-	"reflect"
+	"github.com/marcuoli/go-oracle-info/internal/wirejson"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -110,9 +110,9 @@ type selection struct {
 
 var schema = []rowset.Column{{Name: "OBJECT_TYPE", Kind: rowset.Text}, {Name: "OBJECT_NAME", Kind: rowset.Text}, {Name: "OWNER", Kind: rowset.Text}, {Name: "DDL", Kind: rowset.Text}, {Name: "CLOB_CODE_UNITS", Kind: rowset.Text}}
 
-// Statement returns one explicitly selected capture query with a native CLOB. It
+// ObjectStatement returns one explicitly selected capture query with a native CLOB. It
 // uses no SUBSTR, VARCHAR cast, persistent transform change or DDL execution.
-func Statement(options Options) (string, []any, error) {
+func ObjectStatement(options Options) (string, []any, error) {
 	p, e := selectMetadata(options)
 	return p.sql, p.args, e
 }
@@ -158,9 +158,9 @@ func buildSelection(options Options) selection {
 	return selection{sql: query, args: []any{options.Name, owner}, options: options, provenance: Provenance{Source: "DBMS_METADATA.GET_DDL+DBMS_LOB.GETLENGTH", OracleMajor: options.OracleMajor, Scope: "explicit_object_connected_container", Transforms: "caller_session_inherited_unmodified"}}
 }
 
-// Decode validates exact identity, CLOB length and byte budget before publishing.
+// DecodeObject validates exact identity, CLOB length and byte budget before publishing.
 // A pure decoder cannot prove EOF; use Read with a complete admitted Reader.
-func Decode(result session.Result, options Options) (Result, error) {
+func DecodeObject(result session.Result, options Options) (Result, error) {
 	p, e := selectMetadata(options)
 	if e != nil {
 		return Result{}, e
@@ -208,9 +208,9 @@ func decode(result session.Result, p selection) (Result, error) {
 	return Result{Provenance: p.provenance, Records: []Record{r}, Complete: true}, nil
 }
 
-// Read captures one complete CLOB through an admitted reader and publishes no
+// ReadObject captures one complete CLOB through an admitted reader and publishes no
 // record on cancellation, terminal/close errors, missing rows or any budget error.
-func Read(ctx context.Context, reader Reader, request Request) (Result, error) {
+func ReadObject(ctx context.Context, reader Reader, request Request) (Result, error) {
 	p, err := selectMetadata(request.Options)
 	if err != nil {
 		return Result{}, err
@@ -219,7 +219,7 @@ func Read(ctx context.Context, reader Reader, request Request) (Result, error) {
 }
 
 func readSelected(ctx context.Context, reader Reader, p selection, ref reference.Reference, budget rowset.Limits) (Result, error) {
-	if reader == nil || (reflect.ValueOf(reader).Kind() == reflect.Pointer && reflect.ValueOf(reader).IsNil()) || ref.Validate() != nil {
+	if !projection.ValidReader(reader) || ref.Validate() != nil {
 		return Result{}, ErrInvalidRequest
 	}
 	limits, err := rowset.Resolve(budget)
@@ -252,10 +252,12 @@ func readSelected(ctx context.Context, reader Reader, p selection, ref reference
 	return facts, nil
 }
 
-// Rows returns the actual caller-native CLOB cursor. Its owner must consume the
+// ObjectRows returns the actual caller-native CLOB cursor. Its owner must consume the
 // full value, verify CLOB_CODE_UNITS, enforce budgets and check Err/Close. This raw
 // method does not certify completion, allocate an owned lease or truncate text.
-func Rows(ctx context.Context, q rowset.Queryer, options Options) (*sql.Rows, error) {
+//
+//oracleinfo:json ObjectJSON execute jsonSelected p
+func ObjectRows(ctx context.Context, q rowset.Queryer, options Options) (*sql.Rows, error) {
 	p, e := selectMetadata(options)
 	if e != nil {
 		return nil, e
@@ -263,18 +265,7 @@ func Rows(ctx context.Context, q rowset.Queryer, options Options) (*sql.Rows, er
 	return rowset.Query(ctx, q, p.sql, p.args...)
 }
 
-// JSON owns a separate cursor and uses shared rowset finalization before checking
-// the complete CLOB/identity and publishing bounded standard JSON. Native drivers
-// must supply complete CLOBs as string/bytes; unsupported values fail explicitly.
-func JSON(ctx context.Context, q rowset.Queryer, options Options, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := selectMetadata(options)
-	if err != nil {
-		return nil, err
-	}
-	return jsonSelected(ctx, q, p, limits)
-}
-
-func jsonSelected(ctx context.Context, q rowset.Queryer, p selection, limits rowset.Limits) (json.RawMessage, error) {
+func jsonSelected(ctx context.Context, q rowset.Queryer, p selection, limits rowset.Limits) (jsontext.Value, error) {
 	resolved, err := rowset.Resolve(limits)
 	if err != nil {
 		return nil, err
@@ -295,37 +286,9 @@ func jsonSelected(ctx context.Context, q rowset.Queryer, p selection, limits row
 	if err != nil {
 		return nil, &Error{Operation: "decode", cause: err}
 	}
-	payload, err := json.Marshal(facts)
-	if len(payload) > resolved.MaxBytes {
-		err = errors.Join(err, rowset.ErrCapacity)
-	}
-	if err = errors.Join(err, ctx.Err()); err != nil {
+	payload, err := wirejson.Bounded(ctx, facts, resolved)
+	if err != nil {
 		return nil, &Error{Operation: "encode", cause: err}
 	}
-	return json.RawMessage(payload), nil
-}
-
-// ObjectStatement is the named form of Statement.
-func ObjectStatement(options Options) (string, []any, error) {
-	return Statement(options)
-}
-
-// DecodeObject is the named form of Decode.
-func DecodeObject(result session.Result, options Options) (Result, error) {
-	return Decode(result, options)
-}
-
-// ReadObject is the named form of Read.
-func ReadObject(ctx context.Context, reader Reader, request Request) (Result, error) {
-	return Read(ctx, reader, request)
-}
-
-// ObjectRows is the named form of Rows.
-func ObjectRows(ctx context.Context, q rowset.Queryer, options Options) (*sql.Rows, error) {
-	return Rows(ctx, q, options)
-}
-
-// ObjectJSON is the named form of JSON.
-func ObjectJSON(ctx context.Context, q rowset.Queryer, options Options, limits rowset.Limits) (json.RawMessage, error) {
-	return JSON(ctx, q, options, limits)
+	return payload, nil
 }

@@ -3,7 +3,8 @@ package identity
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"github.com/marcuoli/go-oracle-info/internal/projection"
 
 	"github.com/marcuoli/go-oracle-info/internal/oracleversion"
 	"github.com/marcuoli/go-oracle-session/rowset"
@@ -23,7 +24,7 @@ type SessionAuthenticationRow struct {
 }
 
 // SessionAuthenticationOptions supplies the observed Oracle major release for
-// 11g and later. Use a WithVersion entry point when selecting for 10g Release 2.
+// 11g and later. Use a ForRelease entry point when selecting for 10g Release 2.
 type SessionAuthenticationOptions struct{ OracleMajor int }
 
 // SessionAuthenticationRequest supplies the release and caller-owned SQL reference.
@@ -46,9 +47,9 @@ func SessionAuthenticationStatement(options SessionAuthenticationOptions) (strin
 	return p.sql, p.args, err
 }
 
-// SessionAuthenticationStatementWithVersion also admits Oracle 10g Release 2
+// SessionAuthenticationStatementForRelease also admits Oracle 10g Release 2
 // when the observed numeric version establishes the source's availability.
-func SessionAuthenticationStatementWithVersion(oracleVersion string) (string, []any, error) {
+func SessionAuthenticationStatementForRelease(oracleVersion string) (string, []any, error) {
 	p, err := sessionAuthenticationVersionPlan(oracleVersion)
 	return p.sql, p.args, err
 }
@@ -105,9 +106,9 @@ func DecodeSessionAuthentication(result session.Result, options SessionAuthentic
 	return decodeSessionAuthentication(result, p)
 }
 
-// DecodeSessionAuthenticationWithVersion validates the complete scalar shape
+// DecodeSessionAuthenticationForRelease validates the complete scalar shape
 // using the observed numeric release.
-func DecodeSessionAuthenticationWithVersion(result session.Result, oracleVersion string) (SessionAuthenticationResult, error) {
+func DecodeSessionAuthenticationForRelease(result session.Result, oracleVersion string) (SessionAuthenticationResult, error) {
 	p, err := sessionAuthenticationVersionPlan(oracleVersion)
 	if err != nil {
 		return SessionAuthenticationResult{}, err
@@ -147,9 +148,9 @@ func ReadSessionAuthentication(ctx context.Context, reader Reader, request Sessi
 	return readSessionAuthentication(ctx, reader, p, request.Reference)
 }
 
-// ReadSessionAuthenticationWithVersion reads through the admitted reader using
+// ReadSessionAuthenticationForRelease reads through the admitted reader using
 // the observed numeric release and caller-owned SQL reference.
-func ReadSessionAuthenticationWithVersion(ctx context.Context, reader Reader, oracleVersion string, ref reference.Reference) (SessionAuthenticationResult, error) {
+func ReadSessionAuthenticationForRelease(ctx context.Context, reader Reader, oracleVersion string, ref reference.Reference) (SessionAuthenticationResult, error) {
 	p, err := sessionAuthenticationVersionPlan(oracleVersion)
 	if err != nil {
 		return SessionAuthenticationResult{}, err
@@ -158,7 +159,7 @@ func ReadSessionAuthenticationWithVersion(ctx context.Context, reader Reader, or
 }
 
 func readSessionAuthentication(ctx context.Context, reader Reader, p datasetSelection, ref reference.Reference) (SessionAuthenticationResult, error) {
-	if !validDatasetReader(reader) || ref.Validate() != nil {
+	if !projection.ValidReader(reader) || ref.Validate() != nil {
 		return SessionAuthenticationResult{}, ErrInvalidRequest
 	}
 	if err := datasetReadError(ctx, p, nil); err != nil {
@@ -178,6 +179,8 @@ func readSessionAuthentication(ctx context.Context, reader Reader, p datasetSele
 
 // SessionAuthenticationRows returns the actual caller-native cursor. The
 // caller owns iteration, Err, Close, cancellation and stream budgets.
+//
+//oracleinfo:json SessionAuthenticationJSON forward
 func SessionAuthenticationRows(ctx context.Context, q rowset.Queryer, options SessionAuthenticationOptions) (*sql.Rows, error) {
 	p, err := sessionAuthenticationPlan(options)
 	if err != nil {
@@ -186,9 +189,11 @@ func SessionAuthenticationRows(ctx context.Context, q rowset.Queryer, options Se
 	return sessionAuthenticationRows(ctx, q, p)
 }
 
-// SessionAuthenticationRowsWithVersion returns the caller-native cursor using
+// SessionAuthenticationRowsForRelease returns the caller-native cursor using
 // the observed numeric release. The caller owns iteration and close.
-func SessionAuthenticationRowsWithVersion(ctx context.Context, q rowset.Queryer, oracleVersion string) (*sql.Rows, error) {
+//
+//oracleinfo:json SessionAuthenticationJSONForRelease forward
+func SessionAuthenticationRowsForRelease(ctx context.Context, q rowset.Queryer, oracleVersion string) (*sql.Rows, error) {
 	p, err := sessionAuthenticationVersionPlan(oracleVersion)
 	if err != nil {
 		return nil, err
@@ -204,27 +209,7 @@ func sessionAuthenticationRows(ctx context.Context, q rowset.Queryer, p datasetS
 	return r, nil
 }
 
-// SessionAuthenticationJSON owns a separate cursor and publishes bounded JSON
-// only after complete iteration, validation and successful close.
-func SessionAuthenticationJSON(ctx context.Context, q rowset.Queryer, options SessionAuthenticationOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := sessionAuthenticationPlan(options)
-	if err != nil {
-		return nil, err
-	}
-	return sessionAuthenticationJSON(ctx, q, p, limits)
-}
-
-// SessionAuthenticationJSONWithVersion consumes a separate bounded cursor
-// using the observed numeric release.
-func SessionAuthenticationJSONWithVersion(ctx context.Context, q rowset.Queryer, oracleVersion string, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := sessionAuthenticationVersionPlan(oracleVersion)
-	if err != nil {
-		return nil, err
-	}
-	return sessionAuthenticationJSON(ctx, q, p, limits)
-}
-
-func sessionAuthenticationJSON(ctx context.Context, q rowset.Queryer, p datasetSelection, limits rowset.Limits) (json.RawMessage, error) {
+func sessionAuthenticationJSON(ctx context.Context, q rowset.Queryer, p datasetSelection, limits rowset.Limits) (jsontext.Value, error) {
 	return readDatasetJSON(ctx, q, p, limits, func(r session.Result) error {
 		_, err := decodeSessionAuthentication(r, p)
 		return err

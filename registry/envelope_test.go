@@ -27,13 +27,9 @@ func TestComponentsJSONPreservesLegacyEnvelopeAndBudget(t *testing.T) {
 		"{\"name\":\"STATUS\",\"kind\":\"text\"},{\"name\":\"MODIFIED\",\"kind\":\"text\"}]," +
 		"\"rows\":[[\"CATALOG\",\"Dictionary\",\"19.0.0.0.0\",null,\"  Valid  \",\"raw date\"]]}}"
 	limits := rowset.Limits{MaxBytes: len(want)}
-	db, state := testsql.New(t, step, step)
-	legacy, err := JSON(t.Context(), db, options.OracleMajor, limits)
-	if err != nil || string(legacy) != want {
-		t.Fatalf("legacy JSON = %s, err = %v", legacy, err)
-	}
+	db, state := testsql.New(t, step)
 	current, err := ComponentsJSON(t.Context(), db, options, limits)
-	if err != nil || string(current) != want || state.Closed() != 2 {
+	if err != nil || string(current) != want || state.Closed() != 1 {
 		t.Fatalf("named JSON = %s, err = %v, closed = %d", current, err, state.Closed())
 	}
 

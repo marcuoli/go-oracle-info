@@ -3,7 +3,7 @@ package instances
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
+	"encoding/json/jsontext"
 	"errors"
 
 	"github.com/marcuoli/go-oracle-info/internal/oracleversion"
@@ -139,6 +139,8 @@ func ReadVisibility(ctx context.Context, reader Reader, request VisibilityReques
 
 // VisibilityRows returns the actual caller-native cursor for the selected source.
 // Its caller owns iteration, terminal checks, Close, deadlines and stream budgets.
+//
+//oracleinfo:json VisibilityJSON execute visibilityInventoryJSON plan options.OracleVersion
 func VisibilityRows(ctx context.Context, q rowset.Queryer, options VisibilityOptions) (*sql.Rows, error) {
 	plan, err := visibilityPlan(options)
 	if err != nil {
@@ -147,13 +149,7 @@ func VisibilityRows(ctx context.Context, q rowset.Queryer, options VisibilityOpt
 	return open(ctx, q, plan)
 }
 
-// VisibilityJSON independently reads the same projection and returns a complete
-// bounded JSON envelope. An error returns nil JSON.
-func VisibilityJSON(ctx context.Context, q rowset.Queryer, options VisibilityOptions, limits rowset.Limits) (json.RawMessage, error) {
-	plan, err := visibilityPlan(options)
-	if err != nil {
-		return nil, err
-	}
-	provenance := VisibilityProvenance{Provenance: plan.provenance, OracleVersion: options.OracleVersion, Complete: true}
+func visibilityInventoryJSON(ctx context.Context, q rowset.Queryer, plan selection, version string, limits rowset.Limits) (jsontext.Value, error) {
+	provenance := VisibilityProvenance{Provenance: plan.provenance, OracleVersion: version, Complete: true}
 	return inventoryJSON(ctx, q, plan, provenance, limits)
 }

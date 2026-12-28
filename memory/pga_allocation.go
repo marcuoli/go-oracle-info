@@ -3,7 +3,6 @@ package memory
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"strconv"
 	"strings"
 
@@ -159,7 +158,7 @@ func readPGAAllocation(ctx context.Context, reader Reader, request PGAAllocation
 	if err != nil {
 		return PGAAllocationResult{}, err
 	}
-	if !validDatasetReader(reader) || request.Reference.Validate() != nil {
+	if !projection.ValidReader(reader) || request.Reference.Validate() != nil {
 		return PGAAllocationResult{}, ErrInvalidRequest
 	}
 	limits, err := rowset.Resolve(request.Limits)
@@ -178,13 +177,15 @@ func readPGAAllocation(ctx context.Context, reader Reader, request PGAAllocation
 	}
 	facts, decodeErr := decodePGAAllocation(result, plan, pdbContainerID)
 	if err = datasetReadError(ctx, plan, decodeErr); err != nil {
-		return PGAAllocationResult{}, projection.MarkDecodeError(err, decodeErr)
+		return PGAAllocationResult{}, err
 	}
 	facts.Provenance.Complete = true
 	return facts, nil
 }
 
 // PGAAllocationRows transfers the actual caller-native cursor.
+//
+//oracleinfo:json PGAAllocationJSON validate readAllocationJSON plan decodePGAAllocation plan 0
 func PGAAllocationRows(ctx context.Context, q rowset.Queryer, options PGAAllocationOptions) (*sql.Rows, error) {
 	plan, err := pgaAllocationPlan(options)
 	if err != nil {
@@ -195,16 +196,4 @@ func PGAAllocationRows(ctx context.Context, q rowset.Queryer, options PGAAllocat
 		return nil, &DatasetError{plan.provenance.Source, err}
 	}
 	return rows, nil
-}
-
-// PGAAllocationJSON validates and consumes a separate complete bounded cursor.
-func PGAAllocationJSON(ctx context.Context, q rowset.Queryer, options PGAAllocationOptions, limits rowset.Limits) (json.RawMessage, error) {
-	plan, err := pgaAllocationPlan(options)
-	if err != nil {
-		return nil, err
-	}
-	return readAllocationJSON(ctx, q, plan, limits, func(result session.Result) error {
-		_, err := decodePGAAllocation(result, plan, 0)
-		return err
-	})
 }

@@ -3,10 +3,9 @@ package objects
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
+	"encoding/json/jsontext"
 	"errors"
 	"fmt"
-	"reflect"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -53,7 +52,7 @@ func (e *ReadError) Error() string { return "Oracle objects fact read failed" }
 func (e *ReadError) Unwrap() error { return e.cause }
 
 func validateFactRequest(reader Reader, ref reference.Reference) error {
-	if reader == nil || (reflect.ValueOf(reader).Kind() == reflect.Pointer && reflect.ValueOf(reader).IsNil()) || ref.Validate() != nil {
+	if !projection.ValidReader(reader) || ref.Validate() != nil {
 		return ErrInvalidRequest
 	}
 	return nil
@@ -140,18 +139,6 @@ func datasetMajor(major int) error {
 	return ErrUnsupportedVersion
 }
 
-func validDatasetReader(reader Reader) bool {
-	if reader == nil {
-		return false
-	}
-	v := reflect.ValueOf(reader)
-	switch v.Kind() {
-	case reflect.Chan, reflect.Func, reflect.Interface, reflect.Map, reflect.Pointer, reflect.Slice:
-		return !v.IsNil()
-	}
-	return true
-}
-
 func datasetReadError(ctx context.Context, p datasetSelection, err error) error {
 	if err = errors.Join(err, ctx.Err()); err != nil {
 		return &DatasetError{p.provenance.Source, err}
@@ -176,7 +163,7 @@ func datasetColumns(result session.Result, p datasetSelection, integerFields ...
 }
 
 // Only shared rowset owns cursor consumption. Domain validation precedes encoding.
-func readDatasetJSON(ctx context.Context, q rowset.Queryer, p datasetSelection, limits rowset.Limits, validate func(session.Result) error) (json.RawMessage, error) {
+func readDatasetJSON(ctx context.Context, q rowset.Queryer, p datasetSelection, limits rowset.Limits, validate func(session.Result) error) (jsontext.Value, error) {
 	p.provenance.Complete = true
 	payload, err := rowset.QueryEnvelopeJSON(ctx, rowset.OpenQuery(q, p.sql, p.args...), p.schema, limits, rowset.EnvelopeOptions{
 		Provenance: p.provenance,
@@ -277,7 +264,7 @@ func decodeScopedDictionaryOwner[T any](result session.Result, p datasetSelectio
 }
 
 func readScopedDictionary[T any](ctx context.Context, reader Reader, ref reference.Reference, p datasetSelection, decode func(session.Result, datasetSelection) ([]T, error)) ([]T, error) {
-	if !validDatasetReader(reader) || ref.Validate() != nil {
+	if !projection.ValidReader(reader) || ref.Validate() != nil {
 		return nil, ErrInvalidRequest
 	}
 	if err := datasetReadError(ctx, p, nil); err != nil {

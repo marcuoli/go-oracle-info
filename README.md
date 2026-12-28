@@ -4,6 +4,21 @@
 
 Reusable read-only Oracle facts. Use the [package map](docs/architecture.md#package-map) to find the right fact API.
 
+## Ask for a fact once
+
+See [automatic source selection](docs/source-resolution.md) for resolved readers, fallback conditions and coverage limits.
+
+The core purpose of go-oracle-info is to give applications one reliable way to
+obtain an Oracle fact across database releases, operating systems and deployment
+types. The caller supplies an admitted session and the intended scope. The SDK
+selects the applicable source and interprets the evidence. Applications should
+never need their own version tables or chains of Oracle errors.
+
+For example, [Oracle Home](docs/oracle-home.md) resolves the executing member's home and
+records each attempt. A fallback must answer the same question on the same
+member and container. Label an inference explicitly. If no valid source remains,
+report the limitation. Never turn missing evidence into a successful observation.
+
 Public packages select reviewed SQL and validate exact results from a caller-owned reader. The module opens no connections, changes no container or endpoint, and selects no credentials, driver, retry policy, scoring or report layout. It reuses the driver-neutral query/value contract in go-oracle-session.
 
 The initial memory contract preserves non-CDB, CDB-root and PDB scope, inherited versus effective targets, the guarded ADB fallback, and validated RAC membership/totals. Scalar observations retain the source's rounded three-decimal GiB text. RAC observations retain raw member bytes and round only after byte aggregation. SQL NULL, no row and known zero remain distinct. Missing or invalid evidence never becomes an assumed zero.

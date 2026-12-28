@@ -3,7 +3,6 @@ package memory
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 
 	"github.com/marcuoli/go-oracle-info/internal/projection"
 	"github.com/marcuoli/go-oracle-session/rowset"
@@ -74,7 +73,7 @@ func ReadPGAAllocated(ctx context.Context, reader Reader, request PGAAllocatedRe
 	if err != nil {
 		return PGAAllocatedResult{}, err
 	}
-	if !validDatasetReader(reader) || request.Reference.Validate() != nil {
+	if !projection.ValidReader(reader) || request.Reference.Validate() != nil {
 		return PGAAllocatedResult{}, ErrInvalidRequest
 	}
 	if err = datasetReadError(ctx, p, nil); err != nil {
@@ -86,7 +85,7 @@ func ReadPGAAllocated(ctx context.Context, reader Reader, request PGAAllocatedRe
 	}
 	facts, decodeErr := decodeDatasetPGAAllocated(result, p)
 	if err = datasetReadError(ctx, p, decodeErr); err != nil {
-		return PGAAllocatedResult{}, projection.MarkDecodeError(err, decodeErr)
+		return PGAAllocatedResult{}, err
 	}
 	facts.Provenance.Complete = true
 	return facts, nil
@@ -94,6 +93,8 @@ func ReadPGAAllocated(ctx context.Context, reader Reader, request PGAAllocatedRe
 
 // PGAAllocatedRows returns the actual caller-native cursor; its caller owns
 // Next/Scan/Err/Close, affinity, cancellation and finite stream budgets.
+//
+//oracleinfo:json PGAAllocatedJSON validate readAllocationJSON p decodeDatasetPGAAllocated p
 func PGAAllocatedRows(ctx context.Context, q rowset.Queryer, options PGAAllocatedOptions) (*sql.Rows, error) {
 	p, err := pgaAllocatedPlan(options)
 	if err != nil {
@@ -104,19 +105,6 @@ func PGAAllocatedRows(ctx context.Context, q rowset.Queryer, options PGAAllocate
 		return nil, &DatasetError{p.provenance.Source, err}
 	}
 	return r, nil
-}
-
-// PGAAllocatedJSON consumes an independent complete cursor through shared rowset,
-// validates domain facts and publishes nothing on any failure or budget overflow.
-func PGAAllocatedJSON(ctx context.Context, q rowset.Queryer, options PGAAllocatedOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := pgaAllocatedPlan(options)
-	if err != nil {
-		return nil, err
-	}
-	return readAllocationJSON(ctx, q, p, limits, func(r session.Result) error {
-		_, err := decodeDatasetPGAAllocated(r, p)
-		return err
-	})
 }
 
 // PGAAllocatedSQL reads observed instance PGA allocation in rounded GiB, not its target.

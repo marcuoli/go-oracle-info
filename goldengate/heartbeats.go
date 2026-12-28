@@ -3,7 +3,6 @@ package goldengate
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"strings"
 
@@ -150,19 +149,12 @@ func ReadHeartbeats(ctx context.Context, r Reader, req HeartbeatsRequest) (Heart
 
 // HeartbeatsRows returns the actual caller cursor; callers own Next/Scan/Err/Close,
 // budgets, deadlines and the verified object's endpoint/container affinity.
+//
+//oracleinfo:json HeartbeatsJSON execute nativeJSON p
 func HeartbeatsRows(ctx context.Context, q rowset.Queryer, o HeartbeatsOptions) (*sql.Rows, error) {
 	p, err := heartbeatsPlan(o)
 	if err != nil {
 		return nil, err
 	}
 	return rowset.Query(ctx, q, p.sql, p.args...)
-}
-
-// HeartbeatsJSON independently returns complete bounded data with owner provenance.
-func HeartbeatsJSON(ctx context.Context, q rowset.Queryer, o HeartbeatsOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := heartbeatsPlan(o)
-	if err != nil {
-		return nil, err
-	}
-	return nativeJSON(ctx, q, p, limits)
 }

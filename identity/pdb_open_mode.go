@@ -3,7 +3,7 @@ package identity
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
+	"github.com/marcuoli/go-oracle-info/internal/projection"
 
 	"github.com/marcuoli/go-oracle-info/internal/oracleversion"
 	"github.com/marcuoli/go-oracle-session/rowset"
@@ -103,7 +103,7 @@ func ReadPDBOpenModeForRelease(ctx context.Context, reader Reader, request PDBOp
 	if err != nil {
 		return PDBOpenModeResult{}, err
 	}
-	if !validDatasetReader(reader) || request.Reference.Validate() != nil {
+	if !projection.ValidReader(reader) || request.Reference.Validate() != nil {
 		return PDBOpenModeResult{}, ErrInvalidRequest
 	}
 	if err = datasetReadError(ctx, p, nil); err != nil {
@@ -123,12 +123,16 @@ func ReadPDBOpenModeForRelease(ctx context.Context, reader Reader, request PDBOp
 
 // PDBOpenModeRows returns the actual caller-native cursor; its caller owns
 // Next/Scan/Err/Close, affinity, cancellation and finite stream budgets.
+//
+//oracleinfo:json PDBOpenModeJSON forward
 func PDBOpenModeRows(ctx context.Context, q rowset.Queryer, options PDBOpenModeOptions) (*sql.Rows, error) {
 	return PDBOpenModeRowsForRelease(ctx, q, options, "")
 }
 
 // PDBOpenModeRowsForRelease admits the documented 12.1 and later families
 // with matching numeric version and major. Empty version retains PDBOpenModeRows admission.
+//
+//oracleinfo:json PDBOpenModeJSONForRelease validate readDatasetJSON p decodeDatasetPDBOpenMode p
 func PDBOpenModeRowsForRelease(ctx context.Context, q rowset.Queryer, options PDBOpenModeOptions, version string) (*sql.Rows, error) {
 	p, err := pDBOpenModeDatasetPlanForRelease(options, version)
 	if err != nil {
@@ -139,22 +143,6 @@ func PDBOpenModeRowsForRelease(ctx context.Context, q rowset.Queryer, options PD
 		return nil, &DatasetError{p.provenance.Source, err}
 	}
 	return r, nil
-}
-
-// PDBOpenModeJSON consumes an independent complete cursor through shared rowset,
-// validates domain facts and publishes nothing on any failure or budget overflow.
-func PDBOpenModeJSON(ctx context.Context, q rowset.Queryer, options PDBOpenModeOptions, limits rowset.Limits) (json.RawMessage, error) {
-	return PDBOpenModeJSONForRelease(ctx, q, options, limits, "")
-}
-
-// PDBOpenModeJSONForRelease admits the documented 12.1 and later families
-// with matching numeric version and major. Empty version retains PDBOpenModeJSON admission.
-func PDBOpenModeJSONForRelease(ctx context.Context, q rowset.Queryer, options PDBOpenModeOptions, limits rowset.Limits, version string) (json.RawMessage, error) {
-	p, err := pDBOpenModeDatasetPlanForRelease(options, version)
-	if err != nil {
-		return nil, err
-	}
-	return readDatasetJSON(ctx, q, p, limits, func(r session.Result) error { _, err := decodeDatasetPDBOpenMode(r, p); return err })
 }
 
 // PDBOpenModeSQL reads the connected PDB's open mode on Oracle 12c+.

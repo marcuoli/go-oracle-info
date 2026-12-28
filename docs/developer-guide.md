@@ -10,6 +10,10 @@ deadlines, budgets, recovery, report selection, comparison and presentation.
 
 See [complete source fact APIs](fact-apis.md) for all Statement/Decode/Read/Rows/JSON families, legacy mappings and independently recorded release/native qualification.
 
+## Generate collection companions
+
+Use the [generation and migration guide](companion-generation.md) for each native collection. Run `go generate .` before refreshing the API inventory.
+
 ## Choose the reader that you already own
 
 For an existing session-owned buffered reader, call the responsibility package.
@@ -105,7 +109,7 @@ func readPasswordFile(ctx context.Context, reader passwordfile.Reader,
     if err != nil {
         return passwordfile.Observation{State: passwordfile.Unsupported}, err
     }
-    return passwordfile.Read(ctx, reader, passwordfile.Request{
+    return passwordfile.ReadInfo(ctx, reader, passwordfile.Request{
         Options: options,
         Reference: ref,
     })
@@ -163,7 +167,7 @@ Oracle references and bounded source contracts are in
 [parameter datasets](parameter-datasets.md) and
 [password-file metadata](password-file.md).
 
-For scalar-row instance parameters, use parameters.ReadSystem and parameters.ModifiedSystem. Enumerate qualified IDs with instances.Read before bounded per-member collection; see [system parameter contracts](system-parameters.md). These APIs preserve raw modification flags and never infer persistence or certify physical RAC membership.
+For scalar-row instance parameters, use parameters.ReadSystem and parameters.ModifiedSystem. Enumerate qualified IDs with instances.ReadInventory before bounded per-member collection; see [system parameter contracts](system-parameters.md). These APIs preserve raw modification flags and never infer persistence or certify physical RAC membership.
 
 ## Explicit internal hidden-parameter catalog
 

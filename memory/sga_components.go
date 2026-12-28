@@ -3,9 +3,8 @@ package memory
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
+	"encoding/json/jsontext"
 	"errors"
-	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -64,8 +63,8 @@ type SGARequest struct {
 }
 
 // SGAComponentsStatement selects the reviewed source without SQL row truncation.
-func SGAComponentsStatement(major int, filter InstanceFilter) (string, []any, error) {
-	plan, err := sgaComponentsPlan(major, filter)
+func SGAComponentsStatement(selectionOptions SGAComponentsOptions) (string, []any, error) {
+	plan, err := sgaComponentsPlan(selectionOptions.OracleMajor, selectionOptions.Filter)
 	return plan.sql, plan.args, err
 }
 
@@ -111,8 +110,8 @@ func sgaComponentsPlan(major int, filter InstanceFilter) (componentSelection, er
 }
 
 // DecodeSGAComponents validates every supplied row before publishing any typed slice.
-func DecodeSGAComponents(result session.Result, major int, filter InstanceFilter) (SGAComponentsResult, error) {
-	plan, err := sgaComponentsPlan(major, filter)
+func DecodeSGAComponents(result session.Result, selectionOptions SGAComponentsOptions) (SGAComponentsResult, error) {
+	plan, err := sgaComponentsPlan(selectionOptions.OracleMajor, selectionOptions.Filter)
 	if err != nil {
 		return SGAComponentsResult{}, err
 	}
@@ -153,7 +152,7 @@ func ReadSGAComponents(ctx context.Context, reader Reader, request SGARequest) (
 	if err != nil {
 		return SGAComponentsResult{}, err
 	}
-	if reader == nil || (reflect.ValueOf(reader).Kind() == reflect.Pointer && reflect.ValueOf(reader).IsNil()) || request.Reference.Validate() != nil {
+	if !projection.ValidReader(reader) || request.Reference.Validate() != nil {
 		return SGAComponentsResult{}, ErrInvalidRequest
 	}
 	if err := ctx.Err(); err != nil {
@@ -165,7 +164,7 @@ func ReadSGAComponents(ctx context.Context, reader Reader, request SGARequest) (
 	}
 	facts, decodeErr := decodeSGAComponents(result, plan)
 	if err = errors.Join(decodeErr, ctx.Err()); err != nil {
-		return SGAComponentsResult{}, projection.MarkDecodeError(&DatasetError{plan.provenance.Source, err}, decodeErr)
+		return SGAComponentsResult{}, &DatasetError{plan.provenance.Source, err}
 	}
 	facts.Provenance.Complete = true
 	return facts, nil
@@ -173,8 +172,10 @@ func ReadSGAComponents(ctx context.Context, reader Reader, request SGARequest) (
 
 // SGAComponentsRows returns the actual native cursor; callers own iteration, Err,
 // Close, deadlines and finite stream budgets. There is no implicit SQL limit.
-func SGAComponentsRows(ctx context.Context, q rowset.Queryer, major int, filter InstanceFilter) (*sql.Rows, error) {
-	plan, err := sgaComponentsPlan(major, filter)
+//
+//oracleinfo:json SGAComponentsJSON execute encodeSGAComponentsJSON plan
+func SGAComponentsRows(ctx context.Context, q rowset.Queryer, selectionOptions SGAComponentsOptions) (*sql.Rows, error) {
+	plan, err := sgaComponentsPlan(selectionOptions.OracleMajor, selectionOptions.Filter)
 	if err != nil {
 		return nil, err
 	}
@@ -185,13 +186,7 @@ func SGAComponentsRows(ctx context.Context, q rowset.Queryer, major int, filter 
 	return rows, nil
 }
 
-// SGAComponentsJSON consumes its own identical cursor through shared rowset lifecycle
-// and finite limits. No bytes are returned on any terminal/close/budget failure.
-func SGAComponentsJSON(ctx context.Context, q rowset.Queryer, major int, filter InstanceFilter, limits rowset.Limits) (json.RawMessage, error) {
-	plan, err := sgaComponentsPlan(major, filter)
-	if err != nil {
-		return nil, err
-	}
+func encodeSGAComponentsJSON(ctx context.Context, q rowset.Queryer, plan componentSelection, limits rowset.Limits) (jsontext.Value, error) {
 	plan.provenance.Complete = true
 	payload, err := rowset.QueryEnvelopeJSON(ctx, rowset.OpenQuery(q, plan.sql, plan.args...), plan.schema, limits, rowset.EnvelopeOptions{
 		Provenance: plan.provenance,
@@ -200,7 +195,7 @@ func SGAComponentsJSON(ctx context.Context, q rowset.Queryer, major int, filter 
 			return err
 		}),
 	})
-	return payload, projection.WrapMovedEnvelopeError(err, func(cause error) error {
+	return payload, projection.WrapEnvelopeErrorExcept(err, func(cause error) error {
 		return &DatasetError{plan.provenance.Source, cause}
 	}, "limits")
 }
@@ -209,26 +204,6 @@ func SGAComponentsJSON(ctx context.Context, q rowset.Queryer, major int, filter 
 type SGAComponentsOptions struct {
 	OracleMajor int
 	Filter      InstanceFilter
-}
-
-// SGAComponentsStatementWithOptions selects the same source as SGAComponentsStatement using one options value.
-func SGAComponentsStatementWithOptions(options SGAComponentsOptions) (string, []any, error) {
-	return SGAComponentsStatement(options.OracleMajor, options.Filter)
-}
-
-// DecodeSGAComponentsWithOptions selects the same source as DecodeSGAComponents using one options value.
-func DecodeSGAComponentsWithOptions(result session.Result, options SGAComponentsOptions) (SGAComponentsResult, error) {
-	return DecodeSGAComponents(result, options.OracleMajor, options.Filter)
-}
-
-// SGAComponentsRowsWithOptions selects the same source as SGAComponentsRows using one options value.
-func SGAComponentsRowsWithOptions(ctx context.Context, q rowset.Queryer, options SGAComponentsOptions) (*sql.Rows, error) {
-	return SGAComponentsRows(ctx, q, options.OracleMajor, options.Filter)
-}
-
-// SGAComponentsJSONWithOptions selects the same source as SGAComponentsJSON using one options value.
-func SGAComponentsJSONWithOptions(ctx context.Context, q rowset.Queryer, options SGAComponentsOptions, limits rowset.Limits) (json.RawMessage, error) {
-	return SGAComponentsJSON(ctx, q, options.OracleMajor, options.Filter, limits)
 }
 
 func sgaInstanceClause(ids []int64) (string, []any, error) {

@@ -3,7 +3,8 @@ package objects
 import (
 	"context"
 	"database/sql/driver"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"reflect"
@@ -161,8 +162,10 @@ func TestStorageSettingsJSONAtomic(t *testing.T) {
 	db, state := testsql.New(t, step)
 	payload, err := StorageSettingsJSON(t.Context(), db, opts, rowset.Limits{})
 	var envelope struct {
-		Provenance DatasetProvenance                  `json:"provenance"`
-		Data       struct{ Rows [][]json.RawMessage } `json:"data"`
+		Provenance DatasetProvenance `json:"provenance"`
+		Data       struct {
+			Rows [][]jsontext.Value `json:"rows"`
+		} `json:"data"`
 	}
 	if err != nil || json.Unmarshal(payload, &envelope) != nil || !envelope.Provenance.Complete ||
 		len(envelope.Data.Rows) != 1 || len(envelope.Data.Rows[0]) != 6 ||

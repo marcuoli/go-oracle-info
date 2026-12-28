@@ -9,7 +9,7 @@ import (
 )
 
 func TestClientRolesInstanceScopeAndRawVersions(t *testing.T) {
-	if _, _, err := ClientsStatement(19, Filter{}); !errors.Is(err, ErrInvalidRequest) {
+	if _, _, err := ClientsStatement(ClientsOptions{OracleMajor: 19, Filter: Filter{}}); !errors.Is(err, ErrInvalidRequest) {
 		t.Fatalf("missing role admitted: %v", err)
 	}
 	filter := Filter{Instances: []int64{1, 2}, SourceRole: DatabaseInstance}
@@ -23,7 +23,7 @@ func TestClientRolesInstanceScopeAndRawVersions(t *testing.T) {
 			source.Rows[0][i] = session.Value{Null: true}
 		}
 	}
-	facts, err := DecodeClients(source, 19, filter)
+	facts, err := DecodeClients(source, ClientsOptions{OracleMajor: 19, Filter: filter})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -33,12 +33,12 @@ func TestClientRolesInstanceScopeAndRawVersions(t *testing.T) {
 	late := append([]session.Value(nil), source.Rows[0]...)
 	late[0] = session.Value{Text: "3"}
 	source.Rows = append(source.Rows, late)
-	bad, err := DecodeClients(source, 19, filter)
+	bad, err := DecodeClients(source, ClientsOptions{OracleMajor: 19, Filter: filter})
 	if !errors.Is(err, ErrInvalidEvidence) || bad.Rows != nil {
 		t.Fatalf("accepted outside selected instance: %+v %v", bad, err)
 	}
 	legacy, _ := clientsPlan(11, Filter{SourceRole: ASMInstance})
-	old, err := DecodeClients(sourceResult(legacy), 11, Filter{SourceRole: ASMInstance})
+	old, err := DecodeClients(sourceResult(legacy), ClientsOptions{OracleMajor: 11, Filter: Filter{SourceRole: ASMInstance}})
 	if err != nil || old.Rows[0].ContainerID != nil || old.Provenance.SourceRole != "asm_instance" {
 		t.Fatalf("legacy source role/absence lost: %+v %v", old, err)
 	}

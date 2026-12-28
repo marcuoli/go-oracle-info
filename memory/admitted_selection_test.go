@@ -1,7 +1,8 @@
 package memory
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"os"
 	"strconv"
 	"strings"
@@ -21,11 +22,13 @@ func TestAdmittedMemoryStatementEvidence(t *testing.T) {
 	}
 	var proof struct {
 		Frames []struct {
-			Name string
+			Name string `json:"name"`
 			Data struct {
-				Results []struct{ Items []map[string]json.RawMessage }
-			}
-		}
+				Results []struct {
+					Items []map[string]jsontext.Value `json:"items"`
+				} `json:"results"`
+			} `json:"data"`
+		} `json:"frames"`
 	}
 	if err = json.Unmarshal(data, &proof); err != nil {
 		t.Fatal(err)

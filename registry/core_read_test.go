@@ -28,7 +28,7 @@ func TestComponentOwnedReadPreservesPublishedFactsAndRejectsFailedPayload(t *tes
 			defer cancel()
 			failure := errors.New("private failure")
 			reader := &coreReader{query: func(_ context.Context, s session.Statement) (session.Result, error) {
-				want, _ := Statement(19)
+				want, _ := ComponentsStatement(ComponentsOptions{OracleMajor: 19})
 				if s.Text != want || s.Reference != ref || len(s.Args) != 0 {
 					t.Fatal("changed reference/statement")
 				}
@@ -43,7 +43,7 @@ func TestComponentOwnedReadPreservesPublishedFactsAndRejectsFailedPayload(t *tes
 				}
 				return result, nil
 			}}
-			facts, err := Read(ctx, reader, Request{OracleMajor: 19, Reference: ref})
+			facts, err := ReadComponents(ctx, reader, ComponentsRequest{Options: ComponentsOptions{OracleMajor: 19}, Reference: ref})
 			if mode == "success" {
 				if err != nil || len(facts.Rows) != 1 || facts.Rows[0].VersionFull == nil || facts.Rows[0].VersionFull.Valid || facts.Rows[0].Status.String != "future status" || facts.Rows[0].Modified.String != " raw local label " || facts.Provenance.Source != "DBA_REGISTRY" {
 					t.Fatalf("facts: %+v %v", facts, err)

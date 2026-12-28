@@ -3,7 +3,8 @@ package dataguard
 import (
 	"context"
 	"database/sql/driver"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"strings"
 	"testing"
@@ -15,33 +16,33 @@ import (
 
 func TestReleaseSelectionAndAdmission(t *testing.T) {
 	for _, version := range []string{"9.2.0.8.0", "10.1.0.5.0", "10.2.0.5.0", "11.1.0.7.0", "11.2.0.4.0", "12.1.0.2.0", "12.2.0.1.0", "18.0.0.0.0", "20.0.0.0.0", "24.0.0.0.0", "19garbage", "19.1.bad"} {
-		if sql, _, err := StandbyLogsStatement(version, Filter{}); err == nil || sql != "" {
+		if sql, _, err := StandbyLogsStatement(ScopeOptions{OracleVersion: version, Filter: Filter{}}); err == nil || sql != "" {
 			t.Fatalf("unreviewed version executed: %s %s %v", version, sql, err)
 		}
 	}
 	for _, version := range []string{"19.32.0.0.0", "21.3.0.0.0", "23.26.1.0.0"} {
-		sql, args, err := StandbyLogsStatement(version, Filter{Instances: []int64{2, 7}})
+		sql, args, err := StandbyLogsStatement(ScopeOptions{OracleVersion: version, Filter: Filter{Instances: []int64{2, 7}}})
 		if err != nil || !strings.Contains(sql, "FROM GV$STANDBY_LOG v") || !strings.Contains(sql, "v.GROUP# AS GROUP_NUMBER") || !strings.Contains(sql, "v.LAST_CHANGE#") || len(args) != 2 || strings.Contains(sql, "V$DATABASE") {
 			t.Fatalf("wrong SRL contract %s %v %v", sql, args, err)
 		}
-		sql, _, err = ProcessesStatement(version, Filter{})
+		sql, _, err = ProcessesStatement(ScopeOptions{OracleVersion: version, Filter: Filter{}})
 		if err != nil || !strings.Contains(sql, "GV$DATAGUARD_PROCESS") || !strings.Contains(sql, " AS RESETLOG_ID") || strings.Contains(sql, "MANAGED_STANDBY") {
 			t.Fatalf("wrong process source %s %v", sql, err)
 		}
 	}
 	for _, ids := range [][]int64{{0}, {-1}, {1, 1}} {
-		if _, _, err := StandbyLogsStatement("19.32.0.0.0", Filter{Instances: ids}); !errors.Is(err, ErrInvalidRequest) {
+		if _, _, err := StandbyLogsStatement(ScopeOptions{OracleVersion: "19.32.0.0.0", Filter: Filter{Instances: ids}}); !errors.Is(err, ErrInvalidRequest) {
 			t.Fatalf("invalid IDs accepted: %v %v", ids, err)
 		}
 	}
-	sql, args, err := ArchiveProgressStatementWithOptions(ArchiveProgressSourceOptions{OracleVersion: "23.26.1.0.0", Filter: ArchiveProgressOptions{Instances: []int64{7}, ResetlogsChange: "18446744073709551616", ResetlogsTime: "2026-11-18T00:00:00"}})
+	sql, args, err := ArchiveProgressStatement(ArchiveProgressSourceOptions{OracleVersion: "23.26.1.0.0", Filter: ArchiveProgressOptions{Instances: []int64{7}, ResetlogsChange: "18446744073709551616", ResetlogsTime: "2026-11-18T00:00:00"}})
 	if err != nil || len(args) != 3 || args[0] != "18446744073709551616" || args[1] != 0 || args[2] != int64(7) || !strings.Contains(sql, "REGISTRAR = 'RFS'") || !strings.Contains(sql, "APPLIED = 'YES'") || !strings.Contains(sql, "DENSE_RANK()") || strings.Contains(sql, "MAX(") || strings.Contains(sql, "FIRST_TIME >=") || strings.Contains(sql, "SYSDATE") {
 		t.Fatalf("unsafe latest snapshot %s %v %v", sql, args, err)
 	}
 	if strings.Contains(sql, "18446744073709551616") {
 		t.Fatal("incarnation was interpolated")
 	}
-	if _, _, err = ArchiveProgressStatement("19.1.0.0.0", ArchiveProgressOptions{}); !errors.Is(err, ErrInvalidRequest) {
+	if _, _, err = ArchiveProgressStatement(ArchiveProgressSourceOptions{OracleVersion: "19.1.0.0.0", Filter: ArchiveProgressOptions{}}); !errors.Is(err, ErrInvalidRequest) {
 		t.Fatalf("missing incarnation accepted: %v", err)
 	}
 }
@@ -110,12 +111,14 @@ func TestAllJSONDomainAdmissionAndAtomicFailure(t *testing.T) {
 			r := validSource(p)
 			db, state := testsql.New(t, nativeStep(p, r))
 			payload, err := readJSON(context.Background(), db, p, rowset.Limits{MaxRows: 4, MaxBytes: 65536})
-			if err != nil || !json.Valid(payload) || state.Closed() != 1 {
+			if err != nil || !jsontext.Value(payload).IsValid() || state.Closed() != 1 {
 				t.Fatalf("valid JSON lost: %s %v closes%d", payload, err, state.Closed())
 			}
 			var got struct {
-				Provenance Provenance
-				Data       struct{ Rows [][]any }
+				Provenance Provenance `json:"provenance"`
+				Data       struct {
+					Rows [][]any `json:"rows"`
+				} `json:"data"`
 			}
 			if err = json.Unmarshal(payload, &got); err != nil || !got.Provenance.Complete || len(got.Data.Rows) != 1 {
 				t.Fatalf("lost completion/rows: %s %v", payload, err)
@@ -153,13 +156,27 @@ func TestNumeric26RejectedWithoutSQL(t *testing.T) {
 	progress := ArchiveProgressOptions{ResetlogsChange: "100", ResetlogsTime: "2026-11-18T01:02:03"}
 	statements := []func() (string, []any, error){
 		func() (string, []any, error) { return DatabaseContextStatement(version) },
-		func() (string, []any, error) { return StandbyLogsStatement(version, Filter{}) },
-		func() (string, []any, error) { return ProcessesStatement(version, Filter{}) },
-		func() (string, []any, error) { return RecoveryProgressStatement(version, Filter{}) },
-		func() (string, []any, error) { return ArchiveGapsStatement(version, Filter{}) },
-		func() (string, []any, error) { return ArchiveDestinationsStatement(version, Filter{}) },
-		func() (string, []any, error) { return ArchiveDestinationStatusStatement(version, Filter{}) },
-		func() (string, []any, error) { return ArchiveProgressStatement(version, progress) },
+		func() (string, []any, error) {
+			return StandbyLogsStatement(ScopeOptions{OracleVersion: version, Filter: Filter{}})
+		},
+		func() (string, []any, error) {
+			return ProcessesStatement(ScopeOptions{OracleVersion: version, Filter: Filter{}})
+		},
+		func() (string, []any, error) {
+			return RecoveryProgressStatement(ScopeOptions{OracleVersion: version, Filter: Filter{}})
+		},
+		func() (string, []any, error) {
+			return ArchiveGapsStatement(ScopeOptions{OracleVersion: version, Filter: Filter{}})
+		},
+		func() (string, []any, error) {
+			return ArchiveDestinationsStatement(ScopeOptions{OracleVersion: version, Filter: Filter{}})
+		},
+		func() (string, []any, error) {
+			return ArchiveDestinationStatusStatement(ScopeOptions{OracleVersion: version, Filter: Filter{}})
+		},
+		func() (string, []any, error) {
+			return ArchiveProgressStatement(ArchiveProgressSourceOptions{OracleVersion: version, Filter: progress})
+		},
 	}
 	for i, fn := range statements {
 		sql, args, err := fn()
@@ -167,30 +184,30 @@ func TestNumeric26RejectedWithoutSQL(t *testing.T) {
 			t.Errorf("family%d admitted hypothetical numeric26: %q %v %v", i, sql, args, err)
 		}
 	}
-	jsonMethods := []func(rowset.Queryer) (json.RawMessage, error){
-		func(q rowset.Queryer) (json.RawMessage, error) {
+	jsonMethods := []func(rowset.Queryer) (jsontext.Value, error){
+		func(q rowset.Queryer) (jsontext.Value, error) {
 			return DatabaseContextJSON(t.Context(), q, version, rowset.Limits{})
 		},
-		func(q rowset.Queryer) (json.RawMessage, error) {
-			return StandbyLogsJSON(t.Context(), q, version, Filter{}, rowset.Limits{})
+		func(q rowset.Queryer) (jsontext.Value, error) {
+			return StandbyLogsJSON(t.Context(), q, ScopeOptions{OracleVersion: version, Filter: Filter{}}, rowset.Limits{})
 		},
-		func(q rowset.Queryer) (json.RawMessage, error) {
-			return ProcessesJSON(t.Context(), q, version, Filter{}, rowset.Limits{})
+		func(q rowset.Queryer) (jsontext.Value, error) {
+			return ProcessesJSON(t.Context(), q, ScopeOptions{OracleVersion: version, Filter: Filter{}}, rowset.Limits{})
 		},
-		func(q rowset.Queryer) (json.RawMessage, error) {
-			return RecoveryProgressJSON(t.Context(), q, version, Filter{}, rowset.Limits{})
+		func(q rowset.Queryer) (jsontext.Value, error) {
+			return RecoveryProgressJSON(t.Context(), q, ScopeOptions{OracleVersion: version, Filter: Filter{}}, rowset.Limits{})
 		},
-		func(q rowset.Queryer) (json.RawMessage, error) {
-			return ArchiveGapsJSON(t.Context(), q, version, Filter{}, rowset.Limits{})
+		func(q rowset.Queryer) (jsontext.Value, error) {
+			return ArchiveGapsJSON(t.Context(), q, ScopeOptions{OracleVersion: version, Filter: Filter{}}, rowset.Limits{})
 		},
-		func(q rowset.Queryer) (json.RawMessage, error) {
-			return ArchiveDestinationsJSON(t.Context(), q, version, Filter{}, rowset.Limits{})
+		func(q rowset.Queryer) (jsontext.Value, error) {
+			return ArchiveDestinationsJSON(t.Context(), q, ScopeOptions{OracleVersion: version, Filter: Filter{}}, rowset.Limits{})
 		},
-		func(q rowset.Queryer) (json.RawMessage, error) {
-			return ArchiveDestinationStatusJSON(t.Context(), q, version, Filter{}, rowset.Limits{})
+		func(q rowset.Queryer) (jsontext.Value, error) {
+			return ArchiveDestinationStatusJSON(t.Context(), q, ScopeOptions{OracleVersion: version, Filter: Filter{}}, rowset.Limits{})
 		},
-		func(q rowset.Queryer) (json.RawMessage, error) {
-			return ArchiveProgressJSON(t.Context(), q, version, progress, rowset.Limits{})
+		func(q rowset.Queryer) (jsontext.Value, error) {
+			return ArchiveProgressJSON(t.Context(), q, ArchiveProgressSourceOptions{OracleVersion: version, Filter: progress}, rowset.Limits{})
 		},
 	}
 	for i, fn := range jsonMethods {

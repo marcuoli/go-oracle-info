@@ -4,10 +4,9 @@ package audit
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
+	"encoding/json/jsontext"
 	"errors"
 	"math"
-	"reflect"
 	"strings"
 	"unicode/utf8"
 
@@ -218,7 +217,7 @@ func ReadConfiguration(ctx context.Context, reader Reader, request Request) (Res
 	if err != nil {
 		return Result{}, err
 	}
-	if reader == nil || (reflect.ValueOf(reader).Kind() == reflect.Pointer && reflect.ValueOf(reader).IsNil()) || request.Reference.Validate() != nil {
+	if !projection.ValidReader(reader) || request.Reference.Validate() != nil {
 		return Result{}, ErrInvalidRequest
 	}
 	if err := ctx.Err(); err != nil {
@@ -251,6 +250,8 @@ func ReadConfiguration(ctx context.Context, reader Reader, request Request) (Res
 }
 
 // ConfigurationRows returns the actual caller-native audit configuration cursor.
+//
+//oracleinfo:json ConfigurationJSON execute encodeConfigurationJSON p
 func ConfigurationRows(ctx context.Context, q rowset.Queryer, options Options) (*sql.Rows, error) {
 	p, err := selectConfiguration(options)
 	if err != nil {
@@ -263,12 +264,7 @@ func ConfigurationRows(ctx context.Context, q rowset.Queryer, options Options) (
 	return rows, nil
 }
 
-// ConfigurationJSON owns a separate cursor and encodes complete bounded records.
-func ConfigurationJSON(ctx context.Context, q rowset.Queryer, options Options, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := selectConfiguration(options)
-	if err != nil {
-		return nil, err
-	}
+func encodeConfigurationJSON(ctx context.Context, q rowset.Queryer, p selection, limits rowset.Limits) (jsontext.Value, error) {
 	return rowset.QueryEnvelopeJSON(ctx, rowset.OpenQuery(q, p.sql, p.args...), p.schema, limits, rowset.EnvelopeOptions{
 		Provenance: p.provenance,
 		Validate: projection.ValidateRowset(ErrInvalidEvidence, func(raw session.Result) error {

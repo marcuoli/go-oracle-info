@@ -4,7 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"database/sql/driver"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"reflect"
 	"strings"
@@ -161,11 +161,11 @@ func TestDirectSystemNativeAndAtomicJSON(t *testing.T) {
 		t.Fatal(string(payload), err)
 	}
 	var doc struct {
-		Provenance Provenance
+		Provenance Provenance `json:"provenance"`
 		Data       struct {
-			Columns []rowset.Column
-			Rows    [][]any
-		}
+			Columns []rowset.Column `json:"columns"`
+			Rows    [][]any         `json:"rows"`
+		} `json:"data"`
 	}
 	if err = json.Unmarshal(payload, &doc); err != nil || doc.Provenance.Source != "DBA_SYS_PRIVS" || !reflect.DeepEqual(doc.Data.Rows, [][]any{{"NoQuotaUser", "UNLIMITED TABLESPACE", "NO", "YES", "NO"}, {"NoQuotaUser", "CREATE SESSION", nil, nil, nil}}) {
 		t.Fatal(string(payload), err)

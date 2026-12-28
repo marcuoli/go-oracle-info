@@ -17,7 +17,7 @@ bounded cursor and requires successful iteration and close. Oracle documents a 2
 | Oracle source | Selected behavior | Qualification |
 | --- | --- | --- |
 | 9iR2, 10g Release 1 | Unsupported before SQL. The 10g Release 1 reference omits AUTHENTICATED_IDENTITY and AUTHENTICATION_METHOD. | Documentation and static rejection. |
-| 10g Release 2 | The `WithVersion` functions admit numeric 10.2. The facade obtains the observed numeric version from the caller's handle. The existing major-only options lack the minor release needed to admit 10g. | The 10g Release 2 reference lists all six attributes. SQL*Plus returned one row on 10.2.0.1.0. |
+| 10g Release 2 | The `ForRelease` functions admit numeric 10.2. The facade obtains the observed numeric version from the caller's handle. The existing major-only options lack the minor release needed to admit 10g. | The 10g Release 2 reference lists all six attributes. SQL*Plus returned one row on 10.2.0.1.0. |
 | 11g, 12c, 18c, 19c, 21c, 23ai and 26ai | The same six-column projection on the admitted session. 26ai reports numeric major 23. | See the per-release execution record. |
 
 See the [selector and native evidence matrix](legacy-selector-qualification.md) for individual releases and ADB scope. [Oracle 10g Release 1 SYS_CONTEXT](https://docs.oracle.com/cd/B13789_01/server.101/b10759/functions150.htm#sthref1809) · [Oracle 10g Release 2 SYS_CONTEXT](https://docs.oracle.com/cd/B19306_01/server.102/b14200/functions165.htm#i1038176) · [Oracle 21c SYS_CONTEXT](https://docs.oracle.com/en/database/oracle/oracle-database/21/sqlrf/SYS_CONTEXT.html) · [Oracle 26ai SYS_CONTEXT](https://docs.oracle.com/en/database/oracle/oracle-database/26/sqlrf/SYS_CONTEXT.html)

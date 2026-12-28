@@ -3,6 +3,7 @@ package objects
 import (
 	"context"
 	"database/sql/driver"
+	"encoding/json/jsontext"
 	"errors"
 	"slices"
 	"strings"
@@ -115,6 +116,26 @@ func TestPublicSynonymMaintenanceViews(t *testing.T) {
 	}
 }
 
+func TestPublicSynonymMaintenanceModernJSON(t *testing.T) {
+	options := PublicSynonymMaintenanceOptions{OracleVersion: "23.26.4.1.0", TargetOwner: "APP"}
+	db, state := testsql.New(t, testsql.Step{Columns: publicSynonymModernColumns, Values: [][]driver.Value{
+		{"PUBLIC", "Local", "APP", "Orders", nil, int64(1), "SYNONYM", int64(1), "TABLE", "3", "Y", "N"},
+		{"PUBLIC", "Missing", "APP", "Items", nil, int64(1), "SYNONYM", int64(0), nil, "7", "N", nil},
+		{"PUBLIC", "Remote", "APP", "Prices", "REMOTE", int64(1), "SYNONYM", nil, nil, nil, nil, nil},
+	}})
+	assertObjectDatasetJSON(t, db, func(q rowset.Queryer) (jsontext.Value, error) {
+		return PublicSynonymMaintenanceJSON(t.Context(), q, options, rowset.Limits{})
+	}, DatasetProvenance{Source: "DBA_SYNONYMS+DBA_OBJECTS", OracleMajor: 23, Scope: "connected_container_public_synonym_object_maintenance", Owner: "PUBLIC", Owners: []string{"APP"}, Complete: true},
+		publicSynonymModernColumns, [][]any{
+			{"PUBLIC", "Local", "APP", "Orders", nil, float64(1), "SYNONYM", float64(1), "TABLE", "3", "Y", "N"},
+			{"PUBLIC", "Missing", "APP", "Items", nil, float64(1), "SYNONYM", float64(0), nil, "7", "N", nil},
+			{"PUBLIC", "Remote", "APP", "Prices", "REMOTE", float64(1), "SYNONYM", nil, nil, nil, nil, nil},
+		}, 5, 7)
+	if state.Closed() != 1 {
+		t.Fatal("modern JSON did not close its cursor")
+	}
+}
+
 func TestPublicSynonymMaintenanceLegacyAndNativeTransports(t *testing.T) {
 	options := PublicSynonymMaintenanceOptions{OracleVersion: "11.2.0.4"}
 	fixture := testsql.Step{Columns: publicSynonymModernColumns[:9], Values: [][]driver.Value{
@@ -133,9 +154,12 @@ func TestPublicSynonymMaintenanceLegacyAndNativeTransports(t *testing.T) {
 		t.Fatal(err, state.Closed())
 	}
 	db, state = testsql.New(t, fixture)
-	common, err := PublicSynonymMaintenanceJSON(t.Context(), db, options, rowset.Limits{})
-	if err != nil || state.Closed() != 1 || strings.Contains(string(common), "ORACLE_MAINTAINED") {
-		t.Fatal(string(common), state.Closed(), err)
+	assertObjectDatasetJSON(t, db, func(q rowset.Queryer) (jsontext.Value, error) {
+		return PublicSynonymMaintenanceJSON(t.Context(), q, options, rowset.Limits{})
+	}, DatasetProvenance{Source: "DBA_SYNONYMS+DBA_OBJECTS", OracleMajor: 11, Scope: "connected_container_public_synonym_object_maintenance", Owner: "PUBLIC", Complete: true},
+		fixture.Columns, [][]any{{"PUBLIC", "S", "APP", "T", nil, float64(1), "SYNONYM", float64(1), "TABLE"}}, 5, 7)
+	if state.Closed() != 1 {
+		t.Fatal("legacy JSON did not close its cursor")
 	}
 	raw := session.Result{Columns: fixture.Columns, Rows: [][]session.Value{
 		{{Text: "PUBLIC"}, {Text: "S"}, {Text: "APP"}, {Text: "T"}, {Null: true}, {Text: "1"}, {Text: "SYNONYM"}, {Text: "1"}, {Text: "TABLE"}},
@@ -151,7 +175,7 @@ func TestPublicSynonymMaintenanceLegacyAndNativeTransports(t *testing.T) {
 	}
 	fixture.Values = append(fixture.Values, []driver.Value{"PUBLIC", "R", "APP", "T", "LINK", int64(1), "SYNONYM", int64(1), "TABLE"})
 	db, state = testsql.New(t, fixture)
-	common, err = PublicSynonymMaintenanceJSON(t.Context(), db, options, rowset.Limits{})
+	common, err := PublicSynonymMaintenanceJSON(t.Context(), db, options, rowset.Limits{})
 	if !errors.Is(err, ErrInvalidEvidence) || common != nil || state.Closed() != 1 {
 		t.Fatal(string(common), state.Closed(), err)
 	}

@@ -20,7 +20,7 @@ numeric family. A 23 documentation redirect alone does not qualify an older
 view. Other versions return an error before SQL.
 
 For complete conventional PUBLIC object, column and direct role evidence,
-use the three grant readers with `WithOptions`, exact `Names: []string{"PUBLIC"}`
+use the three grant readers with `ClassifiedRequest`, exact `Names: []string{"PUBLIC"}`
 and both application-only switches off. A positive N filter can remove an
 unresolved account before the caller inspects it. Keep unresolved principals
 and direct synonym targets visible through classification. Use

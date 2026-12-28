@@ -3,7 +3,7 @@ package patches
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
+	"encoding/json/jsontext"
 
 	"github.com/marcuoli/go-oracle-info/internal/projection"
 	"github.com/marcuoli/go-oracle-session/rowset"
@@ -180,6 +180,8 @@ func ReadSQLPatch(ctx context.Context, reader Reader, request SQLPatchRequest) (
 
 // SQLPatchRows returns the actual caller-native cursor unchanged. The caller owns its
 // Next/Scan/Err/Close lifecycle and budgets; SQLPatchJSON independently owns its cursor.
+//
+//oracleinfo:json SQLPatchJSON opener encodeSQLPatchJSON
 func SQLPatchRows(ctx context.Context, q rowset.Queryer, options SQLPatchOptions) (*sql.Rows, error) {
 	statement, err := SQLPatchStatement(options)
 	if err != nil {
@@ -188,12 +190,8 @@ func SQLPatchRows(ctx context.Context, q rowset.Queryer, options SQLPatchOptions
 	return rowset.Query(ctx, q, statement)
 }
 
-// SQLPatchJSON independently consumes/finalizes a cursor. It returns no JSON on terminal,
-// scan, close, cancellation or capacity failure; the budget includes provenance.
-func SQLPatchJSON(ctx context.Context, q rowset.Queryer, options SQLPatchOptions, limits rowset.Limits) (json.RawMessage, error) {
-	payload, err := rowset.QueryEnvelopeJSON(ctx, func(ctx context.Context) (rowset.Cursor, error) {
-		return SQLPatchRows(ctx, q, options)
-	}, sqlPatchSchema(options), limits, rowset.EnvelopeOptions{
+func encodeSQLPatchJSON(ctx context.Context, open rowset.CursorOpener, options SQLPatchOptions, limits rowset.Limits) (jsontext.Value, error) {
+	payload, err := rowset.QueryEnvelopeJSON(ctx, open, sqlPatchSchema(options), limits, rowset.EnvelopeOptions{
 		Provenance: sqlPatchProvenance(options),
 	})
 	return payload, projection.WrapEnvelopeError(err, func(stage string, cause error) error {

@@ -4,7 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"database/sql/driver"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"github.com/marcuoli/go-oracle-info/internal/testsql"
 	"github.com/marcuoli/go-oracle-session/rowset"
@@ -94,11 +94,11 @@ func TestDatasetInvalidObjectsCompleteAPI(t *testing.T) {
 		t.Fatal(string(payload), err)
 	}
 	var document struct {
-		Provenance DatasetProvenance
+		Provenance DatasetProvenance `json:"provenance"`
 		Data       struct {
-			Columns []rowset.Column
-			Rows    [][]any
-		}
+			Columns []rowset.Column `json:"columns"`
+			Rows    [][]any         `json:"rows"`
+		} `json:"data"`
 	}
 	if err = json.Unmarshal(payload, &document); err != nil || !document.Provenance.Complete || !reflect.DeepEqual(document.Data.Rows, [][]any{{"CaseOwner", "TABLE", "T雪", "INVALID"}}) {
 		t.Fatal(string(payload), document, err)
@@ -209,11 +209,11 @@ func TestDatasetObjectInventoryCompleteAPI(t *testing.T) {
 		t.Fatal(string(payload), err)
 	}
 	var document struct {
-		Provenance DatasetProvenance
+		Provenance DatasetProvenance `json:"provenance"`
 		Data       struct {
-			Columns []rowset.Column
-			Rows    [][]any
-		}
+			Columns []rowset.Column `json:"columns"`
+			Rows    [][]any         `json:"rows"`
+		} `json:"data"`
 	}
 	if err = json.Unmarshal(payload, &document); err != nil || !document.Provenance.Complete || !reflect.DeepEqual(document.Data.Rows, [][]any{{"CaseOwner", "TABLE", nil, "9007199254740993"}}) {
 		t.Fatal(string(payload), document, err)
@@ -324,11 +324,11 @@ func TestDatasetSchemaCompleteAPI(t *testing.T) {
 		t.Fatal(string(payload), err)
 	}
 	var document struct {
-		Provenance DatasetProvenance
+		Provenance DatasetProvenance `json:"provenance"`
 		Data       struct {
-			Columns []rowset.Column
-			Rows    [][]any
-		}
+			Columns []rowset.Column `json:"columns"`
+			Rows    [][]any         `json:"rows"`
+		} `json:"data"`
 	}
 	if err = json.Unmarshal(payload, &document); err != nil || !document.Provenance.Complete || !reflect.DeepEqual(document.Data.Rows, [][]any{{"CaseOwner"}}) {
 		t.Fatal(string(payload), document, err)
@@ -439,11 +439,11 @@ func TestDatasetObjectTotalsCompleteAPI(t *testing.T) {
 		t.Fatal(string(payload), err)
 	}
 	var document struct {
-		Provenance DatasetProvenance
+		Provenance DatasetProvenance `json:"provenance"`
 		Data       struct {
-			Columns []rowset.Column
-			Rows    [][]any
-		}
+			Columns []rowset.Column `json:"columns"`
+			Rows    [][]any         `json:"rows"`
+		} `json:"data"`
 	}
 	if err = json.Unmarshal(payload, &document); err != nil || !document.Provenance.Complete || !reflect.DeepEqual(document.Data.Rows, [][]any{{"TABLE", "5", "3", "1", "1"}}) {
 		t.Fatal(string(payload), document, err)
@@ -554,11 +554,11 @@ func TestDatasetTablesCompleteAPI(t *testing.T) {
 		t.Fatal(string(payload), err)
 	}
 	var document struct {
-		Provenance DatasetProvenance
+		Provenance DatasetProvenance `json:"provenance"`
 		Data       struct {
-			Columns []rowset.Column
-			Rows    [][]any
-		}
+			Columns []rowset.Column `json:"columns"`
+			Rows    [][]any         `json:"rows"`
+		} `json:"data"`
 	}
 	if err = json.Unmarshal(payload, &document); err != nil || !document.Provenance.Complete || !reflect.DeepEqual(document.Data.Rows, [][]any{{"T雪"}}) {
 		t.Fatal(string(payload), document, err)
@@ -669,11 +669,11 @@ func TestDatasetTableCompleteAPI(t *testing.T) {
 		t.Fatal(string(payload), err)
 	}
 	var document struct {
-		Provenance DatasetProvenance
+		Provenance DatasetProvenance `json:"provenance"`
 		Data       struct {
-			Columns []rowset.Column
-			Rows    [][]any
-		}
+			Columns []rowset.Column `json:"columns"`
+			Rows    [][]any         `json:"rows"`
+		} `json:"data"`
 	}
 	if err = json.Unmarshal(payload, &document); err != nil || !document.Provenance.Complete || !reflect.DeepEqual(document.Data.Rows, [][]any{{"T雪"}}) {
 		t.Fatal(string(payload), document, err)
@@ -784,11 +784,11 @@ func TestDatasetTableCountCompleteAPI(t *testing.T) {
 		t.Fatal(string(payload), err)
 	}
 	var document struct {
-		Provenance DatasetProvenance
+		Provenance DatasetProvenance `json:"provenance"`
 		Data       struct {
-			Columns []rowset.Column
-			Rows    [][]any
-		}
+			Columns []rowset.Column `json:"columns"`
+			Rows    [][]any         `json:"rows"`
+		} `json:"data"`
 	}
 	if err = json.Unmarshal(payload, &document); err != nil || !document.Provenance.Complete || !reflect.DeepEqual(document.Data.Rows, [][]any{{"9007199254740993"}}) {
 		t.Fatal(string(payload), document, err)
@@ -899,11 +899,11 @@ func TestDatasetTablesStatisticsCompleteAPI(t *testing.T) {
 		t.Fatal(string(payload), err)
 	}
 	var document struct {
-		Provenance DatasetProvenance
+		Provenance DatasetProvenance `json:"provenance"`
 		Data       struct {
-			Columns []rowset.Column
-			Rows    [][]any
-		}
+			Columns []rowset.Column `json:"columns"`
+			Rows    [][]any         `json:"rows"`
+		} `json:"data"`
 	}
 	if err = json.Unmarshal(payload, &document); err != nil || !document.Provenance.Complete || !reflect.DeepEqual(document.Data.Rows, [][]any{{"T雪", "12.5", nil}}) {
 		t.Fatal(string(payload), document, err)
@@ -1014,11 +1014,11 @@ func TestDatasetTableStatisticsCompleteAPI(t *testing.T) {
 		t.Fatal(string(payload), err)
 	}
 	var document struct {
-		Provenance DatasetProvenance
+		Provenance DatasetProvenance `json:"provenance"`
 		Data       struct {
-			Columns []rowset.Column
-			Rows    [][]any
-		}
+			Columns []rowset.Column `json:"columns"`
+			Rows    [][]any         `json:"rows"`
+		} `json:"data"`
 	}
 	if err = json.Unmarshal(payload, &document); err != nil || !document.Provenance.Complete || !reflect.DeepEqual(document.Data.Rows, [][]any{{"T雪", "12.5", nil}}) {
 		t.Fatal(string(payload), document, err)

@@ -3,7 +3,6 @@ package users
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"github.com/marcuoli/go-oracle-info/internal/datetime"
@@ -42,15 +41,45 @@ type Result struct {
 	Records    []User
 }
 
-// Statement selects explicit aliases with bound, exact scope. No source fallback,
+// InventoryStatement selects explicit aliases with bound, exact scope. No source fallback,
 // object execution, account mutation or collection retry occurs here.
-func Statement(options Options) (string, []any, error) {
+func InventoryStatement(options Options) (string, []any, error) {
 	p, e := inventoryPlan(options)
 	return p.sql, p.args, e
 }
+
+// InventoryOptionsForRelease omits optional verifier labels only on a
+// recognized release lacking that projection. Invalid release evidence fails.
+func InventoryOptionsForRelease(options Options) (Options, error) {
+	major, ok := oracleversion.LegacyFactMajor(options.OracleVersion)
+	if !ok || major != options.OracleMajor {
+		return Options{}, ErrUnsupportedVersion
+	}
+	options.IncludePasswordVersions = options.IncludePasswordVersions && passwordVersionInventorySupported(options)
+	if _, err := inventoryPlan(options); err != nil {
+		return Options{}, err
+	}
+	return options, nil
+}
+
 func inventoryPlan(options Options) (selection, error) {
 	if err := validate(options); err != nil {
 		return selection{}, err
+	}
+	// A complete 11.1 inventory cannot populate the mandatory authentication
+	// and edition fields. On 12.1.0.1 the maintenance flag is optional.
+	maintenance := options.OracleMajor >= 12
+	if options.OracleVersion != "" {
+		v, ok := oracleversion.Parse(options.OracleVersion)
+		if !ok || v[0] != uint64(options.OracleMajor) || (v[0] == 11 && v[1] != 2) {
+			return selection{}, ErrUnsupportedVersion
+		}
+		if v[0] == 12 && v[1] == 1 {
+			if v[2] != 0 || v[3] == 0 {
+				return selection{}, ErrUnsupportedVersion
+			}
+			maintenance = v[3] >= 2
+		}
 	}
 	if options.IncludePasswordVersions && !passwordVersionInventorySupported(options) {
 		return selection{}, fmt.Errorf("password-version inventory needs a supported numeric release with all selected DBA_USERS columns: %w", ErrUnsupportedVersion)
@@ -90,7 +119,7 @@ func inventoryPlan(options Options) (selection, error) {
 		expressions = append(expressions, "t.COMMON AS COMMON")
 		schema = append(schema, rowset.Column{Name: "COMMON", Kind: rowset.Text})
 	}
-	if options.OracleMajor >= 12 {
+	if maintenance {
 		expressions = append(expressions, "t.ORACLE_MAINTAINED AS ORACLE_MAINTAINED")
 		schema = append(schema, rowset.Column{Name: "ORACLE_MAINTAINED", Kind: rowset.Text})
 	}
@@ -130,9 +159,9 @@ func passwordVersionInventorySupported(options Options) bool {
 	}
 }
 
-// Decode validates every row before publishing any records. It cannot prove
+// DecodeInventory validates every row before publishing any records. It cannot prove
 // transport completion; use Read with an admitted complete Reader.
-func Decode(result session.Result, options Options) (Result, error) {
+func DecodeInventory(result session.Result, options Options) (Result, error) {
 	plan, err := inventoryPlan(options)
 	if err != nil {
 		return Result{}, err
@@ -168,9 +197,9 @@ func decodeInventory(result session.Result, plan selection) (Result, error) {
 	return Result{Provenance: plan.provenance, Records: records}, nil
 }
 
-// Read executes once, checks finite budgets and post-query cancellation,
+// ReadInventory executes once, checks finite budgets and post-query cancellation,
 // and returns no successful prefix after query, terminal or decode failure.
-func Read(ctx context.Context, reader Reader, request Request) (Result, error) {
+func ReadInventory(ctx context.Context, reader Reader, request Request) (Result, error) {
 	plan, err := inventoryPlan(request.Options)
 	if err != nil {
 		return Result{}, err
@@ -186,47 +215,14 @@ func Read(ctx context.Context, reader Reader, request Request) (Result, error) {
 	return facts, nil
 }
 
-// Rows returns the actual caller-owned native cursor, without row truncation.
+// InventoryRows returns the actual caller-owned native cursor, without row truncation.
 // The caller owns Next/Scan/Err/Close, budgets and source/session affinity.
-func Rows(ctx context.Context, q rowset.Queryer, options Options) (*sql.Rows, error) {
+//
+//oracleinfo:json InventoryJSON execute readJSON plan
+func InventoryRows(ctx context.Context, q rowset.Queryer, options Options) (*sql.Rows, error) {
 	plan, err := inventoryPlan(options)
 	if err != nil {
 		return nil, err
 	}
 	return rowset.Query(ctx, q, plan.sql, plan.args...)
-}
-
-// JSON independently consumes the same selection through shared rowset
-// lifecycle and finite encoded-byte/row budgets. No bytes are returned on failure.
-func JSON(ctx context.Context, q rowset.Queryer, options Options, limits rowset.Limits) (json.RawMessage, error) {
-	plan, err := inventoryPlan(options)
-	if err != nil {
-		return nil, err
-	}
-	return readJSON(ctx, q, plan, limits)
-}
-
-// InventoryStatement is the named form of Statement.
-func InventoryStatement(options Options) (string, []any, error) {
-	return Statement(options)
-}
-
-// DecodeInventory is the named form of Decode.
-func DecodeInventory(result session.Result, options Options) (Result, error) {
-	return Decode(result, options)
-}
-
-// ReadInventory is the named form of Read.
-func ReadInventory(ctx context.Context, reader Reader, request Request) (Result, error) {
-	return Read(ctx, reader, request)
-}
-
-// InventoryRows is the named form of Rows.
-func InventoryRows(ctx context.Context, q rowset.Queryer, options Options) (*sql.Rows, error) {
-	return Rows(ctx, q, options)
-}
-
-// InventoryJSON is the named form of JSON.
-func InventoryJSON(ctx context.Context, q rowset.Queryer, options Options, limits rowset.Limits) (json.RawMessage, error) {
-	return JSON(ctx, q, options, limits)
 }

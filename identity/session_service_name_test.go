@@ -4,7 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"database/sql/driver"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"reflect"
 	"testing"
@@ -94,8 +94,8 @@ func TestSessionServiceNameNativeRowsAndJSON(t *testing.T) {
 	db, state = testsql.New(t, step)
 	payload, err := SessionServiceNameJSON(t.Context(), db, options, rowset.Limits{})
 	var envelope struct {
-		Provenance DatasetProvenance
-		Data       rowset.Table
+		Provenance DatasetProvenance `json:"provenance"`
+		Data       rowset.Table      `json:"data"`
 	}
 	if err != nil || json.Unmarshal(payload, &envelope) != nil || !envelope.Provenance.Complete ||
 		!reflect.DeepEqual(envelope.Data.Rows, [][]any{{nil}}) || state.Closed() != 1 {

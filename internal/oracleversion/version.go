@@ -76,3 +76,10 @@ func MatchesFamily(version string, major, firstMajor, firstMinor int) bool {
 	parts, _ := Parse(version)
 	return parts[1] >= uint64(firstMinor)
 }
+
+// AtLeast11202 is the patch-set boundary for the optional service edition
+// and the 11g branch of registry history. Unknown patch sets omit both.
+func AtLeast11202(version string) bool {
+	v, ok := Parse(version)
+	return ok && (v[0] > 11 || v[0] == 11 && v[1] == 2 && (v[2] > 0 || v[3] >= 2))
+}

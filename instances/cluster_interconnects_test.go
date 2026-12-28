@@ -3,7 +3,7 @@ package instances_test
 import (
 	"context"
 	"database/sql/driver"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"reflect"
 	"strings"
@@ -148,11 +148,11 @@ func TestClusterInterconnectsNativeRowsAndJSON(t *testing.T) {
 	}
 	value, err := instances.ClusterInterconnectsJSON(t.Context(), db, options, rowset.Limits{})
 	var envelope struct {
-		Provenance instances.VisibilityProvenance
+		Provenance instances.VisibilityProvenance `json:"provenance"`
 		Data       struct {
-			Columns []rowset.Column
-			Rows    [][]any
-		}
+			Columns []rowset.Column `json:"columns"`
+			Rows    [][]any         `json:"rows"`
+		} `json:"data"`
 	}
 	if err != nil || json.Unmarshal(value, &envelope) != nil ||
 		!envelope.Provenance.Complete || len(envelope.Data.Columns) != len(step.Columns) ||

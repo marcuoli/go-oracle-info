@@ -5,7 +5,7 @@ package database
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
+	"github.com/marcuoli/go-oracle-info/internal/projection"
 
 	"github.com/marcuoli/go-oracle-info/internal/oracleversion"
 	"github.com/marcuoli/go-oracle-session/rowset"
@@ -105,7 +105,7 @@ func ReadConfigurationForRelease(ctx context.Context, reader Reader, request Con
 	if err != nil {
 		return ConfigurationResult{}, err
 	}
-	if !validDatasetReader(reader) || request.Reference.Validate() != nil {
+	if !projection.ValidReader(reader) || request.Reference.Validate() != nil {
 		return ConfigurationResult{}, ErrInvalidRequest
 	}
 	if err = datasetReadError(ctx, p, nil); err != nil {
@@ -125,12 +125,16 @@ func ReadConfigurationForRelease(ctx context.Context, reader Reader, request Con
 
 // ConfigurationRows returns the actual caller-native cursor; its caller owns
 // Next/Scan/Err/Close, affinity, cancellation and finite stream budgets.
+//
+//oracleinfo:json ConfigurationJSON forward
 func ConfigurationRows(ctx context.Context, q rowset.Queryer, options ConfigurationOptions) (*sql.Rows, error) {
 	return ConfigurationRowsForRelease(ctx, q, options, "")
 }
 
 // ConfigurationRowsForRelease admits the documented 9.2 and later families
 // with matching numeric version and major. Empty version retains ConfigurationRows admission.
+//
+//oracleinfo:json ConfigurationJSONForRelease validate readDatasetJSON p decodeDatasetConfiguration p
 func ConfigurationRowsForRelease(ctx context.Context, q rowset.Queryer, options ConfigurationOptions, version string) (*sql.Rows, error) {
 	p, err := configurationDatasetPlanForRelease(options, version)
 	if err != nil {
@@ -141,22 +145,6 @@ func ConfigurationRowsForRelease(ctx context.Context, q rowset.Queryer, options 
 		return nil, &DatasetError{p.provenance.Source, err}
 	}
 	return r, nil
-}
-
-// ConfigurationJSON consumes an independent complete cursor through shared rowset,
-// validates domain facts and publishes nothing on any failure or budget overflow.
-func ConfigurationJSON(ctx context.Context, q rowset.Queryer, options ConfigurationOptions, limits rowset.Limits) (json.RawMessage, error) {
-	return ConfigurationJSONForRelease(ctx, q, options, limits, "")
-}
-
-// ConfigurationJSONForRelease admits the documented 9.2 and later families
-// with matching numeric version and major. Empty version retains ConfigurationJSON admission.
-func ConfigurationJSONForRelease(ctx context.Context, q rowset.Queryer, options ConfigurationOptions, limits rowset.Limits, version string) (json.RawMessage, error) {
-	p, err := configurationDatasetPlanForRelease(options, version)
-	if err != nil {
-		return nil, err
-	}
-	return readDatasetJSON(ctx, q, p, limits, func(r session.Result) error { _, err := decodeDatasetConfiguration(r, p); return err })
 }
 
 // ConfigurationSQL reads the cluster configuration parameter, not proven RAC membership.

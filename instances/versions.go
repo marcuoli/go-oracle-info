@@ -3,9 +3,8 @@ package instances
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
+	"encoding/json/jsontext"
 	"errors"
-	"reflect"
 	"strings"
 
 	"github.com/marcuoli/go-oracle-info/internal/projection"
@@ -158,7 +157,7 @@ func ReadVersions(ctx context.Context, reader Reader, request Request) (VersionR
 		return VersionResult{State: Unavailable}, err
 	}
 	unavailable := VersionResult{State: Unavailable, Provenance: plan.provenance}
-	if reader == nil || (reflect.ValueOf(reader).Kind() == reflect.Pointer && reflect.ValueOf(reader).IsNil()) || request.Reference.Validate() != nil {
+	if !projection.ValidReader(reader) || request.Reference.Validate() != nil {
 		return unavailable, ErrInvalidRequest
 	}
 	if err := ctx.Err(); err != nil {
@@ -177,6 +176,8 @@ func ReadVersions(ctx context.Context, reader Reader, request Request) (VersionR
 
 // VersionsRows returns the actual caller-native cursor; its caller owns budgets,
 // iteration, Err and Close. No connection, lease or synthesized rows are created.
+//
+//oracleinfo:json VersionsJSON execute encodeVersionsJSON plan major
 func VersionsRows(ctx context.Context, q rowset.Queryer, major int) (*sql.Rows, error) {
 	plan, err := versionsPlan(major)
 	if err != nil {
@@ -191,16 +192,10 @@ type VersionsJSONEnvelope struct {
 	Provenance    Provenance       `json:"provenance"`
 	ContextSource string           `json:"context_source"`
 	Precision     VersionPrecision `json:"precision"`
-	Data          json.RawMessage  `json:"data"`
+	Data          jsontext.Value   `json:"data"`
 }
 
-// VersionsJSON independently consumes the same complete native source through
-// session/rowset. Limits include provenance; any failure publishes no JSON.
-func VersionsJSON(ctx context.Context, q rowset.Queryer, major int, limits rowset.Limits) (json.RawMessage, error) {
-	plan, err := versionsPlan(major)
-	if err != nil {
-		return nil, err
-	}
+func encodeVersionsJSON(ctx context.Context, q rowset.Queryer, plan selection, major int, limits rowset.Limits) (jsontext.Value, error) {
 	precision := LegacyPrecision
 	if major >= 18 {
 		precision = FullPrecision

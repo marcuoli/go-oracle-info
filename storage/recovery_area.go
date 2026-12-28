@@ -3,7 +3,6 @@ package storage
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 
 	"github.com/marcuoli/go-oracle-session/rowset"
 	"github.com/marcuoli/go-oracle-session/session"
@@ -90,22 +89,12 @@ func ReadRecoveryArea(ctx context.Context, reader Reader, request RecoveryAreaRe
 }
 
 // RecoveryAreaRows transfers the actual native cursor to its caller.
+//
+//oracleinfo:json RecoveryAreaJSON validate readJSON p decodeRecoveryArea p
 func RecoveryAreaRows(ctx context.Context, q rowset.Queryer, options RecoveryAreaOptions) (*sql.Rows, error) {
 	p, err := recoveryAreaPlan(options)
 	if err != nil {
 		return nil, err
 	}
 	return open(ctx, q, p)
-}
-
-// RecoveryAreaJSON returns one independently consumed and validated bounded dataset.
-func RecoveryAreaJSON(ctx context.Context, q rowset.Queryer, options RecoveryAreaOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := recoveryAreaPlan(options)
-	if err != nil {
-		return nil, err
-	}
-	return readJSON(ctx, q, p, limits, func(result session.Result) error {
-		_, err := decodeRecoveryArea(result, p)
-		return err
-	})
 }

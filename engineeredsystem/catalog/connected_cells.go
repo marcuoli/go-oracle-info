@@ -3,10 +3,10 @@ package catalog
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"strconv"
 
+	"github.com/marcuoli/go-oracle-info/internal/projection"
 	"github.com/marcuoli/go-oracle-session/rowset"
 	"github.com/marcuoli/go-oracle-session/session"
 	"github.com/marcuoli/go-sqltemplate/reference"
@@ -83,6 +83,10 @@ func connectedCellsDatasetPlan(options ConnectedCellsOptions) (datasetSelection,
 	if err := datasetMajor(options.OracleMajor); err != nil {
 		return datasetSelection{}, err
 	}
+	return buildConnectedCellsPlan(options)
+}
+
+func buildConnectedCellsPlan(options ConnectedCellsOptions) (datasetSelection, error) {
 	if options.IncludeType == options.CellTypeKnownAbsent {
 		return datasetSelection{}, ErrInvalidRequest
 	}
@@ -134,13 +138,17 @@ func ReadConnectedCells(ctx context.Context, reader Reader, request ConnectedCel
 	if err != nil {
 		return ConnectedCellsResult{}, err
 	}
-	if !validDatasetReader(reader) || request.Reference.Validate() != nil {
+	return readConnectedCells(ctx, reader, request.Reference, p)
+}
+func readConnectedCells(ctx context.Context, reader Reader, ref reference.Reference, p datasetSelection) (ConnectedCellsResult, error) {
+	var err error
+	if !projection.ValidReader(reader) || ref.Validate() != nil {
 		return ConnectedCellsResult{}, ErrInvalidRequest
 	}
 	if err = datasetReadError(ctx, p, nil); err != nil {
 		return ConnectedCellsResult{}, err
 	}
-	result, err := reader.Query(ctx, session.Statement{Text: p.sql, Args: p.args, Reference: request.Reference})
+	result, err := reader.Query(ctx, session.Statement{Text: p.sql, Args: p.args, Reference: ref})
 	if err = datasetReadError(ctx, p, err); err != nil {
 		return ConnectedCellsResult{}, err
 	}
@@ -154,6 +162,8 @@ func ReadConnectedCells(ctx context.Context, reader Reader, request ConnectedCel
 
 // ConnectedCellsRows returns the actual native cursor. Caller owns Next/Scan/Err/Close,
 // affinity, scope, complete LOB/length checks, cancellation and finite budgets.
+//
+//oracleinfo:json ConnectedCellsJSON validate readDatasetJSON p decodeDatasetConnectedCells p
 func ConnectedCellsRows(ctx context.Context, q rowset.Queryer, options ConnectedCellsOptions) (*sql.Rows, error) {
 	p, err := connectedCellsDatasetPlan(options)
 	if err != nil {
@@ -162,12 +172,40 @@ func ConnectedCellsRows(ctx context.Context, q rowset.Queryer, options Connected
 	return rowset.Query(ctx, q, p.sql, p.args...)
 }
 
-// ConnectedCellsJSON validates its independent complete cursor before encoding any bytes.
-// Source/layout absence, SQL NULL, native numeric kinds and ordering are retained.
-func ConnectedCellsJSON(ctx context.Context, q rowset.Queryer, options ConnectedCellsOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := connectedCellsDatasetPlan(options)
-	if err != nil {
-		return nil, err
+// CellInventoryRequest admits one reporting instance. Both shapes use the same limit.
+type CellInventoryRequest struct {
+	OracleMajor, Limit int
+	// LegacyColumnsVerified requires independent V$CELL hash/path capability on 11g.
+	LegacyColumnsVerified bool
+	Primary, Legacy       reference.Reference
+}
+
+// CellInventory retains the invalid-column diagnostic separately from the selected rows.
+type CellInventory struct {
+	ConnectedCellsResult
+	PrimaryFailure error `json:"-"`
+}
+
+// ReadCellInventory tries the two-column projection only after a typed
+// invalid-column failure. An empty or NULL-bearing modern result is final.
+func ReadCellInventory(ctx context.Context, r Reader, req CellInventoryRequest) (CellInventory, error) {
+	if req.OracleMajor == 11 && req.LegacyColumnsVerified {
+		plan, err := buildConnectedCellsPlan(ConnectedCellsOptions{OracleMajor: 11, Limit: req.Limit, CellTypeKnownAbsent: true})
+		if err != nil {
+			return CellInventory{}, err
+		}
+		legacy, err := readConnectedCells(ctx, r, req.Legacy, plan)
+		return CellInventory{ConnectedCellsResult: legacy}, err
 	}
-	return readDatasetJSON(ctx, q, p, limits, func(r session.Result) error { _, err := decodeDatasetConnectedCells(r, p); return err })
+	if !projection.DistinctReferences(req.Primary, req.Legacy) {
+		return CellInventory{}, ErrInvalidRequest
+	}
+	opts := ConnectedCellsOptions{OracleMajor: req.OracleMajor, Limit: req.Limit, IncludeType: true}
+	first, err := ReadConnectedCells(ctx, r, ConnectedCellsRequest{Options: opts, Reference: req.Primary})
+	if ctx.Err() != nil || !projection.OnlyDiagnostic(err, "ORA-00904") {
+		return CellInventory{ConnectedCellsResult: first}, err
+	}
+	opts.IncludeType, opts.CellTypeKnownAbsent = false, true
+	second, altErr := ReadConnectedCells(ctx, r, ConnectedCellsRequest{Options: opts, Reference: req.Legacy})
+	return CellInventory{ConnectedCellsResult: second, PrimaryFailure: err}, altErr
 }

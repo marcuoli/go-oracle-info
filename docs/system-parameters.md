@@ -47,9 +47,9 @@ The application chooses the report title and presentation.
 
 ## Enumerate visibility before reading members
 
-`instances.Read` accepts an already-admitted complete reader and
-`instances.Request{OracleMajor: major, Reference: ref}`. `Statement`/`Decode`,
-borrowed native `Rows` and bounded `JSON` are also available. The root facade
+`instances.ReadInventory` accepts an already-admitted complete reader and
+`instances.InventoryRequest{Options: instances.InventoryOptions{OracleMajor: major}, Reference: ref}`. `InventoryStatement`/`DecodeInventory`,
+borrowed native `InventoryRows` and bounded `InventoryJSON` are also available. The root facade
 provides `InstanceVisibility` and `InstanceVisibilityJSON`.
 
 The projection is INST_ID, CON_ID(12+), INSTANCE_NUMBER, INSTANCE_NAME, HOST_NAME,

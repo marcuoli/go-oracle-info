@@ -3,6 +3,7 @@ package database
 import (
 	"context"
 	"database/sql"
+	"github.com/marcuoli/go-oracle-info/internal/projection"
 	"strconv"
 	"strings"
 
@@ -156,7 +157,7 @@ func tdeOptional(row []session.Value, index map[string]int, name string) *sessio
 }
 
 func queryTDE(ctx context.Context, reader Reader, request TDERequest, p datasetSelection) (session.Result, error) {
-	if !validDatasetReader(reader) || request.Reference.Validate() != nil {
+	if !projection.ValidReader(reader) || request.Reference.Validate() != nil {
 		return session.Result{}, ErrInvalidRequest
 	}
 	if err := datasetReadError(ctx, p, nil); err != nil {

@@ -3,32 +3,11 @@ package parameters
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 
 	"github.com/marcuoli/go-oracle-session/rowset"
 	"github.com/marcuoli/go-oracle-session/session"
 )
-
-// SystemStatementWithOptions selects the same source as SystemStatement using one options value.
-func SystemStatementWithOptions(options SourceOptions) (string, []any, error) {
-	return SystemStatement(options.OracleMajor, options.Filter)
-}
-
-// DecodeSystemWithOptions selects the same source as DecodeSystem using one options value.
-func DecodeSystemWithOptions(result session.Result, options SourceOptions) (SystemResult, error) {
-	return DecodeSystem(result, options.OracleMajor, options.Filter)
-}
-
-// SystemRowsWithOptions selects the same source as SystemRows using one options value.
-func SystemRowsWithOptions(ctx context.Context, q rowset.Queryer, options SourceOptions) (*sql.Rows, error) {
-	return SystemRows(ctx, q, options.OracleMajor, options.Filter)
-}
-
-// SystemJSONWithOptions selects the same source as SystemJSON using one options value.
-func SystemJSONWithOptions(ctx context.Context, q rowset.Queryer, options SourceOptions, limits rowset.Limits) (json.RawMessage, error) {
-	return SystemJSON(ctx, q, options.OracleMajor, options.Filter, limits)
-}
 
 // SystemParameter is one GV$SYSTEM_PARAMETER row. VALUE retains the source's
 // complete scalar-row text, even for list parameters; no Ordinal is fabricated.
@@ -65,8 +44,8 @@ type SystemResult struct {
 // SystemStatement selects instance-wide scalar-row values, not session values or
 // SYSTEM_PARAMETER2 list-element rows. Empty Instances selects all qualified
 // visible IDs; no implicit connected-instance restriction is introduced.
-func SystemStatement(major int, filter Filter) (string, []any, error) {
-	plan, err := systemPlan(major, filter)
+func SystemStatement(selectionOptions SourceOptions) (string, []any, error) {
+	plan, err := systemPlan(selectionOptions.OracleMajor, selectionOptions.Filter)
 	return plan.sql, plan.args, err
 }
 
@@ -87,8 +66,8 @@ func systemPlan(major int, filter Filter) (selection, error) {
 
 // DecodeSystem validates the full projection and every row before publishing
 // selected scalar-row facts. Raw comma-containing/list VALUE text stays intact.
-func DecodeSystem(result session.Result, major int, filter Filter) (SystemResult, error) {
-	plan, err := systemPlan(major, filter)
+func DecodeSystem(result session.Result, selectionOptions SourceOptions) (SystemResult, error) {
+	plan, err := systemPlan(selectionOptions.OracleMajor, selectionOptions.Filter)
 	if err != nil {
 		return SystemResult{}, err
 	}
@@ -116,22 +95,14 @@ func ReadSystem(ctx context.Context, reader Reader, request Request) (SystemResu
 
 // SystemRows returns the actual borrowed native cursor for SystemStatement.
 // The caller owns iteration, terminal checks, Close, deadlines and stream budgets.
-func SystemRows(ctx context.Context, q rowset.Queryer, major int, filter Filter) (*sql.Rows, error) {
-	plan, err := systemPlan(major, filter)
+//
+//oracleinfo:json SystemJSON execute readJSON plan
+func SystemRows(ctx context.Context, q rowset.Queryer, selectionOptions SourceOptions) (*sql.Rows, error) {
+	plan, err := systemPlan(selectionOptions.OracleMajor, selectionOptions.Filter)
 	if err != nil {
 		return nil, err
 	}
 	return open(ctx, q, plan)
-}
-
-// SystemJSON independently executes the same selection and delegates complete
-// bounded consumption/finalization to the session rowset package, with no prefix.
-func SystemJSON(ctx context.Context, q rowset.Queryer, major int, filter Filter, limits rowset.Limits) (json.RawMessage, error) {
-	plan, err := systemPlan(major, filter)
-	if err != nil {
-		return nil, err
-	}
-	return readJSON(ctx, q, plan, limits)
 }
 
 // ModifiedSystem selects exact non-NULL ISMODIFIED=MODIFIED from supplied facts.

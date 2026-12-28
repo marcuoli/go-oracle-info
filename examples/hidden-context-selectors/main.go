@@ -3,7 +3,8 @@
 package main
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"flag"
 	"github.com/marcuoli/go-oracle-info/parameters"
 	"os"
@@ -22,14 +23,14 @@ func main() {
 		name   string
 		filter parameters.HiddenContextFilter
 	}{{"all", parameters.HiddenContextFilter{}}, {"nondefault", parameters.HiddenContextFilter{NonDefaultOnly: true}}, {"exact", parameters.HiddenContextFilter{Names: []string{"compatible"}}}} {
-		sql, args, err := parameters.HiddenContextStatement(*major, item.filter)
+		sql, args, err := parameters.HiddenContextStatement(parameters.HiddenContextOptions{OracleMajor: *major, Filter: item.filter})
 		if err != nil {
 			os.Stderr.WriteString("hidden context selection failed\n")
 			os.Exit(1)
 		}
 		result = append(result, choice{Name: item.name, SQL: sql, Args: args})
 	}
-	if json.NewEncoder(os.Stdout).Encode(result) != nil {
+	if json.MarshalEncode(jsontext.NewEncoder(os.Stdout, json.FormatNilSliceAsNull(true), jsontext.EscapeForHTML(true), jsontext.EscapeForJS(true)), result) != nil {
 		os.Exit(1)
 	}
 }

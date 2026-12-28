@@ -3,7 +3,7 @@ package statistics
 import (
 	"context"
 	"database/sql/driver"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"slices"
 	"strings"
@@ -64,8 +64,10 @@ func TestHighFrequencyObservation(t *testing.T) {
 	db, state = testsql.New(t, step)
 	b, err := HighFrequencyPreferencesJSON(t.Context(), db, opts, rowset.Limits{})
 	var result struct {
-		Provenance Provenance
-		Data       struct{ Rows [][]any }
+		Provenance Provenance `json:"provenance"`
+		Data       struct {
+			Rows [][]any `json:"rows"`
+		} `json:"data"`
 	}
 	if err != nil || json.Unmarshal(b, &result) != nil || !result.Provenance.Complete || result.Provenance.Deployment != opts.Deployment || len(result.Data.Rows) != 1 || result.Data.Rows[0][1] != nil || state.Closed() != 1 {
 		t.Fatal(string(b), err)

@@ -3,9 +3,8 @@ package grants
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
 	"errors"
-	"reflect"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -178,7 +177,7 @@ func columns(result session.Result, plan selection) (map[string]int, error) {
 }
 
 func query(ctx context.Context, reader Reader, request Request, plan selection) (session.Result, error) {
-	if reader == nil || (reflect.ValueOf(reader).Kind() == reflect.Pointer && reflect.ValueOf(reader).IsNil()) || request.Reference.Validate() != nil {
+	if !projection.ValidReader(reader) || request.Reference.Validate() != nil {
 		return session.Result{}, ErrInvalidRequest
 	}
 	limits, err := rowset.Resolve(request.Limits)
@@ -198,7 +197,7 @@ func query(ctx context.Context, reader Reader, request Request, plan selection) 
 	return result, nil
 }
 
-func readJSON(ctx context.Context, q rowset.Queryer, plan selection, limits rowset.Limits) (json.RawMessage, error) {
+func readJSON(ctx context.Context, q rowset.Queryer, plan selection, limits rowset.Limits) (jsontext.Value, error) {
 	payload, err := rowset.QueryEnvelopeJSON(ctx, rowset.OpenQuery(q, plan.sql, plan.args...), plan.schema, limits, rowset.EnvelopeOptions{
 		Provenance: plan.provenance,
 		Validate: projection.ValidateRowset(ErrInvalidEvidence, func(result session.Result) error {

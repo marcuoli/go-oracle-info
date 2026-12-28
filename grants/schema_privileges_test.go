@@ -3,7 +3,7 @@ package grants
 import (
 	"context"
 	"database/sql/driver"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"reflect"
 	"strings"
@@ -102,8 +102,10 @@ func TestSchemaPrivilegeTransports(t *testing.T) {
 	db, state = testsql.New(t, step)
 	b, err := SchemaPrivilegesJSON(t.Context(), db, o, rowset.Limits{})
 	var e struct {
-		Provenance SchemaPrivilegesProvenance
-		Data       struct{ Rows [][]*string }
+		Provenance SchemaPrivilegesProvenance `json:"provenance"`
+		Data       struct {
+			Rows [][]*string `json:"rows"`
+		} `json:"data"`
 	}
 	if err != nil || json.Unmarshal(b, &e) != nil || !e.Provenance.Complete || len(e.Data.Rows) != 1 || e.Data.Rows[0][4] != nil || state.Closed() != 1 {
 		t.Fatal(string(b), err)

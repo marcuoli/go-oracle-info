@@ -3,7 +3,6 @@ package objects
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"fmt"
 	"strconv"
 
@@ -190,6 +189,8 @@ func ReadColumnLengths(ctx context.Context, reader Reader, request ColumnLengths
 }
 
 // ColumnLengthsRows returns the actual caller-owned native cursor.
+//
+//oracleinfo:json ColumnLengthsJSON validate readDatasetJSON p decodeColumnLengths p options.AboveStandardOnly
 func ColumnLengthsRows(ctx context.Context, q rowset.Queryer, options ColumnLengthsOptions) (*sql.Rows, error) {
 	p, err := columnLengthsPlan(options)
 	if err != nil {
@@ -200,16 +201,4 @@ func ColumnLengthsRows(ctx context.Context, q rowset.Queryer, options ColumnLeng
 		return nil, &DatasetError{p.provenance.Source, err}
 	}
 	return rows, nil
-}
-
-// ColumnLengthsJSON independently collects and validates a complete bounded result.
-func ColumnLengthsJSON(ctx context.Context, q rowset.Queryer, options ColumnLengthsOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := columnLengthsPlan(options)
-	if err != nil {
-		return nil, err
-	}
-	return readDatasetJSON(ctx, q, p, limits, func(result session.Result) error {
-		_, err := decodeColumnLengths(result, p, options.AboveStandardOnly)
-		return err
-	})
 }

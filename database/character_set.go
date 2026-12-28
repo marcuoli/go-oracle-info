@@ -3,7 +3,7 @@ package database
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
+	"github.com/marcuoli/go-oracle-info/internal/projection"
 	"strings"
 
 	"github.com/marcuoli/go-oracle-info/internal/oracleversion"
@@ -104,7 +104,7 @@ func ReadCharacterSetForRelease(ctx context.Context, reader Reader, request Char
 	if err != nil {
 		return CharacterSetResult{}, err
 	}
-	if !validDatasetReader(reader) || request.Reference.Validate() != nil {
+	if !projection.ValidReader(reader) || request.Reference.Validate() != nil {
 		return CharacterSetResult{}, ErrInvalidRequest
 	}
 	if err = datasetReadError(ctx, p, nil); err != nil {
@@ -124,12 +124,16 @@ func ReadCharacterSetForRelease(ctx context.Context, reader Reader, request Char
 
 // CharacterSetRows returns the actual caller-native cursor; its caller owns
 // Next/Scan/Err/Close, affinity, cancellation and finite stream budgets.
+//
+//oracleinfo:json CharacterSetJSON forward
 func CharacterSetRows(ctx context.Context, q rowset.Queryer, options CharacterSetOptions) (*sql.Rows, error) {
 	return CharacterSetRowsForRelease(ctx, q, options, "")
 }
 
 // CharacterSetRowsForRelease admits the documented 9.2 and later families
 // with matching numeric version and major. Empty version retains CharacterSetRows admission.
+//
+//oracleinfo:json CharacterSetJSONForRelease validate readDatasetJSON p decodeDatasetCharacterSet p
 func CharacterSetRowsForRelease(ctx context.Context, q rowset.Queryer, options CharacterSetOptions, version string) (*sql.Rows, error) {
 	p, err := characterSetDatasetPlanForRelease(options, version)
 	if err != nil {
@@ -140,22 +144,6 @@ func CharacterSetRowsForRelease(ctx context.Context, q rowset.Queryer, options C
 		return nil, &DatasetError{p.provenance.Source, err}
 	}
 	return r, nil
-}
-
-// CharacterSetJSON consumes an independent complete cursor through shared rowset,
-// validates domain facts and publishes nothing on any failure or budget overflow.
-func CharacterSetJSON(ctx context.Context, q rowset.Queryer, options CharacterSetOptions, limits rowset.Limits) (json.RawMessage, error) {
-	return CharacterSetJSONForRelease(ctx, q, options, limits, "")
-}
-
-// CharacterSetJSONForRelease admits the documented 9.2 and later families
-// with matching numeric version and major. Empty version retains CharacterSetJSON admission.
-func CharacterSetJSONForRelease(ctx context.Context, q rowset.Queryer, options CharacterSetOptions, limits rowset.Limits, version string) (json.RawMessage, error) {
-	p, err := characterSetDatasetPlanForRelease(options, version)
-	if err != nil {
-		return nil, err
-	}
-	return readDatasetJSON(ctx, q, p, limits, func(r session.Result) error { _, err := decodeDatasetCharacterSet(r, p); return err })
 }
 
 // CharacterSetSQL reads the database character set.

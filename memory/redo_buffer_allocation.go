@@ -3,11 +3,10 @@ package memory
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
+	"github.com/marcuoli/go-oracle-info/internal/projection"
 	"slices"
 	"strconv"
 
-	"github.com/marcuoli/go-oracle-info/internal/projection"
 	"github.com/marcuoli/go-oracle-session/rowset"
 	"github.com/marcuoli/go-oracle-session/session"
 	"github.com/marcuoli/go-sqltemplate/reference"
@@ -106,7 +105,7 @@ func ReadRedoBufferAllocation(ctx context.Context, reader Reader, request RedoBu
 	if err != nil {
 		return RedoBufferAllocationResult{}, err
 	}
-	if !validDatasetReader(reader) || request.Reference.Validate() != nil {
+	if !projection.ValidReader(reader) || request.Reference.Validate() != nil {
 		return RedoBufferAllocationResult{}, ErrInvalidRequest
 	}
 	if err := datasetReadError(ctx, plan, nil); err != nil {
@@ -118,7 +117,7 @@ func ReadRedoBufferAllocation(ctx context.Context, reader Reader, request RedoBu
 	}
 	result, decodeErr := decodeRedoBufferAllocation(raw, plan, request.Options.Filter.Instances)
 	if err := datasetReadError(ctx, plan, decodeErr); err != nil {
-		return RedoBufferAllocationResult{}, projection.MarkDecodeError(err, decodeErr)
+		return RedoBufferAllocationResult{}, err
 	}
 	result.Provenance.Complete = true
 	return result, nil
@@ -126,6 +125,8 @@ func ReadRedoBufferAllocation(ctx context.Context, reader Reader, request RedoBu
 
 // RedoBufferAllocationRows returns the actual native cursor. The caller owns
 // iteration, Err, Close, affinity and finite budgets.
+//
+//oracleinfo:json RedoBufferAllocationJSON validate readAllocationJSON plan decodeRedoBufferAllocation plan options.Filter.Instances
 func RedoBufferAllocationRows(ctx context.Context, q rowset.Queryer, options RedoBufferAllocationOptions) (*sql.Rows, error) {
 	plan, err := redoBufferAllocationPlan(options)
 	if err != nil {
@@ -136,17 +137,4 @@ func RedoBufferAllocationRows(ctx context.Context, q rowset.Queryer, options Red
 		return nil, &DatasetError{plan.provenance.Source, err}
 	}
 	return rows, nil
-}
-
-// RedoBufferAllocationJSON consumes its own cursor under the supplied limits.
-// Query, validation, terminal or cancellation failures return no JSON prefix.
-func RedoBufferAllocationJSON(ctx context.Context, q rowset.Queryer, options RedoBufferAllocationOptions, limits rowset.Limits) (json.RawMessage, error) {
-	plan, err := redoBufferAllocationPlan(options)
-	if err != nil {
-		return nil, err
-	}
-	return readAllocationJSON(ctx, q, plan, limits, func(result session.Result) error {
-		_, err := decodeRedoBufferAllocation(result, plan, options.Filter.Instances)
-		return err
-	})
 }

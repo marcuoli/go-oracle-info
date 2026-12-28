@@ -23,7 +23,7 @@ func TestScopedSelectionsPreserveVersionAndContainerBoundaries(t *testing.T) {
 		{memory.Options{Scope: memory.ConnectedPDB, OracleMajor: 19, PDB: memory.PDBOptions{AllowInherited: true}}, "SOURCE_ROWS<>1"},
 		{memory.Options{Scope: memory.DiscoveredPDB, OracleMajor: 12, TargetContainerID: 4}, "SYS.GV_$SYSTEM_PARAMETER"},
 	} {
-		sql, err := memory.Statement(memory.SGA, tc.options)
+		sql, _, err := memory.ParameterStatement(memory.ParameterOptions{Parameter: memory.SGA, Options: tc.options})
 		if err != nil || !strings.Contains(sql, tc.want) {
 			t.Fatalf("%+v: %v\n%s", tc.options, err, sql)
 		}
@@ -34,14 +34,14 @@ func TestScopedSelectionsPreserveVersionAndContainerBoundaries(t *testing.T) {
 		{Scope: memory.DiscoveredPDB, OracleMajor: 19, TargetContainerID: 1},
 		{Scope: memory.ConnectedPDB, OracleMajor: 12, PDB: memory.PDBOptions{EffectiveADB: true}},
 	} {
-		if _, err := memory.Statement(memory.SGA, options); err == nil {
+		if _, _, err := memory.ParameterStatement(memory.ParameterOptions{Parameter: memory.SGA, Options: options}); err == nil {
 			t.Fatalf("invalid scope accepted: %+v", options)
 		}
 	}
 }
 
 func TestDuplicateZeroRowsCannotFallThroughToAnInheritedSetting(t *testing.T) {
-	sql, err := memory.PDBStatement(memory.SGA, memory.PDBOptions{AllowInherited: true})
+	sql, err := memory.DirectPDBStatement(memory.SGA, memory.PDBOptions{AllowInherited: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -118,7 +118,7 @@ func TestFallbackWithoutUsableReplacementRetainsPrimaryProvenance(t *testing.T) 
 	primary := sample("", "3", "sga_target")
 	primary.Rows[0][0] = session.Value{Null: true}
 	options := memory.Options{Scope: memory.ConnectedPDB, OracleMajor: 19}
-	want, err := memory.Decode(primary, memory.SGA, options)
+	want, err := memory.DecodeParameter(primary, memory.ParameterOptions{Parameter: memory.SGA, Options: options})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -167,7 +167,7 @@ func TestScalarScopeKeepsExecutionAndTargetContainersSeparate(t *testing.T) {
 			r := sample("2", tc.source, tc.parameter)
 			r.Rows[0][2].Text = tc.current
 			r.Rows[0][6].Text = tc.target
-			got, err := memory.Decode(r, memory.SGA, tc.options)
+			got, err := memory.DecodeParameter(r, memory.ParameterOptions{Parameter: memory.SGA, Options: tc.options})
 			if (err != nil) != tc.wantError {
 				t.Fatalf("%+v %v", got, err)
 			}
@@ -176,7 +176,7 @@ func TestScalarScopeKeepsExecutionAndTargetContainersSeparate(t *testing.T) {
 			}
 		})
 	}
-	query, err := memory.Statement(memory.SGA, memory.Options{Scope: memory.DiscoveredPDB, OracleMajor: 12, TargetContainerID: 4})
+	query, _, err := memory.ParameterStatement(memory.ParameterOptions{Parameter: memory.SGA, Options: memory.Options{Scope: memory.DiscoveredPDB, OracleMajor: 12, TargetContainerID: 4}})
 	if err != nil || !strings.Contains(query, "TO_CHAR(TO_NUMBER(SYS_CONTEXT('USERENV','CON_ID')), 'TM9', 'NLS_NUMERIC_CHARACTERS=''.,''') AS CURRENT_CONTAINER_ID") || !strings.Contains(query, "TO_CHAR(:target_container_id, 'TM9', 'NLS_NUMERIC_CHARACTERS=''.,''') AS TARGET_CONTAINER_ID") {
 		t.Fatalf("target substituted for execution identity: %s %v", query, err)
 	}
@@ -193,7 +193,7 @@ func TestCollectionCancellationDoesNotStartFallbackOrErasePrimary(t *testing.T) 
 	defer cancel()
 	primary := sample("", "3", "sga_target")
 	primary.Rows[0][0].Null = true
-	want, err := memory.DecodePDB(primary, memory.SGA, memory.PDBOptions{})
+	want, err := memory.DecodeDirectPDB(primary, memory.SGA, memory.PDBOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}

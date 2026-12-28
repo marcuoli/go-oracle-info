@@ -3,7 +3,6 @@ package storage
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 
 	"github.com/marcuoli/go-oracle-session/rowset"
 	"github.com/marcuoli/go-oracle-session/session"
@@ -86,22 +85,12 @@ func ReadFileRecovery(ctx context.Context, reader Reader, request FileHealthRequ
 }
 
 // FileRecoveryRows returns the caller's native cursor. The caller consumes and closes it.
+//
+//oracleinfo:json FileRecoveryJSON validate readJSON p decodeFileRecovery p
 func FileRecoveryRows(ctx context.Context, q rowset.Queryer, options FileHealthOptions) (*sql.Rows, error) {
 	p, err := fileRecoveryPlan(options)
 	if err != nil {
 		return nil, err
 	}
 	return open(ctx, q, p)
-}
-
-// FileRecoveryJSON independently consumes and validates one complete bounded cursor.
-func FileRecoveryJSON(ctx context.Context, q rowset.Queryer, options FileHealthOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := fileRecoveryPlan(options)
-	if err != nil {
-		return nil, err
-	}
-	return readJSON(ctx, q, p, limits, func(r session.Result) error {
-		_, err := decodeFileRecovery(r, p)
-		return err
-	})
 }

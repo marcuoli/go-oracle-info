@@ -3,7 +3,7 @@ package database
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
+	"encoding/json/jsontext"
 
 	"github.com/marcuoli/go-oracle-info/internal/projection"
 	"github.com/marcuoli/go-oracle-session/rowset"
@@ -104,6 +104,8 @@ func ReadNLSDatabase(ctx context.Context, reader Reader, request NLSDatabaseRequ
 
 // NLSDatabaseRows returns the actual caller-native cursor unchanged. The caller owns its
 // Next/Scan/Err/Close lifecycle and budgets; NLSDatabaseJSON independently owns its cursor.
+//
+//oracleinfo:json NLSDatabaseJSON opener encodeNLSDatabaseJSON
 func NLSDatabaseRows(ctx context.Context, q rowset.Queryer, major int) (*sql.Rows, error) {
 	statement, err := NLSDatabaseStatement(major)
 	if err != nil {
@@ -112,12 +114,8 @@ func NLSDatabaseRows(ctx context.Context, q rowset.Queryer, major int) (*sql.Row
 	return rowset.Query(ctx, q, statement)
 }
 
-// NLSDatabaseJSON independently consumes/finalizes a cursor. It returns no JSON on terminal,
-// scan, close, cancellation or capacity failure; the budget includes provenance.
-func NLSDatabaseJSON(ctx context.Context, q rowset.Queryer, major int, limits rowset.Limits) (json.RawMessage, error) {
-	payload, err := rowset.QueryEnvelopeJSON(ctx, func(ctx context.Context) (rowset.Cursor, error) {
-		return NLSDatabaseRows(ctx, q, major)
-	}, nlsDatabaseSchema(major), limits, rowset.EnvelopeOptions{
+func encodeNLSDatabaseJSON(ctx context.Context, open rowset.CursorOpener, major int, limits rowset.Limits) (jsontext.Value, error) {
+	payload, err := rowset.QueryEnvelopeJSON(ctx, open, nlsDatabaseSchema(major), limits, rowset.EnvelopeOptions{
 		Provenance: nlsDatabaseProvenance(major),
 	})
 	return payload, projection.WrapEnvelopeError(err, func(stage string, cause error) error {

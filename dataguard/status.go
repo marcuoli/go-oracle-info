@@ -4,7 +4,7 @@ package dataguard
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
+	"github.com/marcuoli/go-oracle-info/internal/projection"
 
 	"github.com/marcuoli/go-oracle-info/internal/oracleversion"
 	"github.com/marcuoli/go-oracle-session/rowset"
@@ -112,7 +112,7 @@ func ReadStatusForRelease(ctx context.Context, reader Reader, request StatusRequ
 	if err != nil {
 		return StatusResult{}, err
 	}
-	if !validDatasetReader(reader) || request.Reference.Validate() != nil {
+	if !projection.ValidReader(reader) || request.Reference.Validate() != nil {
 		return StatusResult{}, ErrInvalidRequest
 	}
 	if err = datasetReadError(ctx, p, nil); err != nil {
@@ -132,12 +132,16 @@ func ReadStatusForRelease(ctx context.Context, reader Reader, request StatusRequ
 
 // StatusRows returns the actual caller-native cursor; its caller owns
 // Next/Scan/Err/Close, affinity, cancellation and finite stream budgets.
+//
+//oracleinfo:json StatusJSON forward
 func StatusRows(ctx context.Context, q rowset.Queryer, options StatusOptions) (*sql.Rows, error) {
 	return StatusRowsForRelease(ctx, q, options, "")
 }
 
 // StatusRowsForRelease admits the documented 9.2 and later families
 // with matching numeric version and major. Empty version retains StatusRows admission.
+//
+//oracleinfo:json StatusJSONForRelease validate readDatasetJSON p decodeDatasetStatus p
 func StatusRowsForRelease(ctx context.Context, q rowset.Queryer, options StatusOptions, version string) (*sql.Rows, error) {
 	p, err := statusDatasetPlanForRelease(options, version)
 	if err != nil {
@@ -148,20 +152,4 @@ func StatusRowsForRelease(ctx context.Context, q rowset.Queryer, options StatusO
 		return nil, &DatasetError{p.provenance.Source, err}
 	}
 	return r, nil
-}
-
-// StatusJSON consumes an independent complete cursor through shared rowset,
-// validates domain facts and publishes nothing on any failure or budget overflow.
-func StatusJSON(ctx context.Context, q rowset.Queryer, options StatusOptions, limits rowset.Limits) (json.RawMessage, error) {
-	return StatusJSONForRelease(ctx, q, options, limits, "")
-}
-
-// StatusJSONForRelease admits the documented 9.2 and later families
-// with matching numeric version and major. Empty version retains StatusJSON admission.
-func StatusJSONForRelease(ctx context.Context, q rowset.Queryer, options StatusOptions, limits rowset.Limits, version string) (json.RawMessage, error) {
-	p, err := statusDatasetPlanForRelease(options, version)
-	if err != nil {
-		return nil, err
-	}
-	return readDatasetJSON(ctx, q, p, limits, func(r session.Result) error { _, err := decodeDatasetStatus(r, p); return err })
 }

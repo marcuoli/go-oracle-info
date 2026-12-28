@@ -1,7 +1,8 @@
 package platform_test
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"slices"
 	"testing"
 
@@ -391,7 +392,7 @@ func TestGenericClassificationJSON(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		var fields map[string]json.RawMessage
+		var fields map[string]jsontext.Value
 		if err := json.Unmarshal(data, &fields); err != nil {
 			t.Fatal(err)
 		}

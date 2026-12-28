@@ -3,7 +3,7 @@ package identity
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
+	"github.com/marcuoli/go-oracle-info/internal/projection"
 
 	"github.com/marcuoli/go-oracle-session/rowset"
 	"github.com/marcuoli/go-oracle-session/session"
@@ -76,7 +76,7 @@ func ReadRoleSource(ctx context.Context, reader Reader, request RoleSourceReques
 	if err != nil {
 		return RoleSourceResult{}, err
 	}
-	if !validDatasetReader(reader) || request.Reference.Validate() != nil {
+	if !projection.ValidReader(reader) || request.Reference.Validate() != nil {
 		return RoleSourceResult{}, ErrInvalidRequest
 	}
 	if err = datasetReadError(ctx, p, nil); err != nil {
@@ -96,6 +96,8 @@ func ReadRoleSource(ctx context.Context, reader Reader, request RoleSourceReques
 
 // RoleSourceRows returns the actual caller-native cursor; its caller owns
 // Next/Scan/Err/Close, affinity, cancellation and finite stream budgets.
+//
+//oracleinfo:json RoleSourceJSON validate readDatasetJSON p decodeDatasetRoleSource p
 func RoleSourceRows(ctx context.Context, q rowset.Queryer, options RoleSourceOptions) (*sql.Rows, error) {
 	p, err := roleSourceDatasetPlan(options)
 	if err != nil {
@@ -106,16 +108,6 @@ func RoleSourceRows(ctx context.Context, q rowset.Queryer, options RoleSourceOpt
 		return nil, &DatasetError{p.provenance.Source, err}
 	}
 	return r, nil
-}
-
-// RoleSourceJSON consumes an independent complete cursor through shared rowset,
-// validates domain facts and publishes nothing on any failure or budget overflow.
-func RoleSourceJSON(ctx context.Context, q rowset.Queryer, options RoleSourceOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := roleSourceDatasetPlan(options)
-	if err != nil {
-		return nil, err
-	}
-	return readDatasetJSON(ctx, q, p, limits, func(r session.Result) error { _, err := decodeDatasetRoleSource(r, p); return err })
 }
 
 // RoleStatement preserves the established scalar projection and its whitespace.

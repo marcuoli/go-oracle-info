@@ -3,7 +3,7 @@ package parameters_test
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"reflect"
 	"strings"
@@ -80,7 +80,7 @@ func TestVersionedScalarSystemReleaseMatrix(t *testing.T) {
 				t.Fatalf("statement = %q, %v, %v; want %q", text, args, err, want)
 			}
 			if tc.major >= 11 {
-				existing, binds, err := parameters.SystemStatement(tc.major, options.Filter)
+				existing, binds, err := parameters.SystemStatement(parameters.SourceOptions{OracleMajor: tc.major, Filter: options.Filter})
 				if err != nil || existing != text || !reflect.DeepEqual(args, binds) {
 					t.Fatalf("existing statement differs: %q, %v, %v", existing, binds, err)
 				}
@@ -154,11 +154,11 @@ func TestScalarSystemDatabaseOnlyAndNativeOwnership(t *testing.T) {
 		t.Fatal(err)
 	}
 	var envelope struct {
-		Provenance parameters.ScalarSystemProvenance
+		Provenance parameters.ScalarSystemProvenance `json:"provenance"`
 		Data       struct {
-			Columns []rowset.Column
-			Rows    [][]any
-		}
+			Columns []rowset.Column `json:"columns"`
+			Rows    [][]any         `json:"rows"`
+		} `json:"data"`
 	}
 	if err := json.Unmarshal(payload, &envelope); err != nil {
 		t.Fatal(err)
@@ -212,11 +212,11 @@ func TestScalarSystemReadFailureStatesAndLegacyJSON(t *testing.T) {
 		t.Fatal(err)
 	}
 	var envelope struct {
-		Provenance parameters.ScalarSystemProvenance
+		Provenance parameters.ScalarSystemProvenance `json:"provenance"`
 		Data       struct {
-			Columns []rowset.Column
-			Rows    [][]any
-		}
+			Columns []rowset.Column `json:"columns"`
+			Rows    [][]any         `json:"rows"`
+		} `json:"data"`
 	}
 	if err := json.Unmarshal(payload, &envelope); err != nil {
 		t.Fatal(err)

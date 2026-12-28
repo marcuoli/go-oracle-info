@@ -4,7 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"database/sql/driver"
-	"encoding/json"
+	"encoding/json/jsontext"
 	"errors"
 	"reflect"
 	"slices"
@@ -15,10 +15,10 @@ import (
 	"github.com/marcuoli/go-oracle-info/dataguard"
 	"github.com/marcuoli/go-oracle-info/instances"
 	"github.com/marcuoli/go-oracle-info/internal/testsql"
+	"github.com/marcuoli/go-oracle-info/memory"
 	"github.com/marcuoli/go-oracle-info/parameters"
 	"github.com/marcuoli/go-oracle-info/passwordfile"
 	"github.com/marcuoli/go-oracle-info/redo"
-	"github.com/marcuoli/go-oracle-info/storage"
 	"github.com/marcuoli/go-oracle-session/rowset"
 )
 
@@ -31,20 +31,20 @@ func (q factQueryer) QueryContext(ctx context.Context, text string, args ...any)
 type factJSONQuery struct {
 	name      string
 	statement func() (string, []any, error)
-	read      func(context.Context, rowset.Queryer, rowset.Limits) (json.RawMessage, error)
+	read      func(context.Context, rowset.Queryer, rowset.Limits) (jsontext.Value, error)
 	wantSQL   string
 	wantArgs  []any
 	wantError error
 }
 
 func factJSONWithOptions[O any](name string, options O, statement func(O) (string, []any, error),
-	read func(context.Context, rowset.Queryer, O, rowset.Limits) (json.RawMessage, error),
+	read func(context.Context, rowset.Queryer, O, rowset.Limits) (jsontext.Value, error),
 	wantSQL string, wantArgs []any, wantError error,
 ) factJSONQuery {
 	return factJSONQuery{
 		name:      name,
 		statement: func() (string, []any, error) { return statement(options) },
-		read: func(ctx context.Context, q rowset.Queryer, limits rowset.Limits) (json.RawMessage, error) {
+		read: func(ctx context.Context, q rowset.Queryer, limits rowset.Limits) (jsontext.Value, error) {
 			return read(ctx, q, options, limits)
 		},
 		wantSQL: wantSQL, wantArgs: wantArgs, wantError: wantError,
@@ -59,17 +59,17 @@ func TestFactJSONQueryPreservesCallerAndErrorContract(t *testing.T) {
 
 	for _, tc := range []factJSONQuery{
 		factJSONWithOptions("asm", asm.ClientsOptions{OracleMajor: major, Filter: asm.Filter{SourceRole: asm.DatabaseInstance, Instances: ids}},
-			asm.ClientsStatementWithOptions, asm.ClientsJSONWithOptions, "CON_ID AS CON_ID", idBinds, &asm.Error{Source: "GV$ASM_CLIENT"}),
+			asm.ClientsStatement, asm.ClientsJSON, "CON_ID AS CON_ID", idBinds, &asm.Error{Source: "GV$ASM_CLIENT"}),
 		factJSONWithOptions("data guard", dataguard.ScopeOptions{OracleVersion: "23.26.1.0.0", Filter: dataguard.Filter{Instances: ids}},
-			dataguard.ArchiveGapsStatementWithOptions, dataguard.ArchiveGapsJSONWithOptions, "GV$ARCHIVE_GAP", idBinds, &dataguard.Error{Source: "GV$ARCHIVE_GAP"}),
+			dataguard.ArchiveGapsStatement, dataguard.ArchiveGapsJSON, "GV$ARCHIVE_GAP", idBinds, &dataguard.Error{Source: "GV$ARCHIVE_GAP"}),
 		{
 			name: "instance inventory",
 			statement: func() (string, []any, error) {
-				statement, err := instances.Statement(major)
+				statement, err := instances.InventoryStatement(instances.InventoryOptions{OracleMajor: major})
 				return statement, nil, err
 			},
-			read: func(ctx context.Context, q rowset.Queryer, limits rowset.Limits) (json.RawMessage, error) {
-				return instances.JSON(ctx, q, major, limits)
+			read: func(ctx context.Context, q rowset.Queryer, limits rowset.Limits) (jsontext.Value, error) {
+				return instances.InventoryJSON(ctx, q, instances.InventoryOptions{OracleMajor: major}, limits)
 			},
 			wantSQL: "GV$INSTANCE", wantError: &instances.Error{Operation: "query"},
 		},
@@ -79,30 +79,30 @@ func TestFactJSONQueryPreservesCallerAndErrorContract(t *testing.T) {
 				statement, err := instances.VersionsStatement(major)
 				return statement, nil, err
 			},
-			read: func(ctx context.Context, q rowset.Queryer, limits rowset.Limits) (json.RawMessage, error) {
+			read: func(ctx context.Context, q rowset.Queryer, limits rowset.Limits) (jsontext.Value, error) {
 				return instances.VersionsJSON(ctx, q, major, limits)
 			},
 			wantSQL: "VERSION_FULL", wantError: &instances.Error{Operation: "query"},
 		},
 		factJSONWithOptions("parameters", parameters.SourceOptions{OracleMajor: major, Filter: parameters.Filter{Names: []string{"processes"}, Instances: ids}},
-			parameters.EffectiveStatementWithOptions, parameters.EffectiveJSONWithOptions, "GV$SYSTEM_PARAMETER2", []any{int64(7), int64(2), "processes"}, &parameters.Error{Source: "GV$SYSTEM_PARAMETER2"}),
+			parameters.EffectiveStatement, parameters.EffectiveJSON, "GV$SYSTEM_PARAMETER2", []any{int64(7), int64(2), "processes"}, &parameters.Error{Source: "GV$SYSTEM_PARAMETER2"}),
 		factJSONWithOptions("hidden context", parameters.HiddenContextOptions{OracleMajor: major, Filter: parameters.HiddenContextFilter{Names: []string{"_example"}, NonDefaultOnly: true}},
-			parameters.HiddenContextStatementWithOptions, parameters.HiddenContextJSONWithOptions, "KSPFTCTXDF, 'NLS_SORT=BINARY') <>", []any{"_example"}, &parameters.Error{Source: "SYS.X$KSPPI+SYS.X$KSPPCV2"}),
+			parameters.HiddenContextStatement, parameters.HiddenContextJSON, "KSPFTCTXDF, 'NLS_SORT=BINARY') <>", []any{"_example"}, &parameters.Error{Source: "SYS.X$KSPPI+SYS.X$KSPPCV2"}),
 		{
 			name: "password file",
 			statement: func() (string, []any, error) {
-				statement, err := passwordfile.Statement(passwordOptions)
+				statement, err := passwordfile.InfoStatement(passwordOptions)
 				return statement, nil, err
 			},
-			read: func(ctx context.Context, q rowset.Queryer, limits rowset.Limits) (json.RawMessage, error) {
-				return passwordfile.JSON(ctx, q, passwordOptions, limits)
+			read: func(ctx context.Context, q rowset.Queryer, limits rowset.Limits) (jsontext.Value, error) {
+				return passwordfile.InfoJSON(ctx, q, passwordOptions, limits)
 			},
 			wantSQL: "p.IS_EXC AS IS_EXC", wantError: &passwordfile.Error{Operation: "query"},
 		},
 		factJSONWithOptions("redo", redo.LogOptions{OracleMajor: major, Filter: redo.Filter{Instances: ids}},
-			redo.GroupsStatementWithOptions, redo.GroupsJSONWithOptions, "GV$LOG", idBinds, &redo.Error{Source: "GV$LOG"}),
-		factJSONWithOptions("storage", storage.SGAComponentsOptions{OracleMajor: major, Filter: storage.InstanceFilter{Instances: ids}},
-			storage.SGAComponentsStatementWithOptions, storage.SGAComponentsJSONWithOptions, "GV$SGASTAT", idBinds, &storage.Error{Source: "GV$SGASTAT"}),
+			redo.GroupsStatement, redo.GroupsJSON, "GV$LOG", idBinds, &redo.Error{Source: "GV$LOG"}),
+		factJSONWithOptions("memory", memory.SGAComponentsOptions{OracleMajor: major, Filter: memory.InstanceFilter{Instances: ids}},
+			memory.SGAComponentsStatement, memory.SGAComponentsJSON, "GV$SGASTAT", idBinds, &memory.DatasetError{Source: "GV$SGASTAT"}),
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			statement, args, err := tc.statement()
@@ -147,7 +147,7 @@ func TestFactJSONAdmissionPrecedesInvalidLimits(t *testing.T) {
 		t.Fatal("unsupported source queried")
 		return nil, nil
 	})
-	payload, err := parameters.HiddenContextJSONWithOptions(t.Context(), q, options, rowset.Limits{MaxRows: -1})
+	payload, err := parameters.HiddenContextJSON(t.Context(), q, options, rowset.Limits{MaxRows: -1})
 	if payload != nil || err != parameters.ErrUnsupportedVersion {
 		t.Fatalf("source admission lost precedence: %s, %v", payload, err)
 	}

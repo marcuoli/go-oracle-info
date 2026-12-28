@@ -3,7 +3,6 @@ package storage
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 
 	"github.com/marcuoli/go-oracle-info/internal/projection"
 	"github.com/marcuoli/go-oracle-session/rowset"
@@ -77,7 +76,7 @@ func ReadDatafileSize(ctx context.Context, reader Reader, request DatafileSizeRe
 	if err != nil {
 		return DatafileSizeResult{}, err
 	}
-	if !validFileSummaryReader(reader) || request.Reference.Validate() != nil {
+	if !projection.ValidReader(reader) || request.Reference.Validate() != nil {
 		return DatafileSizeResult{}, ErrInvalidRequest
 	}
 	if err = fileSummaryReadError(ctx, p, nil); err != nil {
@@ -89,7 +88,7 @@ func ReadDatafileSize(ctx context.Context, reader Reader, request DatafileSizeRe
 	}
 	facts, decodeErr := decodeDatasetDatafileSize(result, p)
 	if err = fileSummaryReadError(ctx, p, decodeErr); err != nil {
-		return DatafileSizeResult{}, projection.MarkDecodeError(err, decodeErr)
+		return DatafileSizeResult{}, err
 	}
 	facts.Provenance.Complete = true
 	return facts, nil
@@ -97,25 +96,14 @@ func ReadDatafileSize(ctx context.Context, reader Reader, request DatafileSizeRe
 
 // DatafileSizeRows returns the actual caller-native cursor; its caller owns
 // Next/Scan/Err/Close, affinity, cancellation and finite stream budgets.
+//
+//oracleinfo:json DatafileSizeJSON validate readFileSummaryJSON p decodeDatasetDatafileSize p
 func DatafileSizeRows(ctx context.Context, q rowset.Queryer, options DatafileSizeOptions) (*sql.Rows, error) {
 	p, err := datafileSizePlan(options)
 	if err != nil {
 		return nil, err
 	}
 	return open(ctx, q, p)
-}
-
-// DatafileSizeJSON consumes an independent complete cursor through shared rowset,
-// validates domain facts and publishes nothing on any failure or budget overflow.
-func DatafileSizeJSON(ctx context.Context, q rowset.Queryer, options DatafileSizeOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := datafileSizePlan(options)
-	if err != nil {
-		return nil, err
-	}
-	return readFileSummaryJSON(ctx, q, p, limits, func(r session.Result) error {
-		_, err := decodeDatasetDatafileSize(r, p)
-		return err
-	})
 }
 
 // DatafileSizeSQL sums visible datafile bytes in rounded GiB; an empty source remains NULL.

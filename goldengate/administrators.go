@@ -3,7 +3,6 @@ package goldengate
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"strconv"
 	"strings"
@@ -98,6 +97,8 @@ func ReadAdministrators(ctx context.Context, reader Reader, request Request) (Ad
 
 // AdministratorsRows returns the actual caller-native cursor; callers retain
 // Next/Scan/Err/Close, handle affinity, deadlines and finite stream budgets.
+//
+//oracleinfo:json AdministratorsJSON execute nativeJSON p
 func AdministratorsRows(ctx context.Context, q rowset.Queryer, version string) (*sql.Rows, error) {
 	p, e := administratorsPlan(version)
 	if e != nil {
@@ -108,14 +109,4 @@ func AdministratorsRows(ctx context.Context, q rowset.Queryer, version string) (
 		return nil, &Error{p.provenance.Source, e}
 	}
 	return rows, nil
-}
-
-// AdministratorsJSON independently consumes its cursor with complete domain
-// admission. No bytes survive query, scan, close, cancellation or capacity failure.
-func AdministratorsJSON(ctx context.Context, q rowset.Queryer, version string, limits rowset.Limits) (json.RawMessage, error) {
-	p, e := administratorsPlan(version)
-	if e != nil {
-		return nil, e
-	}
-	return nativeJSON(ctx, q, p, limits)
 }

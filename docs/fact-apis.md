@@ -1,5 +1,7 @@
 # Complete source fact APIs
 
+See [automatic source selection](source-resolution.md) for resolved readers, fallback conditions and coverage limits.
+
 See [scoped collection](scoped-collection.md) for numeric-release adapters, direct schema grants, LOB batches and exact member counts.
 
 See [Oracle account and object classification](classification-compatibility.md) for raw identity probes and opt-in classified selections.
@@ -38,7 +40,7 @@ Some fixed selections, including `containers.InventoryStatement`, return
 `(string, error)`. Decode takes a complete `session.Result` followed by the
 selection. Read takes `(ctx, reader, request)`. Rows takes `(ctx, queryer, options)`
 and returns `(*sql.Rows, error)`. JSON takes the same inputs followed by
-`rowset.Limits` and returns `(json.RawMessage, error)`. Types and exact signatures
+`rowset.Limits` and returns `(jsontext.Value, error)`. Types and exact signatures
 for each family are in its linked reference section.
 
 The caller supplies SQL references and numeric version/capability evidence.
@@ -56,9 +58,7 @@ sample remains a sample even when it exactly fills its SQL limit.
 ## Families
 
 Each ordinary family has Statement, Decode, Read, Rows and JSON operations.
-Use the named forms in this table. Prefer an options-based selector or
-`WithOptions` form when documented and available. Each package's reference
-lists both forms and preserves the exact filter, version, and reference types.
+Use the named options-based forms in this table. See the [migration guide](companion-generation.md) for renamed selectors.
 
 | Package | Canonical fact families |
 | --- | --- |
@@ -118,83 +118,48 @@ lists both forms and preserves the exact filter, version, and reference types.
 
 Use `X(ctx, filter)` for a native cursor and `XJSON(ctx, filter, limits...)` for
 its bounded JSON companion. Omit the filter when the operation takes none.
-Where `X` already has a separate typed or legacy contract, use `XRows`
-and `XRowsJSON`. The caller owns the native cursor. JSON opens and finalizes
-its own cursor. The original methods below continue to accept their original
-arguments.
-
-| Canonical cursor | Canonical JSON | Compatibility methods |
-| --- | --- | --- |
-| `InvalidObjectsRows(ctx, owners []string)` | `InvalidObjectsRowsJSON(ctx, owners []string, limits ...JSONLimits)` | `InvalidObjects(ctx, owners ...string)`, `InvalidObjectsJSON(ctx, owners []string, limits ...JSONLimits)` |
-| `GoldenGateExtracts(ctx, f GoldenGateProcessFilter)` | `GoldenGateExtractsJSON(ctx, f GoldenGateProcessFilter, limits ...JSONLimits)` | `GoldenGateExtractsRows` |
-| `GoldenGateReplicats(ctx, f GoldenGateProcessFilter)` | `GoldenGateReplicatsJSON(ctx, f GoldenGateProcessFilter, limits ...JSONLimits)` | `GoldenGateReplicatsRows` |
-| `GoldenGateHeartbeats(ctx, o goldengate.HeartbeatsOptions)` | `GoldenGateHeartbeatsJSON(ctx, o goldengate.HeartbeatsOptions, limits ...JSONLimits)` | `GoldenGateHeartbeatsRows` |
-| `GoldenGateHeartbeatLag(ctx, o goldengate.HeartbeatLagOptions)` | `GoldenGateHeartbeatLagJSON(ctx, o goldengate.HeartbeatLagOptions, limits ...JSONLimits)` | `GoldenGateHeartbeatLagRows` |
-| `GoldenGateAdministrators(ctx)` | `GoldenGateAdministratorsJSON(ctx, limits ...JSONLimits)` | `GoldenGateAdministratorsRows` |
-| `GoldenGateHeartbeatCatalogRows(ctx, schema string)` | `GoldenGateHeartbeatCatalogRowsJSON(ctx, schema string, limits ...JSONLimits)` | `GoldenGateHeartbeatCatalogJSON` |
-| `OracleHomeRows(ctx)` | `OracleHomeRowsJSON(ctx, limits ...JSONLimits)` | `OracleHome` and `OracleHomeJSON` are the separate typed observation pair. |
+A distinct typed operation can coexist with a native cursor. For example,
+`OracleHomeRows` and `OracleHomeRowsJSON` expose the native source, while
+`OracleHome` and `OracleHomeJSON` expose the typed fallback observation.
+The caller owns native cursors. Each JSON method owns a fresh cursor.
 
 ~~~go
 owners := []string{"APP"}
-rows, err := client.InvalidObjectsRows(ctx, owners)
+rows, err := client.InvalidObjects(ctx, owners)
 // Check err, then iterate and close rows.
-data, err := client.InvalidObjectsRowsJSON(ctx, owners, oracleinfo.JSONLimits{MaxRows: 1000})
+data, err := client.InvalidObjectsJSON(ctx, owners, oracleinfo.JSONLimits{MaxRows: 1000})
 ~~~
 
-## Compatibility aliases
+## Domain ownership
 
-The named families below select the same sources as the generic
-`Statement`, `Decode`, `Read`, `Rows` and `JSON` functions from prior releases.
-For example, `directories.Statement` corresponds to
-`directories.InventoryStatement`. The original signatures remain supported.
+Use the canonical families above. See [migration](companion-generation.md#migration)
+for renamed methods, owner packages and argument order.
 
-| Package | Named family |
-| --- | --- |
-| dblinks, directories, networkacl, sequences, triggers, users | Inventory |
-| instances | Inventory |
-| memory | Parameter |
-| metadata | Object |
-| passwordfile | Info |
-| registry | Components |
-| services | Definitions |
-| identity | OracleHome, including OracleHomeJSON for the native projection |
-
-The former `database.SGAAllocated`, `database.PGAAllocated`,
-`database.DatafileSize`, `database.Storage` and `storage.SGAComponents`
-families delegate to `memory.SGAAllocated`, `memory.PGAAllocated`,
-`storage.DatafileSize`, `storage.FileNames` and `memory.SGAComponents`,
-respectively. Their original types and errors remain at the old imports.
 The [selector dispositions](implementation-coverage.md#compatibility-selector-dispositions)
 map older SQL constants and property projections to their related facts. In
-`grants`, `Read…ForRelease` retains the compatibility request. Use
-`Read…WithOptions` with `ClassifiedRequest` for the same options accepted by the
+`grants`, use
+`Read…` with `ClassifiedRequest` for the same options accepted by the
 selector, decoder, native cursor and JSON.
 
 Separate from dictionary reads, the [legacy predefined account catalog](legacy-predefined-accounts.md) lists documented Oracle-supplied usernames by release.
 
-Existing families with multiple positional source selectors expose
-`StatementWithOptions`, `Decode…WithOptions`, `RowsWithOptions` and
-`JSONWithOptions` forms. This covers ASM clients, encryption, Data Guard
-transport facts, configured PDB memory, invalid details and oldest statistics,
-parameter facts, redo inventories and SGA components. `ReadRACWithOptions`
+`ReadRAC`
 takes a request containing the RAC selection and SQL reference.
 
 OldestStatistics reuses the existing OldestStatisticsStatement and
 StatisticsOptions. DecodeOldestStatistics/ReadOldestStatistics and
 OldestStatisticsRows/OldestStatisticsJSON preserve the nullable Statistics model,
-including sql.NullString and optional Scope. Owners remain variadic; JSON places
-Limits before that list. The result remains a bounded sample with the original
+including sql.NullString and optional Scope. Supply owners in OldestStatisticsOptions and pass limits last. The result remains a bounded sample with the original
 admitted ORACLE_MAINTAINED capability and owner requirements.
 
-Memory completes Statement/Decode with Read/Rows/JSON; PDBStatement/DecodePDB
+Memory uses ParameterStatement, DecodeParameter, ReadParameter, ParameterRows and ParameterJSON; PDBStatement/DecodePDB
 with ReadPDB/PDBRows/PDBJSON; and RACStatement/DecodeRAC with
 ReadRAC/RACRows/RACJSON. SourceRequest contains Parameter/Options/Reference.
 PDB native methods require complete connected-PDB Options; discovered targets
 use scoped forms and the exact named bind. Read selects one source with no
-fallback. ReadRAC retains CollectRAC's independently valid metrics alongside
-errors; JSON returns no bytes on decoding/transport errors. Collect/CollectRAC
-are unchanged. Effective ADB selection retains the caller-established primary
-NULL/no-row and known18+ connected-PDB preconditions.
+fallback. ReadRAC retains independently valid metrics alongside
+errors; JSON returns no bytes on decoding/transport errors. Use Collect for guarded single-instance fallback. Effective ADB selection retains the caller-established primary
+NULL/no-row and known 18+ connected-PDB preconditions.
 
 The existing database.NLSDatabase family already provides all five paths and
 remains the canonical full API for NLSDatabaseSQL.

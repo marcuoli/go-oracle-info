@@ -3,7 +3,6 @@ package goldengate
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 
 	"github.com/marcuoli/go-oracle-session/rowset"
@@ -76,19 +75,12 @@ func ReadReplicats(ctx context.Context, r Reader, req ProcessRequest) (Replicats
 
 // ReplicatsRows returns the actual caller-native cursor; the caller owns
 // Next/Scan/Err/Close, source affinity, deadlines and finite streaming budgets.
+//
+//oracleinfo:json ReplicatsJSON execute nativeJSON p
 func ReplicatsRows(ctx context.Context, q rowset.Queryer, o ProcessOptions) (*sql.Rows, error) {
 	p, err := replicatsPlan(o)
 	if err != nil {
 		return nil, err
 	}
 	return rowset.Query(ctx, q, p.sql, p.args...)
-}
-
-// ReplicatsJSON independently publishes a complete bounded source or no bytes.
-func ReplicatsJSON(ctx context.Context, q rowset.Queryer, o ProcessOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := replicatsPlan(o)
-	if err != nil {
-		return nil, err
-	}
-	return nativeJSON(ctx, q, p, limits)
 }

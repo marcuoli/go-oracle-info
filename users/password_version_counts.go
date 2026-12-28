@@ -3,7 +3,7 @@ package users
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
+	"encoding/json/jsontext"
 	"errors"
 	"strings"
 
@@ -155,6 +155,8 @@ func ReadPasswordVersionCounts(ctx context.Context, reader Reader, request Passw
 }
 
 // PasswordVersionCountsRows transfers the actual caller-native cursor.
+//
+//oracleinfo:json PasswordVersionCountsJSON execute encodePasswordVersionCountsJSON plan
 func PasswordVersionCountsRows(ctx context.Context, q rowset.Queryer, options PasswordVersionCountsOptions) (*sql.Rows, error) {
 	plan, err := passwordVersionCountsPlan(options)
 	if err != nil {
@@ -167,12 +169,7 @@ func PasswordVersionCountsRows(ctx context.Context, q rowset.Queryer, options Pa
 	return rows, nil
 }
 
-// PasswordVersionCountsJSON consumes a separate complete bounded cursor.
-func PasswordVersionCountsJSON(ctx context.Context, q rowset.Queryer, options PasswordVersionCountsOptions, limits rowset.Limits) (json.RawMessage, error) {
-	plan, err := passwordVersionCountsPlan(options)
-	if err != nil {
-		return nil, err
-	}
+func encodePasswordVersionCountsJSON(ctx context.Context, q rowset.Queryer, plan selection, limits rowset.Limits) (jsontext.Value, error) {
 	payload, err := rowset.QueryEnvelopeJSON(ctx, rowset.OpenQuery(q, plan.sql), plan.schema, limits, rowset.EnvelopeOptions{
 		Provenance: plan.provenance,
 		Validate: projection.ValidateRowset(ErrInvalidEvidence, func(r session.Result) error {

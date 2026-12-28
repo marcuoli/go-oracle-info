@@ -3,7 +3,7 @@ package identity
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
+	"github.com/marcuoli/go-oracle-info/internal/projection"
 
 	"github.com/marcuoli/go-oracle-info/internal/oracleversion"
 	"github.com/marcuoli/go-oracle-session/rowset"
@@ -106,7 +106,7 @@ func ReadContainerSourceForRelease(ctx context.Context, reader Reader, request C
 	if err != nil {
 		return ContainerSourceResult{}, err
 	}
-	if !validDatasetReader(reader) || request.Reference.Validate() != nil {
+	if !projection.ValidReader(reader) || request.Reference.Validate() != nil {
 		return ContainerSourceResult{}, ErrInvalidRequest
 	}
 	if err = datasetReadError(ctx, p, nil); err != nil {
@@ -126,12 +126,16 @@ func ReadContainerSourceForRelease(ctx context.Context, reader Reader, request C
 
 // ContainerSourceRows returns the actual caller-native cursor; its caller owns
 // Next/Scan/Err/Close, affinity, cancellation and finite stream budgets.
+//
+//oracleinfo:json ContainerSourceJSON forward
 func ContainerSourceRows(ctx context.Context, q rowset.Queryer, options ContainerSourceOptions) (*sql.Rows, error) {
 	return ContainerSourceRowsForRelease(ctx, q, options, "")
 }
 
 // ContainerSourceRowsForRelease admits the documented 12.1 and later families
 // with matching numeric version and major. Empty version retains ContainerSourceRows admission.
+//
+//oracleinfo:json ContainerSourceJSONForRelease validate readDatasetJSON p decodeDatasetContainerSource p
 func ContainerSourceRowsForRelease(ctx context.Context, q rowset.Queryer, options ContainerSourceOptions, version string) (*sql.Rows, error) {
 	p, err := containerSourceDatasetPlanForRelease(options, version)
 	if err != nil {
@@ -142,22 +146,6 @@ func ContainerSourceRowsForRelease(ctx context.Context, q rowset.Queryer, option
 		return nil, &DatasetError{p.provenance.Source, err}
 	}
 	return r, nil
-}
-
-// ContainerSourceJSON consumes an independent complete cursor through shared rowset,
-// validates domain facts and publishes nothing on any failure or budget overflow.
-func ContainerSourceJSON(ctx context.Context, q rowset.Queryer, options ContainerSourceOptions, limits rowset.Limits) (json.RawMessage, error) {
-	return ContainerSourceJSONForRelease(ctx, q, options, limits, "")
-}
-
-// ContainerSourceJSONForRelease admits the documented 12.1 and later families
-// with matching numeric version and major. Empty version retains ContainerSourceJSON admission.
-func ContainerSourceJSONForRelease(ctx context.Context, q rowset.Queryer, options ContainerSourceOptions, limits rowset.Limits, version string) (json.RawMessage, error) {
-	p, err := containerSourceDatasetPlanForRelease(options, version)
-	if err != nil {
-		return nil, err
-	}
-	return readDatasetJSON(ctx, q, p, limits, func(r session.Result) error { _, err := decodeDatasetContainerSource(r, p); return err })
 }
 
 // ContainerSQL reads current container and CDB status on Oracle 12c+.

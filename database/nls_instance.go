@@ -3,7 +3,7 @@ package database
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
+	"github.com/marcuoli/go-oracle-info/internal/projection"
 	"strings"
 
 	"github.com/marcuoli/go-oracle-session/rowset"
@@ -77,7 +77,7 @@ func ReadNLSInstance(ctx context.Context, reader Reader, request NLSInstanceRequ
 	if err != nil {
 		return NLSInstanceResult{}, err
 	}
-	if !validDatasetReader(reader) || request.Reference.Validate() != nil {
+	if !projection.ValidReader(reader) || request.Reference.Validate() != nil {
 		return NLSInstanceResult{}, ErrInvalidRequest
 	}
 	if err = datasetReadError(ctx, p, nil); err != nil {
@@ -97,6 +97,8 @@ func ReadNLSInstance(ctx context.Context, reader Reader, request NLSInstanceRequ
 
 // NLSInstanceRows returns the actual caller-native cursor; its caller owns
 // Next/Scan/Err/Close, affinity, cancellation and finite stream budgets.
+//
+//oracleinfo:json NLSInstanceJSON validate readDatasetJSON p decodeDatasetNLSInstance p
 func NLSInstanceRows(ctx context.Context, q rowset.Queryer, options NLSInstanceOptions) (*sql.Rows, error) {
 	p, err := nLSInstanceDatasetPlan(options)
 	if err != nil {
@@ -107,16 +109,6 @@ func NLSInstanceRows(ctx context.Context, q rowset.Queryer, options NLSInstanceO
 		return nil, &DatasetError{p.provenance.Source, err}
 	}
 	return r, nil
-}
-
-// NLSInstanceJSON consumes an independent complete cursor through shared rowset,
-// validates domain facts and publishes nothing on any failure or budget overflow.
-func NLSInstanceJSON(ctx context.Context, q rowset.Queryer, options NLSInstanceOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := nLSInstanceDatasetPlan(options)
-	if err != nil {
-		return nil, err
-	}
-	return readDatasetJSON(ctx, q, p, limits, func(r session.Result) error { _, err := decodeDatasetNLSInstance(r, p); return err })
 }
 
 // NLSInstanceSQL reads all instance NLS values without normalizing their text.

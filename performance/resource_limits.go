@@ -3,7 +3,7 @@ package performance
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
+	"github.com/marcuoli/go-oracle-info/internal/projection"
 	"strings"
 
 	"github.com/marcuoli/go-oracle-info/internal/oracleversion"
@@ -104,7 +104,7 @@ func ReadResourceLimitsForRelease(ctx context.Context, reader Reader, request Re
 	if err != nil {
 		return ResourceLimitsResult{}, err
 	}
-	if !validReader(reader) || request.Reference.Validate() != nil {
+	if !projection.ValidReader(reader) || request.Reference.Validate() != nil {
 		return ResourceLimitsResult{}, ErrInvalidRequest
 	}
 	if err = readError(ctx, p, nil); err != nil {
@@ -124,12 +124,16 @@ func ReadResourceLimitsForRelease(ctx context.Context, reader Reader, request Re
 
 // ResourceLimitsRows returns the actual caller-native cursor. Its caller owns
 // iteration, Err/Close, affinity, cancellation and finite stream budgets.
+//
+//oracleinfo:json ResourceLimitsJSON forward
 func ResourceLimitsRows(ctx context.Context, q rowset.Queryer, options ResourceLimitsOptions) (*sql.Rows, error) {
 	return ResourceLimitsRowsForRelease(ctx, q, options, "")
 }
 
 // ResourceLimitsRowsForRelease admits the documented 9.2 and later families
 // with matching numeric version and major. Empty version retains ResourceLimitsRows admission.
+//
+//oracleinfo:json ResourceLimitsJSONForRelease validate readJSON p DecodeResourceLimitsForRelease options version
 func ResourceLimitsRowsForRelease(ctx context.Context, q rowset.Queryer, options ResourceLimitsOptions, version string) (*sql.Rows, error) {
 	p, err := resourceLimitsPlanForRelease(options, version)
 	if err != nil {
@@ -140,25 +144,6 @@ func ResourceLimitsRowsForRelease(ctx context.Context, q rowset.Queryer, options
 		return nil, &Error{p.provenance.Source, err}
 	}
 	return r, nil
-}
-
-// ResourceLimitsJSON consumes its own complete cursor, validates domain facts, then
-// publishes bounded standard JSON. Any scan/terminal/close/budget error returns nil.
-func ResourceLimitsJSON(ctx context.Context, q rowset.Queryer, options ResourceLimitsOptions, limits rowset.Limits) (json.RawMessage, error) {
-	return ResourceLimitsJSONForRelease(ctx, q, options, limits, "")
-}
-
-// ResourceLimitsJSONForRelease admits the documented 9.2 and later families
-// with matching numeric version and major. Empty version retains ResourceLimitsJSON admission.
-func ResourceLimitsJSONForRelease(ctx context.Context, q rowset.Queryer, options ResourceLimitsOptions, limits rowset.Limits, version string) (json.RawMessage, error) {
-	p, err := resourceLimitsPlanForRelease(options, version)
-	if err != nil {
-		return nil, err
-	}
-	return readJSON(ctx, q, p, limits, func(r session.Result) error {
-		_, err := DecodeResourceLimitsForRelease(r, options, version)
-		return err
-	})
 }
 
 // ResourceLimitsSQL reads current/peak limits for the connected instance.

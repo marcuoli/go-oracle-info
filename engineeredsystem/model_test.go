@@ -2,7 +2,7 @@ package engineeredsystem
 
 import (
 	"bytes"
-	"encoding/json"
+	"encoding/json/v2"
 	"encoding/xml"
 	"slices"
 	"strings"

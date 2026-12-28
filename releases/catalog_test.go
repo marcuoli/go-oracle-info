@@ -1,7 +1,7 @@
 package releases
 
 import (
-	"encoding/json"
+	"encoding/json/v2"
 	"slices"
 	"testing"
 )
@@ -23,10 +23,8 @@ func TestBundledCatalogsHaveValidSourceReferences(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer f.Close()
-			decoder := json.NewDecoder(f)
-			decoder.DisallowUnknownFields()
 			var strict Catalog
-			if err := decoder.Decode(&strict); err != nil {
+			if err := json.UnmarshalRead(f, &strict, json.RejectUnknownMembers(true)); err != nil {
 				t.Fatalf("JSON and Go catalog schema differ: %v", err)
 			}
 

@@ -3,7 +3,7 @@ package services
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
+	"encoding/json/jsontext"
 
 	"github.com/marcuoli/go-oracle-info/internal/projection"
 	"github.com/marcuoli/go-oracle-session/rowset"
@@ -42,24 +42,22 @@ type Result struct {
 	Rows       []Service
 }
 
-// Statement selects DBA_SERVICES. The caller admits privileges, container and open state.
+// DefinitionsStatement selects DBA_SERVICES. The caller admits privileges, container and open state.
 // Major 11 omits EDITION unless the caller explicitly admits its 11.2.0.2+ column
 // with includeEdition=true; 12+ always selects it. No reachability is inferred.
-func Statement(major int, includeEdition ...bool) (string, error) {
-	if len(includeEdition) > 1 {
-		return "", ErrInvalidRequest
-	}
+func DefinitionsStatement(options DefinitionsOptions) (string, error) {
+	major := options.OracleMajor
 	if major < 11 {
 		return "", ErrUnsupportedVersion
 	}
 	statement := `SELECT NAME AS NAME, NETWORK_NAME AS NETWORK_NAME, TO_CHAR(CREATION_DATE,'YYYY-MM-DD"T"HH24:MI:SS') AS CREATION_DATE, TO_CHAR(CREATION_DATE_HASH,'TM9','NLS_NUMERIC_CHARACTERS=''.,''') AS CREATION_DATE_HASH, FAILOVER_METHOD AS FAILOVER_METHOD, FAILOVER_TYPE AS FAILOVER_TYPE, TO_CHAR(FAILOVER_RETRIES,'TM9','NLS_NUMERIC_CHARACTERS=''.,''') AS FAILOVER_RETRIES, TO_CHAR(FAILOVER_DELAY,'TM9','NLS_NUMERIC_CHARACTERS=''.,''') AS FAILOVER_DELAY, TO_CHAR(MIN_CARDINALITY,'TM9','NLS_NUMERIC_CHARACTERS=''.,''') AS MIN_CARDINALITY, TO_CHAR(MAX_CARDINALITY,'TM9','NLS_NUMERIC_CHARACTERS=''.,''') AS MAX_CARDINALITY, GOAL AS GOAL, DTP AS DTP, ENABLED AS ENABLED, AQ_HA_NOTIFICATIONS AS AQ_HA_NOTIFICATIONS, CLB_GOAL AS CLB_GOAL`
-	if serviceEdition(major, includeEdition) {
+	if serviceEdition(major, options.IncludeEdition) {
 		statement += ", EDITION AS EDITION"
 	}
 	return statement + " FROM DBA_SERVICES ORDER BY NAME", nil
 }
 
-func serviceSchema(major int, includeEdition ...bool) []rowset.Column {
+func serviceSchema(major int, includeEdition bool) []rowset.Column {
 	schema := []rowset.Column{
 		{Name: "NAME", Kind: rowset.Text},
 		{Name: "NETWORK_NAME", Kind: rowset.Text},
@@ -84,7 +82,7 @@ func serviceSchema(major int, includeEdition ...bool) []rowset.Column {
 	return schema
 }
 
-func serviceProvenance(major int, includeEdition ...bool) Provenance {
+func serviceProvenance(major int, includeEdition bool) Provenance {
 	p := Provenance{Source: "DBA_SERVICES", Scope: "current_container_dictionary", OracleMajor: major}
 
 	if serviceEdition(major, includeEdition) {
@@ -93,13 +91,14 @@ func serviceProvenance(major int, includeEdition ...bool) Provenance {
 	return p
 }
 
-// Decode validates every row before publishing anything, including malformed late
+// DecodeDefinitions validates every row before publishing anything, including malformed late
 // rows. A pure decoder does not establish transport completion or admission.
-func Decode(result session.Result, major int, includeEdition ...bool) (Result, error) {
-	if _, err := Statement(major, includeEdition...); err != nil {
+func DecodeDefinitions(result session.Result, options DefinitionsOptions) (Result, error) {
+	major := options.OracleMajor
+	if _, err := DefinitionsStatement(options); err != nil {
 		return Result{}, err
 	}
-	index, err := factColumns(result, serviceSchema(major, includeEdition...))
+	index, err := factColumns(result, serviceSchema(major, options.IncludeEdition))
 	if err != nil {
 		return Result{}, err
 	}
@@ -124,23 +123,23 @@ func Decode(result session.Result, major int, includeEdition ...bool) (Result, e
 			CLBGoal:           row[index["CLB_GOAL"]],
 		}
 
-		if serviceEdition(major, includeEdition) {
+		if serviceEdition(major, options.IncludeEdition) {
 			value := row[index["EDITION"]]
 			fact.Edition = &value
 		}
 		facts = append(facts, fact)
 	}
 
-	return Result{Provenance: serviceProvenance(major, includeEdition...), Rows: facts}, nil
+	return Result{Provenance: serviceProvenance(major, options.IncludeEdition), Rows: facts}, nil
 }
 
-// Read executes once on the already-owned reader and publishes no failed prefix.
+// ReadDefinitions executes once on the already-owned reader and publishes no failed prefix.
 // It owns no connection, retry, grant or container change.
-func Read(ctx context.Context, reader Reader, request Request) (Result, error) {
+func ReadDefinitions(ctx context.Context, reader Reader, request DefinitionsRequest) (Result, error) {
 	if err := validateFactRequest(reader, request.Reference); err != nil {
 		return Result{}, err
 	}
-	statement, err := Statement(request.OracleMajor, request.IncludeEdition)
+	statement, err := DefinitionsStatement(request.Options)
 	if err != nil {
 		return Result{}, err
 	}
@@ -151,30 +150,28 @@ func Read(ctx context.Context, reader Reader, request Request) (Result, error) {
 	if err = factReadError(ctx, err); err != nil {
 		return Result{}, err
 	}
-	facts, err := Decode(result, request.OracleMajor, request.IncludeEdition)
+	facts, err := DecodeDefinitions(result, request.Options)
 	if err = factReadError(ctx, err); err != nil {
 		return Result{}, err
 	}
 	return facts, nil
 }
 
-// Rows returns the actual caller-native cursor unchanged. The caller owns its
+// DefinitionsRows returns the actual caller-native cursor unchanged. The caller owns its
 // Next/Scan/Err/Close lifecycle and budgets; JSON independently owns its cursor.
-func Rows(ctx context.Context, q rowset.Queryer, major int, includeEdition ...bool) (*sql.Rows, error) {
-	statement, err := Statement(major, includeEdition...)
+//
+//oracleinfo:json DefinitionsJSON opener encodeDefinitionsJSON
+func DefinitionsRows(ctx context.Context, q rowset.Queryer, opts DefinitionsOptions) (*sql.Rows, error) {
+	statement, err := DefinitionsStatement(opts)
 	if err != nil {
 		return nil, err
 	}
 	return rowset.Query(ctx, q, statement)
 }
 
-// JSON independently consumes/finalizes a cursor. It returns no JSON on terminal,
-// scan, close, cancellation or capacity failure; the budget includes provenance.
-func JSON(ctx context.Context, q rowset.Queryer, major int, limits rowset.Limits, includeEdition ...bool) (json.RawMessage, error) {
-	payload, err := rowset.QueryEnvelopeJSON(ctx, func(ctx context.Context) (rowset.Cursor, error) {
-		return Rows(ctx, q, major, includeEdition...)
-	}, serviceSchema(major, includeEdition...), limits, rowset.EnvelopeOptions{
-		Provenance: serviceProvenance(major, includeEdition...),
+func encodeDefinitionsJSON(ctx context.Context, open rowset.CursorOpener, opts DefinitionsOptions, limits rowset.Limits) (jsontext.Value, error) {
+	payload, err := rowset.QueryEnvelopeJSON(ctx, open, serviceSchema(opts.OracleMajor, opts.IncludeEdition), limits, rowset.EnvelopeOptions{
+		Provenance: serviceProvenance(opts.OracleMajor, opts.IncludeEdition),
 	})
 	return payload, projection.WrapEnvelopeError(err, func(stage string, cause error) error {
 		if stage == "encode" {
@@ -185,9 +182,7 @@ func JSON(ctx context.Context, q rowset.Queryer, major int, limits rowset.Limits
 }
 
 // Oracle documents EDITION from 11.2.0.2. Major 11 alone cannot admit it.
-func serviceEdition(major int, include []bool) bool {
-	return major >= 12 || (len(include) == 1 && include[0])
-}
+func serviceEdition(major int, include bool) bool { return major >= 12 || include }
 
 // DefinitionsOptions admits the Oracle projection for registered services.
 type DefinitionsOptions struct {
@@ -200,29 +195,4 @@ type DefinitionsOptions struct {
 type DefinitionsRequest struct {
 	Options   DefinitionsOptions
 	Reference reference.Reference
-}
-
-// DefinitionsStatement is the named form of Statement.
-func DefinitionsStatement(options DefinitionsOptions) (string, error) {
-	return Statement(options.OracleMajor, options.IncludeEdition)
-}
-
-// DecodeDefinitions is the named form of Decode.
-func DecodeDefinitions(result session.Result, options DefinitionsOptions) (Result, error) {
-	return Decode(result, options.OracleMajor, options.IncludeEdition)
-}
-
-// ReadDefinitions is the named form of Read.
-func ReadDefinitions(ctx context.Context, reader Reader, request DefinitionsRequest) (Result, error) {
-	return Read(ctx, reader, Request{OracleMajor: request.Options.OracleMajor, Reference: request.Reference, IncludeEdition: request.Options.IncludeEdition})
-}
-
-// DefinitionsRows is the named form of Rows.
-func DefinitionsRows(ctx context.Context, q rowset.Queryer, options DefinitionsOptions) (*sql.Rows, error) {
-	return Rows(ctx, q, options.OracleMajor, options.IncludeEdition)
-}
-
-// DefinitionsJSON is the named form of JSON.
-func DefinitionsJSON(ctx context.Context, q rowset.Queryer, options DefinitionsOptions, limits rowset.Limits) (json.RawMessage, error) {
-	return JSON(ctx, q, options.OracleMajor, limits, options.IncludeEdition)
 }

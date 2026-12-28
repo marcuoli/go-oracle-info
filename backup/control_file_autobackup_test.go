@@ -3,7 +3,7 @@ package backup
 import (
 	"context"
 	"database/sql/driver"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"reflect"
 	"strings"
@@ -155,8 +155,10 @@ func TestControlFileAutobackupCompleteAPI(t *testing.T) {
 		t.Fatal(err, state.Closed())
 	}
 	var envelope struct {
-		Provenance Provenance
-		Data       struct{ Rows [][]any }
+		Provenance Provenance `json:"provenance"`
+		Data       struct {
+			Rows [][]any `json:"rows"`
+		} `json:"data"`
 	}
 	if err := json.Unmarshal(payload, &envelope); err != nil || !envelope.Provenance.Complete ||
 		!reflect.DeepEqual(envelope.Data.Rows, [][]any{{"CONTROLFILE AUTOBACKUP", nil, float64(0), float64(1)}}) {

@@ -4,9 +4,8 @@ package triggers
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
+	"encoding/json/jsontext"
 	"errors"
-	"reflect"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -153,7 +152,7 @@ func columns(result session.Result, plan selection) (map[string]int, error) {
 }
 
 func query(ctx context.Context, reader Reader, request Request, plan selection) (session.Result, error) {
-	if reader == nil || (reflect.ValueOf(reader).Kind() == reflect.Pointer && reflect.ValueOf(reader).IsNil()) || request.Reference.Validate() != nil {
+	if !projection.ValidReader(reader) || request.Reference.Validate() != nil {
 		return session.Result{}, ErrInvalidRequest
 	}
 	limits, err := rowset.Resolve(request.Limits)
@@ -173,7 +172,7 @@ func query(ctx context.Context, reader Reader, request Request, plan selection) 
 	return result, nil
 }
 
-func readJSON(ctx context.Context, q rowset.Queryer, plan selection, limits rowset.Limits) (json.RawMessage, error) {
+func readJSON(ctx context.Context, q rowset.Queryer, plan selection, limits rowset.Limits) (jsontext.Value, error) {
 	payload, err := rowset.QueryEnvelopeJSON(ctx, rowset.OpenQuery(q, plan.sql, plan.args...), plan.schema, limits, rowset.EnvelopeOptions{
 		Provenance: plan.provenance,
 		Validate: projection.ValidateRowset(ErrInvalidEvidence, func(result session.Result) error {
@@ -209,9 +208,9 @@ type Result struct {
 	Records    []Trigger
 }
 
-// Statement selects explicit aliases with bound, exact scope. No source fallback,
+// InventoryStatement selects explicit aliases with bound, exact scope. No source fallback,
 // object execution, account mutation or collection retry occurs here.
-func Statement(options Options) (string, []any, error) {
+func InventoryStatement(options Options) (string, []any, error) {
 	p, e := inventoryPlan(options)
 	return p.sql, p.args, e
 }
@@ -253,9 +252,9 @@ func inventoryPlan(options Options) (selection, error) {
 	return selection{nameColumn: "TRIGGER_NAME", ownerColumn: "OWNER", sql: statement, args: args, schema: schema, integers: integers, provenance: Provenance{Source: "DBA_TRIGGERS+DBA_OBJECTS", OracleMajor: options.OracleMajor, Scope: "connected_container_dba_dictionary", Owners: append([]string(nil), options.Owners...), Names: append([]string(nil), options.Names...)}}, nil
 }
 
-// Decode validates every row before publishing any records. It cannot prove
+// DecodeInventory validates every row before publishing any records. It cannot prove
 // transport completion; use Read with an admitted complete Reader.
-func Decode(result session.Result, options Options) (Result, error) {
+func DecodeInventory(result session.Result, options Options) (Result, error) {
 	plan, err := inventoryPlan(options)
 	if err != nil {
 		return Result{}, err
@@ -276,9 +275,9 @@ func decodeInventory(result session.Result, plan selection) (Result, error) {
 	return Result{Provenance: plan.provenance, Records: records}, nil
 }
 
-// Read executes once, checks finite budgets and post-query cancellation,
+// ReadInventory executes once, checks finite budgets and post-query cancellation,
 // and returns no successful prefix after query, terminal or decode failure.
-func Read(ctx context.Context, reader Reader, request Request) (Result, error) {
+func ReadInventory(ctx context.Context, reader Reader, request Request) (Result, error) {
 	plan, err := inventoryPlan(request.Options)
 	if err != nil {
 		return Result{}, err
@@ -294,47 +293,14 @@ func Read(ctx context.Context, reader Reader, request Request) (Result, error) {
 	return facts, nil
 }
 
-// Rows returns the actual caller-owned native cursor, without row truncation.
+// InventoryRows returns the actual caller-owned native cursor, without row truncation.
 // The caller owns Next/Scan/Err/Close, budgets and source/session affinity.
-func Rows(ctx context.Context, q rowset.Queryer, options Options) (*sql.Rows, error) {
+//
+//oracleinfo:json InventoryJSON execute readJSON plan
+func InventoryRows(ctx context.Context, q rowset.Queryer, options Options) (*sql.Rows, error) {
 	plan, err := inventoryPlan(options)
 	if err != nil {
 		return nil, err
 	}
 	return rowset.Query(ctx, q, plan.sql, plan.args...)
-}
-
-// JSON independently consumes the same selection through shared rowset
-// lifecycle and finite encoded-byte/row budgets. No bytes are returned on failure.
-func JSON(ctx context.Context, q rowset.Queryer, options Options, limits rowset.Limits) (json.RawMessage, error) {
-	plan, err := inventoryPlan(options)
-	if err != nil {
-		return nil, err
-	}
-	return readJSON(ctx, q, plan, limits)
-}
-
-// InventoryStatement is the named form of Statement.
-func InventoryStatement(options Options) (string, []any, error) {
-	return Statement(options)
-}
-
-// DecodeInventory is the named form of Decode.
-func DecodeInventory(result session.Result, options Options) (Result, error) {
-	return Decode(result, options)
-}
-
-// ReadInventory is the named form of Read.
-func ReadInventory(ctx context.Context, reader Reader, request Request) (Result, error) {
-	return Read(ctx, reader, request)
-}
-
-// InventoryRows is the named form of Rows.
-func InventoryRows(ctx context.Context, q rowset.Queryer, options Options) (*sql.Rows, error) {
-	return Rows(ctx, q, options)
-}
-
-// InventoryJSON is the named form of JSON.
-func InventoryJSON(ctx context.Context, q rowset.Queryer, options Options, limits rowset.Limits) (json.RawMessage, error) {
-	return JSON(ctx, q, options, limits)
 }

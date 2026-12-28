@@ -4,7 +4,7 @@ package releases
 
 import (
 	"embed"
-	"encoding/json"
+	"encoding/json/v2"
 	"fmt"
 )
 

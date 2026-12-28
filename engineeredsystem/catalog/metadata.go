@@ -3,8 +3,8 @@ package catalog
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
+	"github.com/marcuoli/go-oracle-info/internal/projection"
 
 	"github.com/marcuoli/go-oracle-session/rowset"
 	"github.com/marcuoli/go-oracle-session/session"
@@ -124,7 +124,7 @@ func ReadMetadata(ctx context.Context, reader Reader, request MetadataRequest) (
 	if err != nil {
 		return MetadataResult{}, err
 	}
-	if !validDatasetReader(reader) || request.Reference.Validate() != nil {
+	if !projection.ValidReader(reader) || request.Reference.Validate() != nil {
 		return MetadataResult{}, ErrInvalidRequest
 	}
 	if err = datasetReadError(ctx, p, nil); err != nil {
@@ -144,6 +144,8 @@ func ReadMetadata(ctx context.Context, reader Reader, request MetadataRequest) (
 
 // MetadataRows returns the actual caller-native cursor; its caller owns
 // Next/Scan/Err/Close, affinity, cancellation and finite stream budgets.
+//
+//oracleinfo:json MetadataJSON validate readDatasetJSON p decodeDatasetMetadata p
 func MetadataRows(ctx context.Context, q rowset.Queryer, options MetadataOptions) (*sql.Rows, error) {
 	p, err := metadataDatasetPlan(options)
 	if err != nil {
@@ -154,16 +156,6 @@ func MetadataRows(ctx context.Context, q rowset.Queryer, options MetadataOptions
 		return nil, &DatasetError{p.provenance.Source, err}
 	}
 	return r, nil
-}
-
-// MetadataJSON consumes an independent complete cursor through shared rowset,
-// validates domain facts and publishes nothing on any failure or budget overflow.
-func MetadataJSON(ctx context.Context, q rowset.Queryer, options MetadataOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := metadataDatasetPlan(options)
-	if err != nil {
-		return nil, err
-	}
-	return readDatasetJSON(ctx, q, p, limits, func(r session.Result) error { _, err := decodeDatasetMetadata(r, p); return err })
 }
 
 // These fixed-view projections are admitted only after their live dictionary

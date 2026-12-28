@@ -3,7 +3,7 @@ package performance
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
+	"github.com/marcuoli/go-oracle-info/internal/projection"
 	"strings"
 
 	"github.com/marcuoli/go-oracle-info/internal/oracleversion"
@@ -151,7 +151,7 @@ func ReadTracedSessions(ctx context.Context, reader Reader, request TracedSessio
 	if err != nil {
 		return TracedSessionsResult{}, err
 	}
-	if !validReader(reader) || request.Reference.Validate() != nil {
+	if !projection.ValidReader(reader) || request.Reference.Validate() != nil {
 		return TracedSessionsResult{}, ErrInvalidRequest
 	}
 	if err = readError(ctx, p, nil); err != nil {
@@ -170,6 +170,8 @@ func ReadTracedSessions(ctx context.Context, reader Reader, request TracedSessio
 }
 
 // TracedSessionsRows returns the caller's native cursor.
+//
+//oracleinfo:json TracedSessionsJSON validate readJSON p decodeTracedSessions p
 func TracedSessionsRows(ctx context.Context, q rowset.Queryer, options TracedSessionsOptions) (*sql.Rows, error) {
 	p, err := tracedSessionsPlan(options)
 	if err != nil {
@@ -180,16 +182,4 @@ func TracedSessionsRows(ctx context.Context, q rowset.Queryer, options TracedSes
 		return nil, &Error{p.provenance.Source, err}
 	}
 	return r, nil
-}
-
-// TracedSessionsJSON returns complete, validated, bounded JSON.
-func TracedSessionsJSON(ctx context.Context, q rowset.Queryer, options TracedSessionsOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := tracedSessionsPlan(options)
-	if err != nil {
-		return nil, err
-	}
-	return readJSON(ctx, q, p, limits, func(result session.Result) error {
-		_, err := decodeTracedSessions(result, p)
-		return err
-	})
 }

@@ -3,7 +3,6 @@ package objects
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"slices"
 	"strconv"
@@ -60,8 +59,8 @@ func statisticsDatasetPlan(options StatisticsOptions, owners []string, selected 
 
 // DecodeOldestStatistics adds source/sample provenance around the existing pure
 // decoder, retaining nullable fields and explicit optional SCOPE admission.
-func DecodeOldestStatistics(result session.Result, options StatisticsOptions, owners ...string) (OldestStatisticsResult, error) {
-	p, err := oldestDatasetPlan(options, owners)
+func DecodeOldestStatistics(result session.Result, selectionOptions OldestStatisticsOptions) (OldestStatisticsResult, error) {
+	p, err := oldestDatasetPlan(selectionOptions.StatisticsOptions, selectionOptions.Owners)
 	if err != nil {
 		return OldestStatisticsResult{}, err
 	}
@@ -105,7 +104,7 @@ func ReadOldestStatistics(ctx context.Context, reader Reader, request OldestStat
 
 func readOldestStatistics(ctx context.Context, reader Reader, ref reference.Reference, p datasetSelection) (OldestStatisticsResult, error) {
 	var err error
-	if !validDatasetReader(reader) || ref.Validate() != nil {
+	if !projection.ValidReader(reader) || ref.Validate() != nil {
 		return OldestStatisticsResult{}, ErrInvalidRequest
 	}
 	if err = datasetReadError(ctx, p, nil); err != nil {
@@ -125,48 +124,20 @@ func readOldestStatistics(ctx context.Context, reader Reader, ref reference.Refe
 
 // OldestStatisticsRows returns the actual native sample cursor. Caller owns its
 // complete lifecycle/budgets; a full sample never proves dictionary completeness.
-func OldestStatisticsRows(ctx context.Context, q rowset.Queryer, options StatisticsOptions, owners ...string) (*sql.Rows, error) {
-	p, err := oldestDatasetPlan(options, owners)
+//
+//oracleinfo:json OldestStatisticsJSON validate readDatasetJSON p decodeOldestDataset p
+func OldestStatisticsRows(ctx context.Context, q rowset.Queryer, selectionOptions OldestStatisticsOptions) (*sql.Rows, error) {
+	p, err := oldestDatasetPlan(selectionOptions.StatisticsOptions, selectionOptions.Owners)
 	if err != nil {
 		return nil, err
 	}
 	return rowset.Query(ctx, q, p.sql, p.args...)
 }
 
-// OldestStatisticsJSON owns a separate cursor, preserves source order/NULLs and
-// publishes no bytes on terminal, close, cancellation, domain or capacity errors.
-func OldestStatisticsJSON(ctx context.Context, q rowset.Queryer, options StatisticsOptions, limits rowset.Limits, owners ...string) (json.RawMessage, error) {
-	p, err := oldestDatasetPlan(options, owners)
-	if err != nil {
-		return nil, err
-	}
-	return readDatasetJSON(ctx, q, p, limits, func(r session.Result) error { _, err := decodeOldestDataset(r, p); return err })
-}
-
 // OldestStatisticsOptions carries the source selectors for the options-based fact APIs.
 type OldestStatisticsOptions struct {
 	StatisticsOptions
 	Owners []string
-}
-
-// OldestStatisticsStatementWithOptions selects the same source as OldestStatisticsStatement using one options value.
-func OldestStatisticsStatementWithOptions(options OldestStatisticsOptions) (string, []any, error) {
-	return OldestStatisticsStatement(options.StatisticsOptions, options.Owners...)
-}
-
-// DecodeOldestStatisticsWithOptions selects the same source as DecodeOldestStatistics using one options value.
-func DecodeOldestStatisticsWithOptions(result session.Result, options OldestStatisticsOptions) (OldestStatisticsResult, error) {
-	return DecodeOldestStatistics(result, options.StatisticsOptions, options.Owners...)
-}
-
-// OldestStatisticsRowsWithOptions selects the same source as OldestStatisticsRows using one options value.
-func OldestStatisticsRowsWithOptions(ctx context.Context, q rowset.Queryer, options OldestStatisticsOptions) (*sql.Rows, error) {
-	return OldestStatisticsRows(ctx, q, options.StatisticsOptions, options.Owners...)
-}
-
-// OldestStatisticsJSONWithOptions selects the same source as OldestStatisticsJSON using one options value.
-func OldestStatisticsJSONWithOptions(ctx context.Context, q rowset.Queryer, options OldestStatisticsOptions, limits rowset.Limits) (json.RawMessage, error) {
-	return OldestStatisticsJSON(ctx, q, options.StatisticsOptions, limits, options.Owners...)
 }
 
 // These limits bound the selected result and the Oracle IN list, respectively.
@@ -219,8 +190,8 @@ type Statistics struct {
 // supplies the entire owner admission, with no heuristic internal-schema list.
 // The complete bounded selection is not a complete dictionary inventory.
 // Callers own grants, current-container admission, deadlines and complete reads.
-func OldestStatisticsStatement(options StatisticsOptions, owners ...string) (string, []any, error) {
-	return statisticsStatement(options, owners, nil)
+func OldestStatisticsStatement(selectionOptions OldestStatisticsOptions) (string, []any, error) {
+	return statisticsStatement(selectionOptions.StatisticsOptions, selectionOptions.Owners, nil)
 }
 
 func statisticsStatement(options StatisticsOptions, owners []string, selected *classifiedSelection) (string, []any, error) {
@@ -394,19 +365,12 @@ func ReadClassifiedOldestStatistics(ctx context.Context, r Reader, req Classifie
 }
 
 // ClassifiedOldestStatisticsRows returns a native cursor; caller owns iteration, budgets, Err and Close.
+//
+//oracleinfo:json ClassifiedOldestStatisticsJSON validate readDatasetJSON p decodeOldestDataset p
 func ClassifiedOldestStatisticsRows(ctx context.Context, q rowset.Queryer, o ClassifiedOldestStatisticsOptions) (*sql.Rows, error) {
 	p, err := classifiedOldestStatisticsPlan(o)
 	if err != nil {
 		return nil, err
 	}
 	return rowset.Query(ctx, q, p.sql, p.args...)
-}
-
-// ClassifiedOldestStatisticsJSON uses a separate cursor and publishes only a complete result.
-func ClassifiedOldestStatisticsJSON(ctx context.Context, q rowset.Queryer, o ClassifiedOldestStatisticsOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := classifiedOldestStatisticsPlan(o)
-	if err != nil {
-		return nil, err
-	}
-	return readDatasetJSON(ctx, q, p, limits, func(r session.Result) error { _, err := decodeOldestDataset(r, p); return err })
 }

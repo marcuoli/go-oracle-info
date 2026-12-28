@@ -3,7 +3,8 @@ package oracleinfo_test
 import (
 	"context"
 	"database/sql/driver"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"reflect"
 	"strings"
@@ -184,8 +185,10 @@ func TestAssessmentIdentityRetainsInstanceAndContainerSemantics(t *testing.T) {
 	db, spy := testsql.New(t, testsql.Step{SQL: sql, Columns: cols, Values: [][]driver.Value{{int64(1), "SYS$BACKGROUND", nil, int64(0), int64(1)}, {int64(2), "svc", "N", int64(3), int64(1)}}})
 	blob, err := services.ActiveServicesJSON(t.Context(), db, serviceOptions, rowset.Limits{})
 	var document struct {
-		Provenance services.DatasetProvenance
-		Data       struct{ Rows [][]json.RawMessage }
+		Provenance services.DatasetProvenance `json:"provenance"`
+		Data       struct {
+			Rows [][]jsontext.Value `json:"rows"`
+		} `json:"data"`
 	}
 	if err != nil || json.Unmarshal(blob, &document) != nil || !document.Provenance.Complete || spy.Closed() != 1 || len(document.Data.Rows) != 2 ||
 		string(document.Data.Rows[0][1]) != "\"SYS$BACKGROUND\"" || string(document.Data.Rows[0][2]) != "null" ||
@@ -287,8 +290,10 @@ func TestObjectIdentitiesNullAndMalformedJSON(t *testing.T) {
 	db, spy := testsql.New(t, step)
 	payload, err := objects.ObjectIdentitiesJSON(t.Context(), db, options, rowset.Limits{})
 	var document struct {
-		Provenance objects.DatasetProvenance
-		Data       struct{ Rows [][]json.RawMessage }
+		Provenance objects.DatasetProvenance `json:"provenance"`
+		Data       struct {
+			Rows [][]jsontext.Value `json:"rows"`
+		} `json:"data"`
 	}
 	if err != nil || json.Unmarshal(payload, &document) != nil || !document.Provenance.Complete ||
 		len(document.Data.Rows) != 2 || len(document.Data.Rows[0]) != len(columns) || len(document.Data.Rows[1]) != len(columns) ||

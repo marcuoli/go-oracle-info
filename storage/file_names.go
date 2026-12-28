@@ -3,7 +3,6 @@ package storage
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 
 	"github.com/marcuoli/go-oracle-info/internal/projection"
 	"github.com/marcuoli/go-oracle-session/rowset"
@@ -80,7 +79,7 @@ func ReadFileNames(ctx context.Context, reader Reader, request FileNamesRequest)
 	if err != nil {
 		return FileNamesResult{}, err
 	}
-	if !validFileSummaryReader(reader) || request.Reference.Validate() != nil {
+	if !projection.ValidReader(reader) || request.Reference.Validate() != nil {
 		return FileNamesResult{}, ErrInvalidRequest
 	}
 	if err = fileSummaryReadError(ctx, p, nil); err != nil {
@@ -92,7 +91,7 @@ func ReadFileNames(ctx context.Context, reader Reader, request FileNamesRequest)
 	}
 	facts, decodeErr := decodeDatasetFileNames(result, p)
 	if err = fileSummaryReadError(ctx, p, decodeErr); err != nil {
-		return FileNamesResult{}, projection.MarkDecodeError(err, decodeErr)
+		return FileNamesResult{}, err
 	}
 	facts.Provenance.Complete = true
 	return facts, nil
@@ -100,23 +99,12 @@ func ReadFileNames(ctx context.Context, reader Reader, request FileNamesRequest)
 
 // FileNamesRows returns the actual caller-native cursor; its caller owns
 // Next/Scan/Err/Close, affinity, cancellation and finite stream budgets.
+//
+//oracleinfo:json FileNamesJSON validate readFileSummaryJSON p decodeDatasetFileNames p
 func FileNamesRows(ctx context.Context, q rowset.Queryer, options FileNamesOptions) (*sql.Rows, error) {
 	p, err := fileNamesPlan(options)
 	if err != nil {
 		return nil, err
 	}
 	return open(ctx, q, p)
-}
-
-// FileNamesJSON consumes an independent complete cursor through shared rowset,
-// validates domain facts and publishes nothing on any failure or budget overflow.
-func FileNamesJSON(ctx context.Context, q rowset.Queryer, options FileNamesOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := fileNamesPlan(options)
-	if err != nil {
-		return nil, err
-	}
-	return readFileSummaryJSON(ctx, q, p, limits, func(r session.Result) error {
-		_, err := decodeDatasetFileNames(r, p)
-		return err
-	})
 }

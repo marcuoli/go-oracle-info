@@ -4,8 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
+	"github.com/marcuoli/go-oracle-info/internal/projection"
 	"strings"
 
 	"github.com/marcuoli/go-oracle-info/internal/numeric"
@@ -184,7 +184,7 @@ func ReadTableSnapshot(ctx context.Context, reader Reader, request TableSnapshot
 	if err != nil {
 		return TableSnapshot{}, err
 	}
-	if !validDatasetReader(reader) || request.Reference.Validate() != nil {
+	if !projection.ValidReader(reader) || request.Reference.Validate() != nil {
 		return TableSnapshot{}, ErrInvalidRequest
 	}
 	raw, err := readAggregateSource(ctx, p, func(p datasetSelection) (session.Result, error) {
@@ -201,22 +201,12 @@ func ReadTableSnapshot(ctx context.Context, reader Reader, request TableSnapshot
 }
 
 // TableSnapshotRows returns the caller-owned native cursor.
+//
+//oracleinfo:json TableSnapshotJSON validate readDatasetJSON p decodeTableSnapshot p tableCaptureSnapshot
 func TableSnapshotRows(ctx context.Context, q rowset.Queryer, options TableSnapshotOptions) (*sql.Rows, error) {
 	p, err := tableSnapshotSelection(options.OracleVersion, tableCaptureSnapshot)
 	if err != nil {
 		return nil, err
 	}
 	return rowset.Query(ctx, q, p.sql)
-}
-
-// TableSnapshotJSON returns bounded local SCN and endpoint identity evidence.
-func TableSnapshotJSON(ctx context.Context, q rowset.Queryer, options TableSnapshotOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := tableSnapshotSelection(options.OracleVersion, tableCaptureSnapshot)
-	if err != nil {
-		return nil, err
-	}
-	return readDatasetJSON(ctx, q, p, limits, func(raw session.Result) error {
-		_, err := decodeTableSnapshot(raw, p, tableCaptureSnapshot)
-		return err
-	})
 }

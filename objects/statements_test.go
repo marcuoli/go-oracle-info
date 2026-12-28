@@ -42,7 +42,7 @@ func TestCountIdentifiersAreQuotedWithoutNormalizingOrExecutingInput(t *testing.
 		{"unicode", "雪", "表", `"雪"."表"`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			text, err := CountStatement(tc.owner, tc.table)
+			text, err := CountStatement(tc.owner, tc.table, CountOptions{})
 			if err != nil || !strings.HasSuffix(text, " FROM "+tc.want) {
 				t.Fatal("identifier text escaped its quoted scope", text, err)
 			}
@@ -55,10 +55,10 @@ func TestCountIdentifiersAreQuotedWithoutNormalizingOrExecutingInput(t *testing.
 		{"empty", ""}, {"NUL", "A\x00B"}, {"invalid-utf8", string([]byte{0xff})}, {"too-long", strings.Repeat("X", 129)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if text, err := CountStatement(tc.value, "T"); err == nil || text != "" {
+			if text, err := CountStatement(tc.value, "T", CountOptions{}); err == nil || text != "" {
 				t.Fatal("invalid owner was accepted")
 			}
-			if text, err := CountStatement("A", tc.value); err == nil || text != "" {
+			if text, err := CountStatement("A", tc.value, CountOptions{}); err == nil || text != "" {
 				t.Fatal("invalid table was accepted")
 			}
 		})

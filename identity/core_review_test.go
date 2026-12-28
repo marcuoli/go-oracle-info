@@ -2,7 +2,8 @@ package identity
 
 import (
 	"database/sql/driver"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"testing"
 
@@ -33,7 +34,7 @@ func TestDatabaseInfoSCNRemainsUnsignedExactText(t *testing.T) {
 			db, state := testsql.New(t, testsql.Step{Columns: source.Columns, Values: [][]driver.Value{values}})
 			payload, err := DatabaseInfoJSON(t.Context(), db, options, rowset.Limits{})
 			if valid {
-				if err != nil || !json.Valid(payload) {
+				if err != nil || !jsontext.Value(payload).IsValid() {
 					t.Fatalf("exact JSON SCN rejected: %s %v", payload, err)
 				}
 				var envelope struct {
@@ -79,7 +80,7 @@ func TestSingleRowJSONSourcesRejectSecondRowAtConsumption(t *testing.T) {
 	})
 }
 
-func checkSingleRowJSONFailure(t *testing.T, payload json.RawMessage, err error, state *testsql.State) {
+func checkSingleRowJSONFailure(t *testing.T, payload jsontext.Value, err error, state *testsql.State) {
 	t.Helper()
 	failure, ok := err.(*rowset.Error)
 	if payload != nil || !ok || failure.Operation != "budget" || !errors.Is(err, rowset.ErrCapacity) || state.Closed() != 1 {

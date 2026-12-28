@@ -3,7 +3,6 @@ package objects
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"slices"
 	"strings"
 
@@ -251,22 +250,12 @@ func ReadPublicSynonymMaintenance(ctx context.Context, reader Reader, request Pu
 }
 
 // PublicSynonymMaintenanceRows returns the caller's native cursor.
+//
+//oracleinfo:json PublicSynonymMaintenanceJSON validate readDatasetJSON p decodePublicSynonymMaintenance p
 func PublicSynonymMaintenanceRows(ctx context.Context, q rowset.Queryer, options PublicSynonymMaintenanceOptions) (*sql.Rows, error) {
 	p, err := publicSynonymMaintenancePlan(options)
 	if err != nil {
 		return nil, err
 	}
 	return scopedDictionaryRows(ctx, q, p)
-}
-
-// PublicSynonymMaintenanceJSON owns a separate bounded cursor and returns complete JSON.
-func PublicSynonymMaintenanceJSON(ctx context.Context, q rowset.Queryer, options PublicSynonymMaintenanceOptions, limits rowset.Limits) (json.RawMessage, error) {
-	p, err := publicSynonymMaintenancePlan(options)
-	if err != nil {
-		return nil, err
-	}
-	return readDatasetJSON(ctx, q, p, limits, func(result session.Result) error {
-		_, err := decodePublicSynonymMaintenance(result, p)
-		return err
-	})
 }

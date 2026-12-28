@@ -3,7 +3,7 @@ package identity
 import (
 	"context"
 	"database/sql/driver"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"reflect"
 	"strings"
@@ -152,6 +152,48 @@ func TestReadPDBLoggingIndependentOutcomes(t *testing.T) {
 	}
 }
 
+func TestPDBForceLoggingJSON(t *testing.T) {
+	options := PDBLoggingOptions{OracleVersion: "19.3", ContainerID: 3, ContainerName: "CasePdb"}
+	names := []string{"CON_ID", "CON_NAME", "FORCE_LOGGING", "FORCE_NOLOGGING"}
+	columns := []rowset.Column{
+		{Name: "CON_ID", Kind: rowset.Text}, {Name: "CON_NAME", Kind: rowset.Text},
+		{Name: "FORCE_LOGGING", Kind: rowset.Text}, {Name: "FORCE_NOLOGGING", Kind: rowset.Text},
+	}
+	for _, tc := range []struct {
+		name string
+		row  []driver.Value
+		want [][]any
+	}{
+		{"distinct flags", []driver.Value{"3", "CasePdb", "YES", "NO"}, [][]any{{"3", "CasePdb", "YES", "NO"}}},
+		{"null flag", []driver.Value{"3", "CasePdb", nil, "YES"}, [][]any{{"3", "CasePdb", nil, "YES"}}},
+		{"wrong ID", []driver.Value{"4", "CasePdb", "YES", "NO"}, nil},
+		{"wrong name", []driver.Value{"3", "CASEPDB", "YES", "NO"}, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			db, state := testsql.New(t, testsql.Step{Columns: names, Values: [][]driver.Value{tc.row}})
+			data, err := PDBForceLoggingJSON(t.Context(), db, options, rowset.Limits{})
+			if state.Closed() != 1 {
+				t.Fatal("JSON did not close its cursor")
+			}
+			if tc.want == nil {
+				if !errors.Is(err, ErrInvalidEvidence) || data != nil {
+					t.Fatalf("published mismatched identity: %s, %v", data, err)
+				}
+				return
+			}
+			var envelope struct {
+				Provenance DatasetProvenance `json:"provenance"`
+				Data       rowset.Table      `json:"data"`
+			}
+			want := DatasetProvenance{Source: "SYS.DBA_PDBS", OracleMajor: 19, Scope: "current_open_user_pdb", Complete: true}
+			if err != nil || json.Unmarshal(data, &envelope) != nil || envelope.Provenance != want ||
+				!reflect.DeepEqual(envelope.Data.Columns, columns) || !reflect.DeepEqual(envelope.Data.Rows, tc.want) {
+				t.Fatalf("unexpected JSON: %s, %v", data, err)
+			}
+		})
+	}
+}
+
 func TestPDBLoggingDecodeAndCursor(t *testing.T) {
 	options := PDBLoggingOptions{OracleVersion: "19.3.0.0.0", ContainerID: 3, ContainerName: "CasePdb"}
 	cols := []string{"CON_ID", "CON_NAME", "MINIMAL"}
@@ -186,8 +228,10 @@ func TestPDBLoggingDecodeAndCursor(t *testing.T) {
 	db, state = testsql.New(t, testsql.Step{Columns: cols, Values: values})
 	data, err := PDBSupplementalLoggingJSON(t.Context(), db, options, rowset.Limits{})
 	var envelope struct {
-		Provenance DatasetProvenance
-		Data       struct{ Rows [][]any }
+		Provenance DatasetProvenance `json:"provenance"`
+		Data       struct {
+			Rows [][]any `json:"rows"`
+		} `json:"data"`
 	}
 	if err != nil || state.Closed() != 1 || json.Unmarshal(data, &envelope) != nil ||
 		!envelope.Provenance.Complete || !reflect.DeepEqual(envelope.Data.Rows, [][]any{{"3", "CasePdb", nil}}) {
